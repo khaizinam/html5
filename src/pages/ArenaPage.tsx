@@ -16,6 +16,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
 
   const cameraPointerId = useRef<number | null>(null);
   const lastPointer = useRef({ x: 0, y: 0 });
+  const wasLockedBeforeShopRef = useRef(false);
   const [isPointerLocked, setIsPointerLocked] = useState(false);
   const [isShopOpen, setIsShopOpen] = useState(false);
 
@@ -29,6 +30,8 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
     shotsFired: 0,
     weaponId: 'classic',
     weaponName: 'Classic',
+    weaponWeightKg: 0.9,
+    currentMoveSpeedMs: 6.6,
     activeSlot: 'sidearm',
     primaryWeapon: null,
     sidearmWeapon: 'classic',
@@ -40,6 +43,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
     playerMaxArmor: 0,
     armorTier: 'none',
     ammoInMag: 12,
+    reserveAmmo: 36,
     magazineSize: 12,
     isMelee: false,
     canAim: false,
@@ -91,22 +95,50 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
     engineRef.current?.setAppearance(appearance);
   }, [appearance]);
 
-  // Đồng bộ trạng thái mở Shop (B) sang Engine & tự thoát Pointer Lock để bấm chuột mua súng
-  useEffect(() => {
-    engineRef.current?.setShopOpen(isShopOpen);
-    if (isShopOpen && document.pointerLockElement === viewportRef.current) {
+  const requestLock = () => {
+    const vp = viewportRef.current;
+    if (!vp || document.pointerLockElement === vp) return;
+    try {
+      const maybePromise = vp.requestPointerLock?.() as unknown;
+      if (maybePromise && typeof (maybePromise as Promise<void>).catch === 'function') {
+        (maybePromise as Promise<void>).catch(() => {});
+      }
+    } catch {
+      // Ignore browser rejection if user cancels quickly
+    }
+  };
+
+  const openShop = () => {
+    const currentlyLocked = document.pointerLockElement === viewportRef.current;
+    wasLockedBeforeShopRef.current = currentlyLocked;
+    if (currentlyLocked) {
       document.exitPointerLock?.();
     }
-  }, [isShopOpen]);
+    engineRef.current?.setShopOpen(true);
+    setIsShopOpen(true);
+  };
+
+  const closeShop = () => {
+    engineRef.current?.setShopOpen(false);
+    setIsShopOpen(false);
+    if (wasLockedBeforeShopRef.current) {
+      wasLockedBeforeShopRef.current = false;
+      requestLock();
+    }
+  };
 
   // Phím tắt B mở/đóng Shop (và ESC đóng Shop nếu đang mở)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'KeyB' && !e.repeat) {
         e.preventDefault();
-        setIsShopOpen((prev) => !prev);
+        if (isShopOpen) {
+          closeShop();
+        } else {
+          openShop();
+        }
       } else if (e.code === 'Escape' && isShopOpen) {
-        setIsShopOpen(false);
+        closeShop();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -156,19 +188,6 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
       window.removeEventListener('mouseup', handleGlobalMouseUp);
     };
   }, []);
-
-  const requestLock = () => {
-    const vp = viewportRef.current;
-    if (!vp || isShopOpen || document.pointerLockElement === vp) return;
-    try {
-      const maybePromise = vp.requestPointerLock?.() as unknown;
-      if (maybePromise && typeof (maybePromise as Promise<void>).catch === 'function') {
-        (maybePromise as Promise<void>).catch(() => {});
-      }
-    } catch {
-      // Ignore browser rejection if user cancels quickly
-    }
-  };
 
   const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (isShopOpen) return;
@@ -326,8 +345,8 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
         </div>
       )}
 
-      {/* Thanh tiến trình nạp đạn / lên đạn khóa nòng / quay nòng Odin */}
-      {(telemetry.isReloading || telemetry.isBoltCycling || telemetry.isSpinningUp) && !isShopOpen && (
+      {/* Thanh tiến trình nạp đạn / lên đạn khóa nòng */}
+      {(telemetry.isReloading || telemetry.isBoltCycling) && !isShopOpen && (
         <div
           className="hud-dark"
           style={{
@@ -346,9 +365,9 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
           <div style={{ fontSize: 11, fontWeight: 800, color: '#38bdf8', letterSpacing: '0.04em' }}>
             {telemetry.isReloading
               ? 'ĐANG NẠP ĐẠN...'
-              : telemetry.isBoltCycling
-              ? 'LÊN ĐẠN KHÓA NÒNG...'
-              : 'ĐANG QUAY NÒNG ODIN...'}
+              : telemetry.weaponId === 'eagle'
+              ? 'KÉO BÚA LỤC QUAY...'
+              : 'LÊN ĐẠN KHÓA NÒNG...'}
           </div>
           <div
             style={{
@@ -363,13 +382,10 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
               style={{
                 height: '100%',
                 width: `${Math.round(
-                  (telemetry.isReloading
-                    ? telemetry.reloadProgress
-                    : telemetry.isBoltCycling
-                    ? telemetry.boltCycleProgress
-                    : telemetry.spinUpProgress) * 100
+                  (telemetry.isReloading ? telemetry.reloadProgress : telemetry.boltCycleProgress) *
+                    100
                 )}%`,
-                background: telemetry.isSpinningUp ? '#f59e0b' : '#38bdf8'
+                background: '#38bdf8'
               }}
             />
           </div>
@@ -444,7 +460,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
           <button
             type="button"
             className="btn-pill btn-primary"
-            onClick={() => setIsShopOpen((prev) => !prev)}
+            onClick={() => (isShopOpen ? closeShop() : openShop())}
           >
             <span>🛒</span>
             <span>[B] Shop (${telemetry.creds.toLocaleString()})</span>
@@ -549,7 +565,9 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
                 ? 'CẬN CHIẾN'
                 : telemetry.isReloading
                 ? 'NẠP...'
-                : `${telemetry.ammoInMag} / ${telemetry.magazineSize}`}
+                : telemetry.ammoInMag === 0 && telemetry.reserveAmmo === 0
+                ? 'HẾT ĐẠN'
+                : `${telemetry.ammoInMag} / ${telemetry.reserveAmmo}`}
             </span>
           </div>
 
@@ -592,6 +610,22 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
             <span style={{ fontWeight: 700, color: '#475569' }}>
               {stanceLabel} • {telemetry.makingFootstepNoise ? '🔊 Ồn' : '🔇 Im lặng'}
             </span>
+            <span style={{ fontWeight: 800, color: '#0284c7' }}>
+              {telemetry.weaponWeightKg}kg ({telemetry.currentMoveSpeedMs}m/s)
+            </span>
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              gap: 12,
+              fontSize: 11.5,
+              marginTop: 2
+            }}
+          >
+            <span style={{ fontWeight: 700, color: '#475569' }}>
+              Đã trúng: {telemetry.hitsCount} / {telemetry.shotsFired}
+            </span>
             <span style={{ fontWeight: 800, color: '#dc2626' }}>
               Hạ: {telemetry.killsCount}
             </span>
@@ -611,7 +645,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
           onBuyWeapon={(id) => engineRef.current?.buyWeapon(id)}
           onBuyArmor={(tier) => engineRef.current?.buyArmor(tier)}
           onRefillCreds={() => engineRef.current?.refillCreds()}
-          onClose={() => setIsShopOpen(false)}
+          onClose={closeShop}
         />
       )}
     </div>

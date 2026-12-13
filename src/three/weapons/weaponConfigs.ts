@@ -35,9 +35,13 @@ export interface WeaponConfig {
   slot: WeaponSlot;
   category?: ShopCategory;
   price: number;
+  /** Khối lượng súng (kg) ảnh hưởng trực tiếp tới tốc độ di chuyển */
+  weightKg: number;
   automatic: boolean;
   rpm: number;
   magazineSize: number;
+  /** Tổng số băng đạn khi mua (1 băng lắp sẵn + các băng dự trữ; Odin = 3, súng khác = 4) */
+  totalMagazines: number;
   reloadSeconds: number;
   isMelee?: boolean;
   meleeRangeMeters?: number;
@@ -49,8 +53,10 @@ export interface WeaponConfig {
   altFireCooldownSec?: number;
   /** Độ trễ quay nòng khi đè nút bắn trước khi xả đạn (giây, dùng cho Odin) */
   spinUpSeconds?: number;
-  /** Thời gian lên đạn khóa nòng sau mỗi phát bắn (giây, dùng cho súng nhắm hạng nặng) */
+  /** Thời gian kéo nạp/lên đạn sau mỗi phát bắn (dùng cho Súng nhắm & Lục quay) */
   boltCycleSeconds?: number;
+  /** Có tự hủy nhắm sau mỗi phát bắn hay không (true với Súng nhắm OP) */
+  unscopeAfterShot?: boolean;
   /** Ẩn tâm ngắm khi chưa bật nhắm (dùng cho súng nhắm) */
   hideHipCrosshair?: boolean;
   /** Có ống ngắm Sniper Scope toàn màn hình khi bật nhắm */
@@ -157,17 +163,19 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
   knife: {
     id: 'knife',
     name: 'Dao Cận Chiến',
-    subtitle: 'Chém cận chiến • Chạy nhanh nhất',
+    subtitle: 'Siêu nhẹ (0.4kg) • Chạy nhanh nhất',
     slot: 'melee',
     price: 0,
+    weightKg: 0.4,
     automatic: false,
     rpm: 150,
     magazineSize: 0,
+    totalMagazines: 0,
     reloadSeconds: 0,
     isMelee: true,
     meleeRangeMeters: 2.8,
     canAim: false,
-    moveSpeedMultiplier: 1.12,
+    moveSpeedMultiplier: 1.18,
     baseInaccuracyDeg: 0,
     runInaccuracyDeg: 0,
     walkInaccuracyDeg: 0,
@@ -185,19 +193,21 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
   classic: {
     id: 'classic',
     name: 'Classic',
-    subtitle: 'Bắn nhanh • Không nhắm • Chuột phải bắn 4 viên Shotgun',
+    subtitle: 'Nhỏ đen • Không nhắm • Chuột phải bắn 4 viên Shotgun',
     slot: 'sidearm',
     category: 'sidearm',
     price: 0,
+    weightKg: 0.9,
     automatic: false,
     rpm: 520,
     magazineSize: 12,
+    totalMagazines: 4,
     reloadSeconds: 1.75,
     canAim: false,
     altFireBurstCount: 4,
     altFireSpreadDeg: 4.6,
     altFireCooldownSec: 0.48,
-    moveSpeedMultiplier: 1.04,
+    moveSpeedMultiplier: 1.06,
     baseInaccuracyDeg: 0.24,
     runInaccuracyDeg: 2.5,
     walkInaccuracyDeg: 0.8,
@@ -225,16 +235,18 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
   glock: {
     id: 'glock',
     name: 'Glock-18',
-    subtitle: 'Nhấp bắn siêu nhanh (650 RPM) • 20 viên',
+    subtitle: 'Nắm xám thân đen, ổ đạn dài 20 viên • Nhấp cực nhanh',
     slot: 'sidearm',
     category: 'sidearm',
     price: 500,
+    weightKg: 0.8,
     automatic: false,
     rpm: 650,
     magazineSize: 20,
+    totalMagazines: 4,
     reloadSeconds: 1.8,
     canAim: true,
-    moveSpeedMultiplier: 1.05,
+    moveSpeedMultiplier: 1.07,
     baseInaccuracyDeg: 0.20,
     runInaccuracyDeg: 2.1,
     walkInaccuracyDeg: 0.72,
@@ -261,54 +273,60 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
   },
   eagle: {
     id: 'eagle',
-    name: 'Desert Eagle',
-    subtitle: 'Uy lực cực lớn • Nhịp bắn chậm (0.44s/viên)',
+    name: 'Lục Quay R8 (6 Viên)',
+    subtitle: 'Ổ quay 6 viên siêu mạnh • Bắn xong phải kéo búa nạp',
     slot: 'sidearm',
     category: 'sidearm',
     price: 800,
+    weightKg: 1.6,
     automatic: false,
-    rpm: 135,
-    magazineSize: 7,
-    reloadSeconds: 2.25,
+    rpm: 90,
+    magazineSize: 6,
+    totalMagazines: 4,
+    reloadSeconds: 2.35,
     canAim: true,
-    moveSpeedMultiplier: 0.98,
-    baseInaccuracyDeg: 0.11,
+    boltCycleSeconds: 0.72,
+    unscopeAfterShot: false,
+    moveSpeedMultiplier: 0.96,
+    baseInaccuracyDeg: 0.10,
     runInaccuracyDeg: 4.1,
     walkInaccuracyDeg: 1.3,
     horizontalMoveBias: 2.1,
-    sprayInaccuracyDeg: 1.5,
+    sprayInaccuracyDeg: 1.4,
     crouchRecoilMultiplier: 0.7,
     crouchSpreadMultiplier: 0.5,
     adsRecoilMultiplier: 0.75,
-    adsSpreadMultiplier: 0.6,
+    adsSpreadMultiplier: 0.58,
     adsFov: 52,
-    recoverySpeedDeg: 13,
+    recoverySpeedDeg: 14,
     damageTiers: [
-      { label: '0-7m', maxDistMeters: 7, head: 165, body: 60, leg: 50 },
-      { label: '7-12m', maxDistMeters: 12, head: 158, body: 56, leg: 47 },
-      { label: '12-17m', maxDistMeters: 17, head: 152, body: 53, leg: 44 },
-      { label: '17-25m', maxDistMeters: 25, head: 146, body: 50, leg: 42 },
-      { label: '25m+', maxDistMeters: 999, head: 138, body: 46, leg: 38 }
+      { label: '0-7m', maxDistMeters: 7, head: 168, body: 62, leg: 52 },
+      { label: '7-12m', maxDistMeters: 12, head: 160, body: 58, leg: 48 },
+      { label: '12-17m', maxDistMeters: 17, head: 154, body: 55, leg: 45 },
+      { label: '17-25m', maxDistMeters: 25, head: 148, body: 52, leg: 43 },
+      { label: '25m+', maxDistMeters: 999, head: 142, body: 48, leg: 40 }
     ],
     sprayPattern: [
-      { pitchDeg: 2.4, yawDeg: 0.14 },
-      { pitchDeg: 2.7, yawDeg: -0.38 },
-      { pitchDeg: 2.8, yawDeg: 0.45 }
+      { pitchDeg: 2.5, yawDeg: 0.14 },
+      { pitchDeg: 2.7, yawDeg: -0.35 },
+      { pitchDeg: 2.8, yawDeg: 0.42 }
     ]
   },
   spectre: {
     id: 'spectre',
     name: 'Spectre',
-    subtitle: 'Bắn siêu nhanh tầm trung (860 RPM) • Dmg nhẹ',
+    subtitle: 'SMG nhẹ (2.4kg) • Bắn siêu nhanh, dmg nhẹ',
     slot: 'primary',
     category: 'smg',
     price: 1600,
+    weightKg: 2.4,
     automatic: true,
     rpm: 860,
     magazineSize: 30,
+    totalMagazines: 4,
     reloadSeconds: 2.1,
     canAim: true,
-    moveSpeedMultiplier: 1.0,
+    moveSpeedMultiplier: 0.98,
     baseInaccuracyDeg: 0.22,
     runInaccuracyDeg: 2.55,
     walkInaccuracyDeg: 0.9,
@@ -332,16 +350,18 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
   phantom: {
     id: 'phantom',
     name: 'Phantom',
-    subtitle: 'Bắn nhanh tầm trung (680 RPM) • Giảm thanh êm tâm',
+    subtitle: 'Tầm trung (3.5kg) • Giảm thanh êm tâm, bắn nhanh',
     slot: 'primary',
     category: 'rifle',
     price: 2900,
+    weightKg: 3.5,
     automatic: true,
     rpm: 680,
-    magazineSize: 30,
+    magazineSize: 25,
+    totalMagazines: 4,
     reloadSeconds: 2.3,
     canAim: true,
-    moveSpeedMultiplier: 0.95,
+    moveSpeedMultiplier: 0.90,
     baseInaccuracyDeg: 0.11,
     runInaccuracyDeg: 4.3,
     walkInaccuracyDeg: 1.35,
@@ -365,16 +385,18 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
   vandal: {
     id: 'vandal',
     name: 'Vandal (AK)',
-    subtitle: 'Bắn tầm xa dmg vẫn to (155+) • Giật mạnh',
+    subtitle: 'Tầm xa (4.1kg) • Dmg xa vẫn to (155+), giật mạnh',
     slot: 'primary',
     category: 'rifle',
     price: 2900,
+    weightKg: 4.1,
     automatic: true,
     rpm: 575,
     magazineSize: 25,
+    totalMagazines: 4,
     reloadSeconds: 2.4,
     canAim: true,
-    moveSpeedMultiplier: 0.94,
+    moveSpeedMultiplier: 0.87,
     baseInaccuracyDeg: 0.10,
     runInaccuracyDeg: 4.9,
     walkInaccuracyDeg: 1.6,
@@ -398,17 +420,19 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
   odin: {
     id: 'odin',
     name: 'Odin (100 Viên)',
-    subtitle: 'Xấy nhanh tầm trung • Có delay quay nòng 0.38s',
+    subtitle: 'Siêu nặng (8.5kg) • Súng máy 100 viên áp đảo',
     slot: 'primary',
     category: 'heavy',
     price: 3200,
+    weightKg: 8.5,
     automatic: true,
     rpm: 840,
     magazineSize: 100,
+    totalMagazines: 3,
     reloadSeconds: 3.6,
     canAim: true,
-    spinUpSeconds: 0.38,
-    moveSpeedMultiplier: 0.84,
+    spinUpSeconds: 0.2,
+    moveSpeedMultiplier: 0.68,
     baseInaccuracyDeg: 0.28,
     runInaccuracyDeg: 5.8,
     walkInaccuracyDeg: 2.1,
@@ -431,21 +455,24 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
   },
   operator: {
     id: 'operator',
-    name: 'Operator (Nhắm)',
-    subtitle: 'Bắn siêu xa 150 dmg thân • Phải bật nhắm mới có tâm',
+    name: 'Operator (OP)',
+    subtitle: 'Nặng (6.8kg) • Quick-scope flick nhanh, bắn xong hủy nhắm',
     slot: 'primary',
     category: 'sniper',
     price: 4700,
+    weightKg: 6.8,
     automatic: false,
-    rpm: 45,
+    rpm: 55,
     magazineSize: 5,
-    reloadSeconds: 3.2,
+    totalMagazines: 4,
+    reloadSeconds: 3.1,
     canAim: true,
-    boltCycleSeconds: 1.35,
+    boltCycleSeconds: 1.05,
+    unscopeAfterShot: true,
     hideHipCrosshair: true,
     hasSniperScope: true,
-    moveSpeedMultiplier: 0.82,
-    baseInaccuracyDeg: 8.5, // Không bật nhắm bắn cực lệch!
+    moveSpeedMultiplier: 0.74,
+    baseInaccuracyDeg: 8.5,
     runInaccuracyDeg: 9.0,
     walkInaccuracyDeg: 4.5,
     horizontalMoveBias: 2.0,
@@ -453,15 +480,15 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     crouchRecoilMultiplier: 0.75,
     crouchSpreadMultiplier: 0.5,
     adsRecoilMultiplier: 0.85,
-    adsSpreadMultiplier: 0.002, // Bật nhắm đứng yên chuẩn tuyệt đối (0.017°)
-    adsFov: 24,
-    recoverySpeedDeg: 12,
+    adsSpreadMultiplier: 0.002,
+    adsFov: 26,
+    recoverySpeedDeg: 14,
     damageTiers: [
       { label: '0-17m', maxDistMeters: 17, head: 255, body: 150, leg: 120 },
       { label: '17-25m', maxDistMeters: 25, head: 255, body: 150, leg: 115 },
       { label: '25m+', maxDistMeters: 999, head: 255, body: 150, leg: 110 }
     ],
-    sprayPattern: [{ pitchDeg: 3.2, yawDeg: 0.1 }]
+    sprayPattern: [{ pitchDeg: 3.0, yawDeg: 0.1 }]
   }
 };
 

@@ -47,6 +47,8 @@ export interface TelemetrySnapshot {
   shotsFired: number;
   weaponId: WeaponId;
   weaponName: string;
+  weaponWeightKg: number;
+  currentMoveSpeedMs: number;
   activeSlot: WeaponSlot;
   primaryWeapon: WeaponId | null;
   sidearmWeapon: WeaponId;
@@ -58,6 +60,7 @@ export interface TelemetrySnapshot {
   playerMaxArmor: number;
   armorTier: ArmorTier;
   ammoInMag: number;
+  reserveAmmo: number;
   magazineSize: number;
   isMelee: boolean;
   canAim: boolean;
@@ -154,7 +157,15 @@ export class ArenaEngine {
   private ammoMap: Partial<Record<WeaponId, number>> = {
     classic: WEAPON_CONFIGS.classic.magazineSize
   };
+  private reserveMap: Partial<Record<WeaponId, number>> = {
+    classic:
+      Math.max(0, WEAPON_CONFIGS.classic.totalMagazines - 1) *
+      WEAPON_CONFIGS.classic.magazineSize
+  };
   private ammoInMag = WEAPON_CONFIGS.classic.magazineSize;
+  private reserveAmmo =
+    Math.max(0, WEAPON_CONFIGS.classic.totalMagazines - 1) *
+    WEAPON_CONFIGS.classic.magazineSize;
 
   private creds = 9000;
   private playerHp = 100;
@@ -549,9 +560,10 @@ export class ArenaEngine {
     if (!targetWeapon) return;
     if (this.activeSlot === slot && this.weapon.id === targetWeapon) return;
 
-    // Lưu đạn còn lại của súng đang cầm
+    // Lưu đạn & đạn dự trữ còn lại của súng đang cầm
     if (!this.weapon.isMelee) {
       this.ammoMap[this.weapon.id] = this.ammoInMag;
+      this.reserveMap[this.weapon.id] = this.reserveAmmo;
     }
 
     this.activeSlot = slot;
@@ -559,6 +571,10 @@ export class ArenaEngine {
     this.ammoInMag = this.weapon.isMelee
       ? 0
       : (this.ammoMap[targetWeapon] ?? this.weapon.magazineSize);
+    this.reserveAmmo = this.weapon.isMelee
+      ? 0
+      : (this.reserveMap[targetWeapon] ??
+          Math.max(0, this.weapon.totalMagazines - 1) * this.weapon.magazineSize);
 
     this.isReloading = false;
     this.reloadTimer = 0;
@@ -585,8 +601,11 @@ export class ArenaEngine {
       (cfg.slot === 'primary' && this.primaryWeapon === weaponId) ||
       (cfg.slot === 'sidearm' && this.sidearmWeapon === weaponId);
 
-    if (alreadyEquipped) {
-      this.ammoMap[weaponId] = cfg.magazineSize;
+    const maxReserve = Math.max(0, cfg.totalMagazines - 1) * cfg.magazineSize;
+    const curMag = this.ammoMap[weaponId] ?? cfg.magazineSize;
+    const curReserve = this.reserveMap[weaponId] ?? maxReserve;
+
+    if (alreadyEquipped && curMag === cfg.magazineSize && curReserve === maxReserve) {
       this.equipSlot(cfg.slot);
       return { ok: true };
     }
@@ -603,8 +622,14 @@ export class ArenaEngine {
     }
 
     this.ammoMap[weaponId] = cfg.magazineSize;
+    this.reserveMap[weaponId] = maxReserve;
+    if (this.weapon.id === weaponId) {
+      this.ammoInMag = cfg.magazineSize;
+      this.reserveAmmo = maxReserve;
+    }
     this.sound.playReloadComplete();
     this.equipSlot(cfg.slot);
+    this.emitTelemetryNow();
     return { ok: true };
   }
 
@@ -720,7 +745,13 @@ export class ArenaEngine {
 
   public reloadWeapon(): void {
     if (this.weapon.isMelee) return;
-    if (this.isReloading || this.ammoInMag >= this.weapon.magazineSize) return;
+    if (
+      this.isReloading ||
+      this.ammoInMag >= this.weapon.magazineSize ||
+      this.reserveAmmo <= 0
+    ) {
+      return;
+    }
     this.isReloading = true;
     this.reloadTimer = this.weapon.reloadSeconds;
     this.reloadBoltSoundPlayed = false;
@@ -755,6 +786,11 @@ export class ArenaEngine {
     }
 
     if (!this.isReloading && this.boltCycleTimer <= 0 && this.fireCooldown <= 0) {
+      if (!this.weapon.isMelee && this.ammoInMag <= 0 && this.reserveAmmo <= 0) {
+        this.sound.playEmptyClick();
+        this.fireCooldown = 0.2;
+        return;
+      }
       this.fireSingleShot();
       this.fireCooldown = 60 / this.weapon.rpm;
     }
@@ -857,7 +893,13 @@ export class ArenaEngine {
     }
 
     if (this.ammoInMag <= 0) {
-      this.reloadWeapon();
+      if (this.reserveAmmo > 0) {
+        this.reloadWeapon();
+      } else {
+        this.sound.playEmptyClick();
+        this.isFiring = false;
+        this.emitTelemetryNow();
+      }
       return;
     }
 
@@ -882,9 +924,11 @@ export class ArenaEngine {
       this.character.triggerRecoil();
     }
 
-    // Súng nhắm hạng nặng: mỗi lần bắn xong tự hủy nhắm để lên đạn khóa nòng
+    // Súng nhắm OP tự hủy nhắm để nạp đạn; Lục quay giữ nhắm nhưng kéo búa nạp từng viên
     if (this.weapon.boltCycleSeconds && this.ammoInMag > 0) {
-      this.isAiming = false;
+      if (this.weapon.unscopeAfterShot) {
+        this.isAiming = false;
+      }
       this.boltCycleTimer = this.weapon.boltCycleSeconds;
       this.boltSoundPlayed = false;
       this.applyViewModeVisibility();
@@ -893,7 +937,16 @@ export class ArenaEngine {
     }
 
     if (this.ammoInMag === 0) {
-      this.reloadWeapon();
+      if (this.weapon.unscopeAfterShot) {
+        this.isAiming = false;
+        this.applyViewModeVisibility();
+      }
+      if (this.reserveAmmo > 0) {
+        this.reloadWeapon();
+      } else {
+        this.isFiring = false;
+        this.emitTelemetryNow();
+      }
     } else {
       this.emitTelemetryNow();
     }
@@ -905,7 +958,12 @@ export class ArenaEngine {
   private fireBurstShot(pelletCount: number): void {
     if (this.disposed || this.isReloading || this.shopOpen) return;
     if (this.ammoInMag <= 0) {
-      this.reloadWeapon();
+      if (this.reserveAmmo > 0) {
+        this.reloadWeapon();
+      } else {
+        this.sound.playEmptyClick();
+        this.emitTelemetryNow();
+      }
       return;
     }
 
@@ -931,7 +989,7 @@ export class ArenaEngine {
       this.character.triggerRecoil();
     }
 
-    if (this.ammoInMag === 0) {
+    if (this.ammoInMag === 0 && this.reserveAmmo > 0) {
       this.reloadWeapon();
     } else {
       this.emitTelemetryNow();
@@ -1112,7 +1170,8 @@ export class ArenaEngine {
 
   public rotateCameraByDelta(deltaX: number, deltaY: number): void {
     if (this.shopOpen) return;
-    const adsSensFactor = this.isAiming ? (this.weapon.hasSniperScope ? 0.36 : 0.65) : 1.0;
+    // Súng nhắm OP giữ nhạy ở mức 0.52x để flick bắn nhanh mượt kiểu CrossFire
+    const adsSensFactor = this.isAiming ? (this.weapon.hasSniperScope ? 0.52 : 0.65) : 1.0;
     const yawSensitivity = (this.viewMode === 'fps' ? 0.0032 : 0.0040) * adsSensFactor;
     const pitchSensitivity = (this.viewMode === 'fps' ? 0.0028 : 0.0034) * adsSensFactor;
     const minPitch = this.viewMode === 'fps' ? -1.22 : -0.38;
@@ -1170,13 +1229,15 @@ export class ArenaEngine {
     const targetEyeHeight = this.isCrouchingActive ? CROUCH_EYE_HEIGHT : STAND_EYE_HEIGHT;
     this.currentEyeHeight += (targetEyeHeight - this.currentEyeHeight) * Math.min(14 * dt, 1);
 
+    // Nội suy FOV phóng to cực nhanh với OP để hỗ trợ quick-scope flick bắn
     const targetFov = this.isAiming
       ? this.weapon.adsFov
       : this.viewMode === 'fps'
       ? this.baseFpsFov
       : 56;
     if (Math.abs(this.currentFov - targetFov) > 0.05) {
-      this.currentFov += (targetFov - this.currentFov) * Math.min(16 * dt, 1);
+      const fovLerp = this.weapon.hasSniperScope && this.isAiming ? Math.min(48 * dt, 1) : Math.min(18 * dt, 1);
+      this.currentFov += (targetFov - this.currentFov) * fovLerp;
       this.camera.fov = this.currentFov;
       this.camera.updateProjectionMatrix();
     }
@@ -1289,6 +1350,10 @@ export class ArenaEngine {
         ? 1 - Math.max(0, this.boltCycleTimer) / this.weapon.boltCycleSeconds
         : 0;
 
+    let effectiveSpeed = RUN_SPEED * this.weapon.moveSpeedMultiplier;
+    if (this.isCrouchingActive) effectiveSpeed *= CROUCH_SPEED_MULTIPLIER;
+    else if (this.isWalkingActive) effectiveSpeed *= WALK_SPEED_MULTIPLIER;
+
     this.onTelemetry({
       yawDeg: headingDeg,
       pitchDeg: Math.round(THREE.MathUtils.radToDeg(this.cameraPitch)),
@@ -1299,6 +1364,8 @@ export class ArenaEngine {
       shotsFired: this.shotsFired,
       weaponId: this.weapon.id,
       weaponName: this.weapon.name,
+      weaponWeightKg: this.weapon.weightKg,
+      currentMoveSpeedMs: Number(effectiveSpeed.toFixed(1)),
       activeSlot: this.activeSlot,
       primaryWeapon: this.primaryWeapon,
       sidearmWeapon: this.sidearmWeapon,
@@ -1310,6 +1377,7 @@ export class ArenaEngine {
       playerMaxArmor: this.playerMaxArmor,
       armorTier: this.armorTier,
       ammoInMag: this.ammoInMag,
+      reserveAmmo: this.reserveAmmo,
       magazineSize: this.weapon.magazineSize,
       isMelee: Boolean(this.weapon.isMelee),
       canAim: this.weapon.canAim,
@@ -1368,7 +1436,7 @@ export class ArenaEngine {
         this.verticalVel = 0;
         this.isGrounded = true;
         if (!this.isWalkingActive && !this.isCrouchingActive) {
-          this.sound.playFootstep();
+          this.sound.playFootstep(this.weapon.weightKg);
         }
       }
     }
@@ -1381,8 +1449,8 @@ export class ArenaEngine {
     if (this.makingFootstepNoise) {
       this.footstepTimer -= dt;
       if (this.footstepTimer <= 0) {
-        this.sound.playFootstep();
-        this.footstepTimer = 0.34;
+        this.sound.playFootstep(this.weapon.weightKg);
+        this.footstepTimer = 0.35 / Math.max(0.65, this.weapon.moveSpeedMultiplier);
       }
     } else {
       this.footstepTimer = 0.08;
@@ -1449,8 +1517,12 @@ export class ArenaEngine {
       }
       if (this.reloadTimer <= 0) {
         this.isReloading = false;
-        this.ammoInMag = this.weapon.magazineSize;
+        const needed = this.weapon.magazineSize - this.ammoInMag;
+        const toLoad = Math.min(needed, this.reserveAmmo);
+        this.ammoInMag += toLoad;
+        this.reserveAmmo -= toLoad;
         this.ammoMap[this.weapon.id] = this.ammoInMag;
+        this.reserveMap[this.weapon.id] = this.reserveAmmo;
         this.sprayShotIndex = 0;
         this.recoilPitchRad = 0;
         this.recoilYawRad = 0;
@@ -1474,11 +1546,11 @@ export class ArenaEngine {
       const cycleProgress = 1 - this.boltCycleTimer / this.weapon.boltCycleSeconds;
       if (cycleProgress >= 0.22 && !this.boltSoundPlayed) {
         this.boltSoundPlayed = true;
-        this.sound.playBoltCycle();
+        this.sound.playBoltCycle(this.weapon.id === 'eagle');
       }
     }
 
-    // Quay nòng khởi động (Spin-up delay cho Odin)
+    // Quay nòng khởi động (Spin-up delay 0.2s cho Odin)
     let spinReady = true;
     if (this.weapon.spinUpSeconds && this.weapon.spinUpSeconds > 0) {
       if (this.isFiring && !this.isReloading && this.boltCycleTimer <= 0) {
@@ -1488,7 +1560,7 @@ export class ArenaEngine {
         }
         this.spinUpTimer = Math.min(this.weapon.spinUpSeconds, this.spinUpTimer + dt);
       } else {
-        this.spinUpTimer = Math.max(0, this.spinUpTimer - dt * 1.4);
+        this.spinUpTimer = Math.max(0, this.spinUpTimer - dt * 1.6);
         this.spinSoundPlayed = false;
       }
       spinReady = this.spinUpTimer >= this.weapon.spinUpSeconds;
@@ -1561,10 +1633,8 @@ export class ArenaEngine {
       this.boltCycleTimer > 0 && this.weapon.boltCycleSeconds
         ? 1 - Math.max(0, this.boltCycleTimer) / this.weapon.boltCycleSeconds
         : 0;
-    const spinUpProgress =
-      this.weapon.spinUpSeconds && this.weapon.spinUpSeconds > 0
-        ? Math.min(1, this.spinUpTimer / this.weapon.spinUpSeconds)
-        : 0;
+    const isOdinBracing =
+      this.weapon.id === 'odin' && this.isFiring && !this.isReloading && !this.shopOpen;
 
     if (this.viewMode === 'fps') {
       this.fpsViewmodel.update(
@@ -1575,7 +1645,7 @@ export class ArenaEngine {
         reloadProgress,
         !this.isGrounded,
         boltCycleProgress,
-        spinUpProgress
+        isOdinBracing
       );
     } else {
       this.character.updateAnimation({

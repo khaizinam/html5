@@ -16,6 +16,7 @@ export class FPSViewmodel {
   private recoilOffset = 0;
   private meleeSwingTimer = 0;
   private adsBlend = 0;
+  private odinBraceBlend = 0;
 
   private hipPos = new THREE.Vector3(0.27, -0.24, -0.52);
   private adsPos = new THREE.Vector3(0.11, -0.175, -0.43);
@@ -90,6 +91,7 @@ export class FPSViewmodel {
     this.recoilOffset = 0;
     this.meleeSwingTimer = 0;
     this.adsBlend = 0;
+    this.odinBraceBlend = 0;
     this.applyWeaponLayout();
   }
 
@@ -147,7 +149,7 @@ export class FPSViewmodel {
     reloadProgress = 0,
     isAirborne = false,
     boltCycleProgress = 0,
-    spinUpProgress = 0
+    isOdinBracing = false
   ): void {
     this.recoilOffset = Math.max(0, this.recoilOffset - dt * 0.54);
     if (this.meleeSwingTimer > 0) {
@@ -159,6 +161,9 @@ export class FPSViewmodel {
     const targetAds =
       isAiming && !isReloading && !isBoltCycling && this.weaponId !== 'knife' ? 1 : 0;
     this.adsBlend += (targetAds - this.adsBlend) * Math.min(16 * dt, 1);
+
+    const targetBrace = isOdinBracing && !isReloading ? 1 : 0;
+    this.odinBraceBlend += (targetBrace - this.odinBraceBlend) * Math.min(24 * dt, 1);
 
     if (moveSpeedFactor > 0.05) {
       this.walkTime += dt * (8.5 + moveSpeedFactor * 3.5);
@@ -245,26 +250,54 @@ export class FPSViewmodel {
       }
     }
 
-    // Lên đạn khóa nòng (bolt-action) sau khi bắn súng nhắm Operator
+    // Lên đạn khóa nòng (OP) hoặc kéo búa xoay ổ đạn (Lục quay 6 viên)
     let boltTiltZ = 0;
     let boltTiltX = 0;
     let boltKickZ = 0;
     if (isBoltCycling) {
       const boltArc = Math.sin(boltCycleProgress * Math.PI);
-      boltTiltZ = 0.35 * boltArc;
-      boltTiltX = 0.22 * boltArc;
-      boltKickZ = 0.06 * boltArc;
+      if (this.weaponId === 'eagle') {
+        boltTiltZ = -0.22 * boltArc;
+        boltTiltX = 0.34 * boltArc;
+        boltKickZ = 0.03 * boltArc;
+        if (this.weaponBuild.actionGroup) {
+          this.weaponBuild.actionGroup.rotation.z = boltCycleProgress * (Math.PI / 3);
+        }
+      } else {
+        boltTiltZ = 0.35 * boltArc;
+        boltTiltX = 0.22 * boltArc;
+        boltKickZ = 0.06 * boltArc;
+        if (this.weaponBuild.actionGroup) {
+          this.weaponBuild.actionGroup.rotation.z = 0.75 * boltArc;
+        }
+      }
+    } else if (this.weaponBuild.actionGroup && this.weaponId !== 'eagle') {
+      this.weaponBuild.actionGroup.rotation.z = 0;
     }
 
-    // Rung nhẹ nòng khi Odin đang quay nòng khởi động (spin-up)
+    // Rung nhẹ nòng khi Odin đang giữ tay trái trên thành súng chuẩn bị / xả đạn
     const spinVibration =
-      spinUpProgress > 0.05 && spinUpProgress < 1
-        ? Math.sin(this.walkTime * 8) * 0.004 * spinUpProgress
+      this.weaponId === 'odin' && this.odinBraceBlend > 0.25
+        ? Math.sin(this.walkTime * 8) * 0.003 * this.odinBraceBlend
         : 0;
+
+    // Khi bắn Odin: tay trái đưa lên đặt giữ trên thành súng; thả nút thì hạ về vị trí cũ
+    const braceX = 0.03 * this.odinBraceBlend;
+    const braceY = 0.125 * this.odinBraceBlend;
+    const braceZ = 0.04 * this.odinBraceBlend;
 
     this.weaponBuild.magGroup.position.y = magDropY;
     this.weaponBuild.magGroup.rotation.x = magTiltX;
-    this.leftArmGroup.position.set(leftArmOffsetX, leftArmOffsetY, leftArmOffsetZ);
+    this.leftArmGroup.position.set(
+      leftArmOffsetX + braceX,
+      leftArmOffsetY + braceY,
+      leftArmOffsetZ + braceZ
+    );
+    this.leftArmGroup.rotation.set(
+      -0.16 * this.odinBraceBlend,
+      0,
+      -0.22 * this.odinBraceBlend
+    );
 
     this.group.position.set(
       curX + bobX + swingX + spinVibration,

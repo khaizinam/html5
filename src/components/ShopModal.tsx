@@ -63,7 +63,9 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             {equipped ? 'ĐANG CÓ' : w.price === 0 ? 'MIỄN PHÍ' : `$${w.price.toLocaleString()}`}
           </span>
         </div>
-        <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 3 }}>{w.subtitle}</div>
+        <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 3 }}>
+          {w.subtitle} • <b>{w.weightKg}kg</b> • <b>{w.magazineSize} viên × {w.totalMagazines} băng</b>
+        </div>
         <div
           style={{
             marginTop: 6,
@@ -209,11 +211,13 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               }}
             >
               <div style={{ fontWeight: 800, color: '#e2e8f0', marginBottom: 3 }}>
-                Đặc tính súng nổi bật
+                Đặc tính nổi bật
               </div>
+              <div>• <b>Khối lượng:</b> Súng nặng chạy chậm &amp; bước chân trầm hơn</div>
               <div>• <b>Classic:</b> Chuột phải bắn 4 viên Shotgun</div>
-              <div>• <b>Odin:</b> Đè bắn quay nòng 0.38s rồi xả 100 viên</div>
-              <div>• <b>Operator:</b> Không tâm bắn thường; bật nhắm mới có Scope, bắn xong tự hủy nhắm lên đạn</div>
+              <div>• <b>Lục Quay R8:</b> 6 viên, mỗi phát kéo búa nạp</div>
+              <div>• <b>Odin:</b> Súng máy nặng 100 viên áp đảo tầm trung</div>
+              <div>• <b>OP:</b> Quick-scope flick nhanh, bắn xong hủy nhắm</div>
             </div>
           </div>
         </div>
