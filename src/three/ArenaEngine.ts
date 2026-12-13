@@ -23,6 +23,7 @@ export interface HitFeedback {
   id: number;
   zone: HitboxZone;
   zoneLabel: string;
+  rangeLabel: string;
   damage: number;
   hpDamage: number;
   armorDamage: number;
@@ -59,6 +60,13 @@ export interface TelemetrySnapshot {
   ammoInMag: number;
   magazineSize: number;
   isMelee: boolean;
+  canAim: boolean;
+  hideHipCrosshair: boolean;
+  hasSniperScope: boolean;
+  isSpinningUp: boolean;
+  spinUpProgress: number;
+  isBoltCycling: boolean;
+  boltCycleProgress: number;
   isReloading: boolean;
   reloadProgress: number;
   sprayIndex: number;
@@ -158,6 +166,10 @@ export class ArenaEngine {
   private isReloading = false;
   private reloadTimer = 0;
   private reloadBoltSoundPlayed = false;
+  private boltCycleTimer = 0;
+  private boltSoundPlayed = false;
+  private spinUpTimer = 0;
+  private spinSoundPlayed = false;
   private shopOpen = false;
 
   // Góc nhìn, nhắm (ADS), ngồi, đi chậm, nhảy & độ giật
@@ -290,9 +302,11 @@ export class ArenaEngine {
 
   private applyViewModeVisibility(): void {
     const isFps = this.viewMode === 'fps';
+    const isSniperScoped =
+      isFps && Boolean(this.weapon.hasSniperScope) && this.isAiming && !this.isReloading && this.boltCycleTimer <= 0;
     this.character.root.visible = !isFps;
     this.shadowDisc.visible = !isFps;
-    this.fpsViewmodel.group.visible = isFps;
+    this.fpsViewmodel.group.visible = isFps && !isSniperScoped;
   }
 
   private setupLights(): void {
@@ -548,6 +562,9 @@ export class ArenaEngine {
 
     this.isReloading = false;
     this.reloadTimer = 0;
+    this.boltCycleTimer = 0;
+    this.spinUpTimer = 0;
+    this.spinSoundPlayed = false;
     this.isFiring = false;
     this.isAiming = false;
     this.sprayShotIndex = 0;
@@ -556,6 +573,7 @@ export class ArenaEngine {
 
     this.fpsViewmodel.setWeapon(targetWeapon);
     this.character.setWeapon(targetWeapon);
+    this.applyViewModeVisibility();
     this.emitTelemetryNow();
   }
 
@@ -635,15 +653,34 @@ export class ArenaEngine {
   }
 
   public setAiming(active: boolean): void {
-    if (this.weapon.isMelee || (this.isReloading && active)) return;
+    if (!this.weapon.canAim) return;
+    if ((this.isReloading || this.boltCycleTimer > 0) && active) return;
     this.isAiming = active;
+    this.applyViewModeVisibility();
     this.emitTelemetryNow();
   }
 
   public toggleAim(): void {
-    if (this.weapon.isMelee || this.isReloading) return;
+    if (!this.weapon.canAim || this.isReloading || this.boltCycleTimer > 0) return;
     this.isAiming = !this.isAiming;
+    this.applyViewModeVisibility();
     this.emitTelemetryNow();
+  }
+
+  /**
+   * Chuột phải khi đã khóa chuột:
+   * - Nếu là súng Classic: bắn chùm 4 viên như shotgun
+   * - Nếu súng có chế độ nhắm (Phantom/AK/Odin/Sniper/Glock/Eagle): bật/tắt Nhắm (ADS / Scope)
+   */
+  public triggerSecondaryAction(): void {
+    if (this.shopOpen || this.isReloading || this.boltCycleTimer > 0) return;
+    if (this.weapon.altFireBurstCount && this.weapon.altFireBurstCount > 0) {
+      if (this.fireCooldown <= 0) {
+        this.fireBurstShot(this.weapon.altFireBurstCount);
+      }
+      return;
+    }
+    this.toggleAim();
   }
 
   public toggleCrouch(): void {
@@ -687,8 +724,12 @@ export class ArenaEngine {
     this.isReloading = true;
     this.reloadTimer = this.weapon.reloadSeconds;
     this.reloadBoltSoundPlayed = false;
+    this.boltCycleTimer = 0;
+    this.spinUpTimer = 0;
+    this.spinSoundPlayed = false;
     this.isFiring = false;
     this.isAiming = false;
+    this.applyViewModeVisibility();
     this.sound.playReload();
     this.emitTelemetryNow();
   }
@@ -699,7 +740,21 @@ export class ArenaEngine {
       return;
     }
     this.isFiring = active;
-    if (active && !this.isReloading && this.fireCooldown <= 0) {
+    if (!active) {
+      this.spinSoundPlayed = false;
+      return;
+    }
+
+    // Súng có độ trễ quay nòng (Odin): đè nút sẽ quay nòng xong mới bắn chứ không bắn liền
+    if (this.weapon.spinUpSeconds && this.spinUpTimer < this.weapon.spinUpSeconds) {
+      if (!this.spinSoundPlayed) {
+        this.spinSoundPlayed = true;
+        this.sound.playSpinUpTick();
+      }
+      return;
+    }
+
+    if (!this.isReloading && this.boltCycleTimer <= 0 && this.fireCooldown <= 0) {
       this.fireSingleShot();
       this.fireCooldown = 60 / this.weapon.rpm;
     }
@@ -773,7 +828,7 @@ export class ArenaEngine {
   }
 
   public fireSingleShot(): void {
-    if (this.disposed || this.isReloading || this.shopOpen) return;
+    if (this.disposed || this.isReloading || this.boltCycleTimer > 0 || this.shopOpen) return;
 
     // Cận chiến bằng Dao
     if (this.weapon.isMelee) {
@@ -810,15 +865,86 @@ export class ArenaEngine {
     this.ammoMap[this.weapon.id] = this.ammoInMag;
     this.shotsFired += 1;
     this.sprayIdleTimer = 0;
-    this.sound.playGunshot(this.weapon.id);
+    this.sound.playGunshot(this.weapon.id, false);
 
+    const { horizDeg, vertDeg, recoilScale } = this.computeShotSpreadDeg();
+    this.castAndResolveBullet(horizDeg, vertDeg);
+
+    const pattern = this.weapon.sprayPattern;
+    const step = pattern[Math.min(this.sprayShotIndex, pattern.length - 1)];
+    this.recoilPitchRad += THREE.MathUtils.degToRad(step.pitchDeg * recoilScale);
+    this.recoilYawRad += THREE.MathUtils.degToRad(step.yawDeg * recoilScale);
+    this.sprayShotIndex = Math.min(pattern.length - 1, this.sprayShotIndex + 1);
+
+    if (this.viewMode === 'fps') {
+      this.fpsViewmodel.triggerRecoil(recoilScale);
+    } else {
+      this.character.triggerRecoil();
+    }
+
+    // Súng nhắm hạng nặng: mỗi lần bắn xong tự hủy nhắm để lên đạn khóa nòng
+    if (this.weapon.boltCycleSeconds && this.ammoInMag > 0) {
+      this.isAiming = false;
+      this.boltCycleTimer = this.weapon.boltCycleSeconds;
+      this.boltSoundPlayed = false;
+      this.applyViewModeVisibility();
+      this.emitTelemetryNow();
+      return;
+    }
+
+    if (this.ammoInMag === 0) {
+      this.reloadWeapon();
+    } else {
+      this.emitTelemetryNow();
+    }
+  }
+
+  /**
+   * Chuột phải của Classic: bắn cùng lúc 4 viên như shotgun tầm gần.
+   */
+  private fireBurstShot(pelletCount: number): void {
+    if (this.disposed || this.isReloading || this.shopOpen) return;
+    if (this.ammoInMag <= 0) {
+      this.reloadWeapon();
+      return;
+    }
+
+    const pellets = Math.min(pelletCount, this.ammoInMag);
+    this.ammoInMag -= pellets;
+    this.ammoMap[this.weapon.id] = this.ammoInMag;
+    this.shotsFired += pellets;
+    this.sprayIdleTimer = 0;
+    this.fireCooldown = this.weapon.altFireCooldownSec ?? 0.48;
+    this.sound.playGunshot(this.weapon.id, true);
+
+    const { horizDeg, vertDeg } = this.computeShotSpreadDeg();
+    const burstSpread = this.weapon.altFireSpreadDeg ?? 4.5;
+
+    for (let i = 0; i < pellets; i++) {
+      this.castAndResolveBullet(horizDeg + burstSpread, vertDeg + burstSpread * 0.85);
+    }
+
+    this.recoilPitchRad += THREE.MathUtils.degToRad(1.9);
+    if (this.viewMode === 'fps') {
+      this.fpsViewmodel.triggerRecoil(1.4);
+    } else {
+      this.character.triggerRecoil();
+    }
+
+    if (this.ammoInMag === 0) {
+      this.reloadWeapon();
+    } else {
+      this.emitTelemetryNow();
+    }
+  }
+
+  private castAndResolveBullet(horizDeg: number, vertDeg: number): void {
     this.camera.updateMatrixWorld(true);
     const camForward = new THREE.Vector3();
     this.camera.getWorldDirection(camForward);
     const camRight = new THREE.Vector3().crossVectors(camForward, this.camera.up).normalize();
     const camUp = new THREE.Vector3().crossVectors(camRight, camForward).normalize();
 
-    const { horizDeg, vertDeg, recoilScale } = this.computeShotSpreadDeg();
     const randAngle = Math.random() * Math.PI * 2;
     const randRadius = Math.sqrt(Math.random());
     const offsetHorizRad = THREE.MathUtils.degToRad(horizDeg) * Math.cos(randAngle) * randRadius;
@@ -833,7 +959,7 @@ export class ArenaEngine {
     this.raycaster.set(this.camera.position, rayDir);
     const hits = this.raycaster.intersectObjects([this.targetsGroup, this.worldGroup], true);
 
-    const fallbackEnd = this.camera.position.clone().addScaledVector(rayDir, 75);
+    const fallbackEnd = this.camera.position.clone().addScaledVector(rayDir, 85);
     const hitPoint = hits.length > 0 ? hits[0].point.clone() : fallbackEnd;
     const hitInfo = hits.length > 0 ? hits[0] : null;
 
@@ -869,24 +995,6 @@ export class ArenaEngine {
         this.spawnImpactSparks(hitPoint, false);
       }
     }
-
-    const pattern = this.weapon.sprayPattern;
-    const step = pattern[Math.min(this.sprayShotIndex, pattern.length - 1)];
-    this.recoilPitchRad += THREE.MathUtils.degToRad(step.pitchDeg * recoilScale);
-    this.recoilYawRad += THREE.MathUtils.degToRad(step.yawDeg * recoilScale);
-    this.sprayShotIndex = Math.min(pattern.length - 1, this.sprayShotIndex + 1);
-
-    if (this.viewMode === 'fps') {
-      this.fpsViewmodel.triggerRecoil(recoilScale);
-    } else {
-      this.character.triggerRecoil();
-    }
-
-    if (this.ammoInMag === 0) {
-      this.reloadWeapon();
-    } else {
-      this.emitTelemetryNow();
-    }
   }
 
   private applyDamageToDummy(
@@ -910,6 +1018,7 @@ export class ArenaEngine {
       id: this.hitEventSeq,
       zone,
       zoneLabel: HITBOX_LABELS[zone],
+      rangeLabel: dmgResult.rangeLabel,
       damage: dmgResult.rawDamage,
       hpDamage: applyRes.hpDamage,
       armorDamage: applyRes.armorDamage,
@@ -1003,7 +1112,7 @@ export class ArenaEngine {
 
   public rotateCameraByDelta(deltaX: number, deltaY: number): void {
     if (this.shopOpen) return;
-    const adsSensFactor = this.isAiming ? 0.65 : 1.0;
+    const adsSensFactor = this.isAiming ? (this.weapon.hasSniperScope ? 0.36 : 0.65) : 1.0;
     const yawSensitivity = (this.viewMode === 'fps' ? 0.0032 : 0.0040) * adsSensFactor;
     const pitchSensitivity = (this.viewMode === 'fps' ? 0.0028 : 0.0034) * adsSensFactor;
     const minPitch = this.viewMode === 'fps' ? -1.22 : -0.38;
@@ -1170,6 +1279,16 @@ export class ArenaEngine {
       ? 1 - Math.max(0, this.reloadTimer) / this.weapon.reloadSeconds
       : 0;
 
+    const spinUpProgress =
+      this.weapon.spinUpSeconds && this.weapon.spinUpSeconds > 0
+        ? Math.min(1, this.spinUpTimer / this.weapon.spinUpSeconds)
+        : 1;
+    const isBoltCycling = this.boltCycleTimer > 0;
+    const boltCycleProgress =
+      isBoltCycling && this.weapon.boltCycleSeconds
+        ? 1 - Math.max(0, this.boltCycleTimer) / this.weapon.boltCycleSeconds
+        : 0;
+
     this.onTelemetry({
       yawDeg: headingDeg,
       pitchDeg: Math.round(THREE.MathUtils.radToDeg(this.cameraPitch)),
@@ -1193,6 +1312,17 @@ export class ArenaEngine {
       ammoInMag: this.ammoInMag,
       magazineSize: this.weapon.magazineSize,
       isMelee: Boolean(this.weapon.isMelee),
+      canAim: this.weapon.canAim,
+      hideHipCrosshair: Boolean(this.weapon.hideHipCrosshair),
+      hasSniperScope: Boolean(this.weapon.hasSniperScope),
+      isSpinningUp:
+        Boolean(this.weapon.spinUpSeconds) &&
+        this.isFiring &&
+        spinUpProgress < 1 &&
+        !this.isReloading,
+      spinUpProgress,
+      isBoltCycling,
+      boltCycleProgress,
       isReloading: this.isReloading,
       reloadProgress,
       sprayIndex: this.sprayShotIndex,
@@ -1339,13 +1469,40 @@ export class ArenaEngine {
       }
     }
 
+    if (this.boltCycleTimer > 0 && this.weapon.boltCycleSeconds) {
+      this.boltCycleTimer = Math.max(0, this.boltCycleTimer - dt);
+      const cycleProgress = 1 - this.boltCycleTimer / this.weapon.boltCycleSeconds;
+      if (cycleProgress >= 0.22 && !this.boltSoundPlayed) {
+        this.boltSoundPlayed = true;
+        this.sound.playBoltCycle();
+      }
+    }
+
+    // Quay nòng khởi động (Spin-up delay cho Odin)
+    let spinReady = true;
+    if (this.weapon.spinUpSeconds && this.weapon.spinUpSeconds > 0) {
+      if (this.isFiring && !this.isReloading && this.boltCycleTimer <= 0) {
+        if (this.spinUpTimer === 0 && !this.spinSoundPlayed) {
+          this.spinSoundPlayed = true;
+          this.sound.playSpinUpTick();
+        }
+        this.spinUpTimer = Math.min(this.weapon.spinUpSeconds, this.spinUpTimer + dt);
+      } else {
+        this.spinUpTimer = Math.max(0, this.spinUpTimer - dt * 1.4);
+        this.spinSoundPlayed = false;
+      }
+      spinReady = this.spinUpTimer >= this.weapon.spinUpSeconds;
+    }
+
     if (this.fireCooldown > 0) {
       this.fireCooldown -= dt;
     }
     if (
       this.isFiring &&
       this.weapon.automatic &&
+      spinReady &&
       !this.isReloading &&
+      this.boltCycleTimer <= 0 &&
       this.fireCooldown <= 0
     ) {
       this.fireSingleShot();
@@ -1400,6 +1557,14 @@ export class ArenaEngine {
       this.isReloading && this.weapon.reloadSeconds > 0
         ? 1 - Math.max(0, this.reloadTimer) / this.weapon.reloadSeconds
         : 0;
+    const boltCycleProgress =
+      this.boltCycleTimer > 0 && this.weapon.boltCycleSeconds
+        ? 1 - Math.max(0, this.boltCycleTimer) / this.weapon.boltCycleSeconds
+        : 0;
+    const spinUpProgress =
+      this.weapon.spinUpSeconds && this.weapon.spinUpSeconds > 0
+        ? Math.min(1, this.spinUpTimer / this.weapon.spinUpSeconds)
+        : 0;
 
     if (this.viewMode === 'fps') {
       this.fpsViewmodel.update(
@@ -1408,7 +1573,9 @@ export class ArenaEngine {
         this.isAiming,
         this.isCrouchingActive,
         reloadProgress,
-        !this.isGrounded
+        !this.isGrounded,
+        boltCycleProgress,
+        spinUpProgress
       );
     } else {
       this.character.updateAnimation({

@@ -269,6 +269,63 @@ body,
   border-color: #1d4ed8;
 }
 
+.sniper-scope-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 14;
+  background: radial-gradient(
+    circle at center,
+    transparent 0%,
+    transparent 33.5%,
+    rgba(2, 6, 23, 0.98) 34.8%
+  );
+}
+
+.sniper-scope-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 67vmin;
+  height: 67vmin;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  border: 3px solid rgba(15, 23, 42, 0.95);
+  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.65);
+}
+
+.sniper-scope-line-h {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1.5px;
+  background: rgba(15, 23, 42, 0.9);
+  transform: translateY(-50%);
+}
+
+.sniper-scope-line-v {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1.5px;
+  background: rgba(15, 23, 42, 0.9);
+  transform: translateX(-50%);
+}
+
+.sniper-scope-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #ef4444;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 6px #ef4444;
+}
+
 .wardrobe-layout {
   display: grid;
   grid-template-columns: minmax(300px, 1.1fr) minmax(320px, 1fr);

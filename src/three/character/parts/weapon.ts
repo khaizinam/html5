@@ -162,6 +162,53 @@ export function buildWeaponPart(weaponId: WeaponId): WeaponBuild {
 
     muzzlePoint.position.set(0, 0.055, -1.12);
     group.add(body, shroud, barrel, carryHandle, heavyStock, grip, magGroup, muzzlePoint);
+  } else if (weaponId === 'operator') {
+    // Súng nhắm hạng nặng Operator / AWP với ống ngắm dài và nòng siêu dài
+    const body = makeBoxMesh(0.11, 0.14, 0.62, createClothMaterial('#365314', { roughness: 0.6 }));
+    body.position.set(0, 0.04, -0.06);
+
+    const stock = makeBoxMesh(0.095, 0.15, 0.36, darkPolymer);
+    stock.position.set(0, 0.01, 0.38);
+
+    const grip = makeBoxMesh(0.08, 0.20, 0.09, darkPolymer);
+    grip.position.set(0, -0.10, 0.08);
+    grip.rotation.x = -0.26;
+
+    const longBarrel = makeBoxMesh(0.055, 0.055, 0.86, darkMetal);
+    longBarrel.position.set(0, 0.06, -0.78);
+
+    const muzzleBrake = makeBoxMesh(0.088, 0.075, 0.11, midMetal);
+    muzzleBrake.position.set(0, 0.06, -1.24);
+
+    // Ống ngắm Sniper Scope trên thân súng
+    const scopeMountF = makeBoxMesh(0.04, 0.05, 0.04, darkPolymer);
+    scopeMountF.position.set(0, 0.13, -0.18);
+    const scopeMountB = makeBoxMesh(0.04, 0.05, 0.04, darkPolymer);
+    scopeMountB.position.set(0, 0.13, 0.04);
+
+    const scopeTube = makeBoxMesh(0.068, 0.068, 0.44, darkMetal);
+    scopeTube.position.set(0, 0.18, -0.08);
+    const scopeBell = makeBoxMesh(0.092, 0.092, 0.12, midMetal);
+    scopeBell.position.set(0, 0.18, -0.32);
+
+    const mag = makeBoxMesh(0.075, 0.15, 0.14, darkMetal);
+    mag.position.set(0, -0.09, -0.16);
+    magGroup.add(mag);
+
+    muzzlePoint.position.set(0, 0.06, -1.32);
+    group.add(
+      body,
+      stock,
+      grip,
+      longBarrel,
+      muzzleBrake,
+      scopeMountF,
+      scopeMountB,
+      scopeTube,
+      scopeBell,
+      magGroup,
+      muzzlePoint
+    );
   } else {
     // Vandal / AK-47 mặc định
     const receiver = makeBoxMesh(0.11, 0.14, 0.50, darkMetal);

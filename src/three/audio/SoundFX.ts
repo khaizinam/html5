@@ -33,25 +33,29 @@ export class SoundFX {
     return this.ctx;
   }
 
-  public playGunshot(weaponId: WeaponId = 'vandal'): void {
+  public playGunshot(weaponId: WeaponId = 'vandal', isBurst = false): void {
     const ctx = this.ensureContext();
     if (!ctx || !this.noiseBuffer) return;
 
     const now = ctx.currentTime;
     const isSuppressed = weaponId === 'phantom' || weaponId === 'spectre';
-    const isHeavy = weaponId === 'odin' || weaponId === 'eagle' || weaponId === 'vandal';
+    const isSniper = weaponId === 'operator';
+    const isHeavy = isSniper || weaponId === 'odin' || weaponId === 'eagle' || weaponId === 'vandal';
 
     const noise = ctx.createBufferSource();
     noise.buffer = this.noiseBuffer;
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(isSuppressed ? 1700 : isHeavy ? 920 : 1250, now);
-    filter.Q.setValueAtTime(isSuppressed ? 1.4 : 0.8, now);
+    filter.frequency.setValueAtTime(
+      isSniper ? 740 : isSuppressed ? 1700 : isHeavy ? 920 : 1250,
+      now
+    );
+    filter.Q.setValueAtTime(isSuppressed ? 1.4 : 0.75, now);
 
     const gain = ctx.createGain();
-    const vol = isSuppressed ? 0.14 : weaponId === 'eagle' ? 0.28 : 0.22;
-    const dur = isSuppressed ? 0.09 : weaponId === 'eagle' ? 0.19 : 0.14;
+    const vol = isSniper ? 0.36 : isBurst ? 0.30 : isSuppressed ? 0.14 : weaponId === 'eagle' ? 0.28 : 0.22;
+    const dur = isSniper ? 0.32 : isBurst ? 0.20 : isSuppressed ? 0.09 : weaponId === 'eagle' ? 0.19 : 0.14;
     gain.gain.setValueAtTime(vol, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
@@ -63,17 +67,54 @@ export class SoundFX {
 
     const osc = ctx.createOscillator();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(isHeavy ? 145 : 195, now);
-    osc.frequency.exponentialRampToValueAtTime(45, now + 0.08);
+    osc.frequency.setValueAtTime(isSniper ? 110 : isHeavy ? 145 : 195, now);
+    osc.frequency.exponentialRampToValueAtTime(isSniper ? 32 : 45, now + (isSniper ? 0.16 : 0.08));
 
     const oscGain = ctx.createGain();
-    oscGain.gain.setValueAtTime(isSuppressed ? 0.09 : 0.21, now);
-    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+    oscGain.gain.setValueAtTime(isSniper ? 0.32 : isSuppressed ? 0.09 : 0.21, now);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + (isSniper ? 0.17 : 0.085));
 
     osc.connect(oscGain);
     oscGain.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.09);
+    osc.stop(now + (isSniper ? 0.18 : 0.09));
+  }
+
+  public playSpinUpTick(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(310, now + 0.22);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.05, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.25);
+  }
+
+  public playBoltCycle(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.setValueAtTime(340, now + 0.07);
+    osc.frequency.setValueAtTime(760, now + 0.16);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.25);
   }
 
   public playMeleeSlash(): void {

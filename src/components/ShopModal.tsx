@@ -34,7 +34,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 }) => {
   const sidearms = SHOP_WEAPONS.filter((w) => w.category === 'sidearm');
   const smgs = SHOP_WEAPONS.filter((w) => w.category === 'smg');
-  const rifles = SHOP_WEAPONS.filter((w) => w.category === 'rifle');
+  const rifles = SHOP_WEAPONS.filter((w) => w.category === 'rifle' || w.category === 'sniper');
   const heavies = SHOP_WEAPONS.filter((w) => w.category === 'heavy');
 
   const renderWeaponCard = (w: WeaponConfig) => {
@@ -42,8 +42,6 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       (w.slot === 'primary' && primaryWeapon === w.id) ||
       (w.slot === 'sidearm' && sidearmWeapon === w.id);
     const canAfford = creds >= w.price || equipped;
-    const headDmg = w.damageTiers[0].head;
-    const bodyDmg = w.damageTiers[0].body;
 
     return (
       <button
@@ -65,9 +63,24 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             {equipped ? 'ĐANG CÓ' : w.price === 0 ? 'MIỄN PHÍ' : `$${w.price.toLocaleString()}`}
           </span>
         </div>
-        <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 4 }}>{w.subtitle}</div>
-        <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 5 }}>
-          Đạn: <b>{w.magazineSize}</b> • Đầu: <b>{headDmg}</b> • Thân: <b>{bodyDmg}</b>
+        <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 3 }}>{w.subtitle}</div>
+        <div
+          style={{
+            marginTop: 6,
+            paddingTop: 5,
+            borderTop: '1px solid rgba(148, 163, 184, 0.16)',
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '2px 8px',
+            fontSize: 10,
+            color: '#94a3b8'
+          }}
+        >
+          {w.damageTiers.slice(0, 4).map((t) => (
+            <span key={t.label}>
+              <b style={{ color: '#e2e8f0' }}>{t.label}:</b> {t.head}/{t.body}
+            </span>
+          ))}
         </div>
       </button>
     );
@@ -80,7 +93,6 @@ export const ShopModal: React.FC<ShopModalProps> = ({
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="shop-modal">
-        {/* Header */}
         <div
           style={{
             display: 'flex',
@@ -98,7 +110,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             </div>
             <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 3 }}>
               Máu: <b style={{ color: '#4ade80' }}>{playerHp}</b> • Giáp:{' '}
-              <b style={{ color: '#38bdf8' }}>{playerArmor}</b> • Ô [1] Súng chính • Ô [2] Súng ngắn • Ô [3] Dao
+              <b style={{ color: '#38bdf8' }}>{playerArmor}</b> • Thông số hiển thị: <b>Cự ly: Đầu / Thân</b>
             </div>
           </div>
 
@@ -125,7 +137,6 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           </div>
         </div>
 
-        {/* Grid Vũ Khí & Giáp */}
         <div className="shop-grid">
           <div className="shop-col">
             <div className="shop-col-title">Súng Ngắn (Ô 2)</div>
@@ -133,7 +144,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           </div>
 
           <div className="shop-col">
-            <div className="shop-col-title">Tiểu Liên / Súng Máy Nhẹ (Ô 1)</div>
+            <div className="shop-col-title">Tiểu Liên / SMG (Ô 1)</div>
             {smgs.map(renderWeaponCard)}
 
             <div className="shop-col-title" style={{ marginTop: 8 }}>
@@ -143,7 +154,7 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           </div>
 
           <div className="shop-col">
-            <div className="shop-col-title">Súng Trường (Ô 1)</div>
+            <div className="shop-col-title">Súng Trường &amp; Súng Nhắm (Ô 1)</div>
             {rifles.map(renderWeaponCard)}
           </div>
 
@@ -198,11 +209,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               }}
             >
               <div style={{ fontWeight: 800, color: '#e2e8f0', marginBottom: 3 }}>
-                Thông tin Bot Tập Bắn
+                Đặc tính súng nổi bật
               </div>
-              <div>• Bot có sẵn <b>100 Máu + 50 Giáp nặng</b></div>
-              <div>• Bot cầm <b>Phantom / Vandal (AK)</b></div>
-              <div>• Hạ 1 Bot nhận thưởng <b>+$300</b></div>
+              <div>• <b>Classic:</b> Chuột phải bắn 4 viên Shotgun</div>
+              <div>• <b>Odin:</b> Đè bắn quay nòng 0.38s rồi xả 100 viên</div>
+              <div>• <b>Operator:</b> Không tâm bắn thường; bật nhắm mới có Scope, bắn xong tự hủy nhắm lên đạn</div>
             </div>
           </div>
         </div>

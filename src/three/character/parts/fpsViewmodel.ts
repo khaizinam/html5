@@ -43,6 +43,8 @@ export class FPSViewmodel {
         ? 0.72
         : weaponId === 'odin'
         ? 0.56
+        : weaponId === 'operator'
+        ? 0.58
         : 0.62;
     build.group.scale.setScalar(scale);
     build.group.traverse((obj) => {
@@ -143,7 +145,9 @@ export class FPSViewmodel {
     isAiming: boolean,
     isCrouching: boolean,
     reloadProgress = 0,
-    isAirborne = false
+    isAirborne = false,
+    boltCycleProgress = 0,
+    spinUpProgress = 0
   ): void {
     this.recoilOffset = Math.max(0, this.recoilOffset - dt * 0.54);
     if (this.meleeSwingTimer > 0) {
@@ -151,7 +155,9 @@ export class FPSViewmodel {
     }
 
     const isReloading = reloadProgress > 0 && reloadProgress < 1;
-    const targetAds = isAiming && !isReloading && this.weaponId !== 'knife' ? 1 : 0;
+    const isBoltCycling = boltCycleProgress > 0 && boltCycleProgress < 1;
+    const targetAds =
+      isAiming && !isReloading && !isBoltCycling && this.weaponId !== 'knife' ? 1 : 0;
     this.adsBlend += (targetAds - this.adsBlend) * Math.min(16 * dt, 1);
 
     if (moveSpeedFactor > 0.05) {
@@ -239,19 +245,36 @@ export class FPSViewmodel {
       }
     }
 
+    // Lên đạn khóa nòng (bolt-action) sau khi bắn súng nhắm Operator
+    let boltTiltZ = 0;
+    let boltTiltX = 0;
+    let boltKickZ = 0;
+    if (isBoltCycling) {
+      const boltArc = Math.sin(boltCycleProgress * Math.PI);
+      boltTiltZ = 0.35 * boltArc;
+      boltTiltX = 0.22 * boltArc;
+      boltKickZ = 0.06 * boltArc;
+    }
+
+    // Rung nhẹ nòng khi Odin đang quay nòng khởi động (spin-up)
+    const spinVibration =
+      spinUpProgress > 0.05 && spinUpProgress < 1
+        ? Math.sin(this.walkTime * 8) * 0.004 * spinUpProgress
+        : 0;
+
     this.weaponBuild.magGroup.position.y = magDropY;
     this.weaponBuild.magGroup.rotation.x = magTiltX;
     this.leftArmGroup.position.set(leftArmOffsetX, leftArmOffsetY, leftArmOffsetZ);
 
     this.group.position.set(
-      curX + bobX + swingX,
+      curX + bobX + swingX + spinVibration,
       curY - bobY + reloadDropY + swingY,
-      curZ + this.recoilOffset + reloadKickZ + swingZ
+      curZ + this.recoilOffset + reloadKickZ + swingZ + boltKickZ
     );
     this.group.rotation.y = THREE.MathUtils.lerp(0.05, 0.015, this.adsBlend) + swingRotY;
     this.group.rotation.x =
-      this.recoilOffset * (isAiming ? 0.55 : 0.85) + reloadTiltX + swingRotX;
-    this.group.rotation.z = reloadTiltZ + swingRotZ;
+      this.recoilOffset * (isAiming ? 0.55 : 0.85) + reloadTiltX + swingRotX + boltTiltX;
+    this.group.rotation.z = reloadTiltZ + swingRotZ + boltTiltZ;
   }
 
   public dispose(): void {

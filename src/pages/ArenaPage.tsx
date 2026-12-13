@@ -42,6 +42,13 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
     ammoInMag: 12,
     magazineSize: 12,
     isMelee: false,
+    canAim: false,
+    hideHipCrosshair: false,
+    hasSniperScope: false,
+    isSpinningUp: false,
+    spinUpProgress: 1,
+    isBoltCycling: false,
+    boltCycleProgress: 0,
     isReloading: false,
     reloadProgress: 0,
     sprayIndex: 0,
@@ -172,7 +179,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
       if (!isLocked) {
         requestLock();
       } else {
-        engineRef.current?.toggleAim();
+        engineRef.current?.triggerSecondaryAction();
       }
       return;
     }
@@ -228,6 +235,21 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
     ? 'Đi chậm im lặng'
     : 'Đứng';
 
+  const isSniperScoped =
+    telemetry.viewMode === 'fps' &&
+    telemetry.hasSniperScope &&
+    telemetry.isAiming &&
+    !telemetry.isReloading &&
+    !telemetry.isBoltCycling &&
+    !isShopOpen;
+
+  const showNormalCrosshair =
+    !isShopOpen &&
+    !telemetry.isReloading &&
+    !telemetry.isBoltCycling &&
+    !isSniperScoped &&
+    (!telemetry.hideHipCrosshair || telemetry.isAiming);
+
   return (
     <div
       ref={viewportRef}
@@ -243,11 +265,22 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
       {/* Canvas 3D */}
       <div ref={containerRef} style={{ position: 'absolute', inset: 0 }} />
 
-      {/* Viền tối nhẹ khi đang phóng to nhắm (ADS) */}
-      {telemetry.isAiming && !isShopOpen && <div className="ads-vignette" />}
+      {/* Ống ngắm Sniper Scope khi bật nhắm Operator */}
+      {isSniperScoped && (
+        <div className="sniper-scope-overlay">
+          <div className="sniper-scope-ring">
+            <div className="sniper-scope-line-h" />
+            <div className="sniper-scope-line-v" />
+            <div className="sniper-scope-dot" />
+          </div>
+        </div>
+      )}
 
-      {/* Tâm ngắm động CS:GO / Valorant */}
-      {!telemetry.isReloading && !isShopOpen && (
+      {/* Viền tối nhẹ khi đang phóng to nhắm (ADS súng thường) */}
+      {telemetry.isAiming && !isSniperScoped && !isShopOpen && <div className="ads-vignette" />}
+
+      {/* Tâm ngắm động CS:GO / Valorant (ẩn đối với Operator khi chưa bật nhắm) */}
+      {showNormalCrosshair && (
         <div className={`tps-crosshair ${hitFlash ? 'hit' : ''}`}>
           <div className="tps-crosshair-dot" />
           <div
@@ -293,8 +326,8 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
         </div>
       )}
 
-      {/* Thanh tiến trình nạp đạn ở chính giữa khi bấm R */}
-      {telemetry.isReloading && !isShopOpen && (
+      {/* Thanh tiến trình nạp đạn / lên đạn khóa nòng / quay nòng Odin */}
+      {(telemetry.isReloading || telemetry.isBoltCycling || telemetry.isSpinningUp) && !isShopOpen && (
         <div
           className="hud-dark"
           style={{
@@ -305,13 +338,17 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
             zIndex: 16,
             padding: '8px 14px',
             borderRadius: 12,
-            minWidth: 160,
+            minWidth: 170,
             textAlign: 'center',
             pointerEvents: 'none'
           }}
         >
           <div style={{ fontSize: 11, fontWeight: 800, color: '#38bdf8', letterSpacing: '0.04em' }}>
-            ĐANG NẠP ĐẠN...
+            {telemetry.isReloading
+              ? 'ĐANG NẠP ĐẠN...'
+              : telemetry.isBoltCycling
+              ? 'LÊN ĐẠN KHÓA NÒNG...'
+              : 'ĐANG QUAY NÒNG ODIN...'}
           </div>
           <div
             style={{
@@ -325,8 +362,14 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
             <div
               style={{
                 height: '100%',
-                width: `${Math.round(telemetry.reloadProgress * 100)}%`,
-                background: '#38bdf8'
+                width: `${Math.round(
+                  (telemetry.isReloading
+                    ? telemetry.reloadProgress
+                    : telemetry.isBoltCycling
+                    ? telemetry.boltCycleProgress
+                    : telemetry.spinUpProgress) * 100
+                )}%`,
+                background: telemetry.isSpinningUp ? '#f59e0b' : '#38bdf8'
               }}
             />
           </div>
@@ -364,7 +407,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
               : ''}
           </div>
           <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 2 }}>
-            Cự ly: <b>{lastHit.distanceMeters}m</b> •{' '}
+            Cự ly: <b>{lastHit.distanceMeters}m</b> (khung {lastHit.rangeLabel}) •{' '}
             {lastHit.killed
               ? 'HẠ GỤC! (+$300)'
               : `Bot còn: ${lastHit.dummyHp} Máu | ${lastHit.dummyArmor} Giáp`}
