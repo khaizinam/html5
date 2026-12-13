@@ -8,27 +8,41 @@ import {
 } from '../three/weapons/weaponConfigs';
 
 interface ShopModalProps {
+  mode: 'practice' | 'match';
   creds: number;
+  buyTimeLeftSec: number;
   playerHp: number;
   playerArmor: number;
   armorTier: ArmorTier;
   primaryWeapon: WeaponId | null;
   sidearmWeapon: WeaponId;
+  paidThisRoundPrimary: number;
+  paidThisRoundSidearm: number;
+  paidThisRoundArmor: number;
   onBuyWeapon: (id: WeaponId) => void;
   onBuyArmor: (tier: Exclude<ArmorTier, 'none'>) => void;
+  onRefundSlot: (slot: 'primary' | 'sidearm') => void;
+  onRefundArmor: () => void;
   onRefillCreds: () => void;
   onClose: () => void;
 }
 
 export const ShopModal: React.FC<ShopModalProps> = ({
+  mode,
   creds,
+  buyTimeLeftSec,
   playerHp,
   playerArmor,
   armorTier,
   primaryWeapon,
   sidearmWeapon,
+  paidThisRoundPrimary,
+  paidThisRoundSidearm,
+  paidThisRoundArmor,
   onBuyWeapon,
   onBuyArmor,
+  onRefundSlot,
+  onRefundArmor,
   onRefillCreds,
   onClose
 }) => {
@@ -41,7 +55,30 @@ export const ShopModal: React.FC<ShopModalProps> = ({
     const equipped =
       (w.slot === 'primary' && primaryWeapon === w.id) ||
       (w.slot === 'sidearm' && sidearmWeapon === w.id);
-    const canAfford = creds >= w.price || equipped;
+    const slotPaid = w.slot === 'primary' ? paidThisRoundPrimary : paidThisRoundSidearm;
+    const canAfford = creds + slotPaid >= w.price || equipped;
+    const netDelta = w.price - slotPaid;
+
+    let badgeText: string;
+    let badgeColor: string;
+    if (equipped) {
+      badgeText = slotPaid > 0 ? `HOÀN +$${slotPaid.toLocaleString()}` : 'ĐANG CÓ';
+      badgeColor = slotPaid > 0 ? '#7dd3fc' : '#86efac';
+    } else if (slotPaid > 0 && w.price > 0) {
+      if (netDelta === 0) {
+        badgeText = 'ĐỔI $0';
+        badgeColor = '#7dd3fc';
+      } else if (netDelta < 0) {
+        badgeText = `ĐỔI +$${Math.abs(netDelta).toLocaleString()}`;
+        badgeColor = '#4ade80';
+      } else {
+        badgeText = `ĐỔI -$${netDelta.toLocaleString()}`;
+        badgeColor = canAfford ? '#fbbf24' : '#f87171';
+      }
+    } else {
+      badgeText = w.price === 0 ? 'MIỄN PHÍ' : `$${w.price.toLocaleString()}`;
+      badgeColor = canAfford ? '#fbbf24' : '#f87171';
+    }
 
     return (
       <button
@@ -49,7 +86,13 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         type="button"
         disabled={!canAfford}
         className={`shop-item-btn ${equipped ? 'equipped' : ''}`}
-        onClick={() => onBuyWeapon(w.id)}
+        onClick={() => {
+          if (equipped && slotPaid > 0 && (w.slot === 'primary' || w.slot === 'sidearm')) {
+            onRefundSlot(w.slot);
+          } else {
+            onBuyWeapon(w.id);
+          }
+        }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <span style={{ fontSize: 14, fontWeight: 800 }}>{w.name}</span>
@@ -57,10 +100,10 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             style={{
               fontSize: 12,
               fontWeight: 800,
-              color: equipped ? '#86efac' : canAfford ? '#fbbf24' : '#f87171'
+              color: badgeColor
             }}
           >
-            {equipped ? 'ĐANG CÓ' : w.price === 0 ? 'MIỄN PHÍ' : `$${w.price.toLocaleString()}`}
+            {badgeText}
           </span>
         </div>
         <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 3 }}>
@@ -108,11 +151,12 @@ export const ShopModal: React.FC<ShopModalProps> = ({
         >
           <div>
             <div style={{ fontSize: 20, fontWeight: 900, letterSpacing: '0.02em' }}>
-              🛒 CỬA HÀNG VŨ KHÍ &amp; GIÁP (NHẤN B ĐỂ ĐÓNG)
+              🛒 CỬA HÀNG VŨ KHÍ &amp; GIÁP{' '}
+              {mode === 'match' ? `• CÒN ${buyTimeLeftSec}s CHUẨN BỊ` : '(NHẤN B ĐỂ ĐÓNG)'}
             </div>
             <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 3 }}>
               Máu: <b style={{ color: '#4ade80' }}>{playerHp}</b> • Giáp:{' '}
-              <b style={{ color: '#38bdf8' }}>{playerArmor}</b> • Thông số hiển thị: <b>Cự ly: Đầu / Thân</b>
+              <b style={{ color: '#38bdf8' }}>{playerArmor}</b> • Đổi súng cùng ô được hoàn tiền chênh lệch • Click lại súng vừa mua để hoàn tiền
             </div>
           </div>
 
@@ -130,9 +174,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             >
               ${creds.toLocaleString()}
             </div>
-            <button type="button" className="btn-pill btn-secondary" onClick={onRefillCreds}>
-              Nạp $9,000
-            </button>
+            {mode === 'practice' && (
+              <button type="button" className="btn-pill btn-secondary" onClick={onRefillCreds}>
+                Nạp $9,000
+              </button>
+            )}
             <button type="button" className="btn-pill btn-primary" onClick={onClose}>
               Đóng [B]
             </button>
@@ -164,14 +210,42 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             <div className="shop-col-title">Giáp Bảo Hộ</div>
             {ARMOR_SHOP_OPTIONS.map((opt) => {
               const equipped = armorTier === opt.tier && playerArmor >= opt.points;
-              const canAfford = creds >= opt.price || equipped;
+              const canAfford = creds + paidThisRoundArmor >= opt.price || equipped;
+              const netDelta = opt.price - paidThisRoundArmor;
+
+              let armorBadge = `$${opt.price.toLocaleString()}`;
+              let armorColor = canAfford ? '#fbbf24' : '#f87171';
+              if (equipped) {
+                armorBadge =
+                  paidThisRoundArmor > 0
+                    ? `HOÀN +$${paidThisRoundArmor.toLocaleString()}`
+                    : 'ĐANG MẶC';
+                armorColor = paidThisRoundArmor > 0 ? '#7dd3fc' : '#86efac';
+              } else if (paidThisRoundArmor > 0) {
+                if (netDelta === 0) {
+                  armorBadge = 'ĐỔI $0';
+                  armorColor = '#7dd3fc';
+                } else if (netDelta < 0) {
+                  armorBadge = `ĐỔI +$${Math.abs(netDelta).toLocaleString()}`;
+                  armorColor = '#4ade80';
+                } else {
+                  armorBadge = `ĐỔI -$${netDelta.toLocaleString()}`;
+                }
+              }
+
               return (
                 <button
                   key={opt.tier}
                   type="button"
                   disabled={!canAfford}
                   className={`shop-item-btn ${equipped ? 'equipped' : ''}`}
-                  onClick={() => onBuyArmor(opt.tier)}
+                  onClick={() => {
+                    if (equipped && paidThisRoundArmor > 0) {
+                      onRefundArmor();
+                    } else {
+                      onBuyArmor(opt.tier);
+                    }
+                  }}
                 >
                   <div
                     style={{
@@ -188,10 +262,10 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                       style={{
                         fontSize: 12,
                         fontWeight: 800,
-                        color: equipped ? '#86efac' : canAfford ? '#fbbf24' : '#f87171'
+                        color: armorColor
                       }}
                     >
-                      {equipped ? 'ĐANG MẶC' : `$${opt.price.toLocaleString()}`}
+                      {armorBadge}
                     </span>
                   </div>
                   <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 4 }}>{opt.desc}</div>

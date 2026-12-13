@@ -98,8 +98,8 @@ export const WardrobePage: React.FC<WardrobePageProps> = ({
             style={{ pointerEvents: 'auto' }}
             onPointerDown={(e) => e.stopPropagation()}
           >
-            <span>⚔️</span>
-            <span>Vào Đấu Trường (TPS)</span>
+            <span>←</span>
+            <span>Về Menu Chính</span>
           </Link>
 
           <div

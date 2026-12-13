@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ArenaPage } from './pages/ArenaPage';
+import { MenuPage } from './pages/MenuPage';
 import { WardrobePage } from './pages/WardrobePage';
 import { loadSavedAppearance, saveAppearance } from './state/appearanceStore';
 import type { CharacterAppearance } from './three/character/types';
@@ -16,7 +17,15 @@ export const App: React.FC = () => {
   return (
     <HashRouter>
       <Routes>
-        <Route path="/" element={<ArenaPage appearance={appearance} />} />
+        <Route path="/" element={<MenuPage />} />
+        <Route
+          path="/play/practice"
+          element={<ArenaPage appearance={appearance} mode="practice" />}
+        />
+        <Route
+          path="/play/match"
+          element={<ArenaPage appearance={appearance} mode="match" />}
+        />
         <Route
           path="/wardrobe"
           element={

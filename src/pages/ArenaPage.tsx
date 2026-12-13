@@ -1,15 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { ShopModal } from '../components/ShopModal';
-import { ArenaEngine, type TelemetrySnapshot } from '../three/ArenaEngine';
+import { ArenaEngine, type GameMode, type TelemetrySnapshot } from '../three/ArenaEngine';
 import type { CharacterAppearance } from '../three/character/types';
 import { WEAPON_CONFIGS } from '../three/weapons/weaponConfigs';
 
 interface ArenaPageProps {
   appearance: CharacterAppearance;
+  mode: GameMode;
 }
 
-export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
+function formatTime(totalSec: number): string {
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance, mode }) => {
+  const navigate = useNavigate();
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<ArenaEngine | null>(null);
@@ -17,14 +25,19 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
   const cameraPointerId = useRef<number | null>(null);
   const lastPointer = useRef({ x: 0, y: 0 });
   const wasLockedBeforeShopRef = useRef(false);
+  const intentionalUnlockRef = useRef(false);
+  const isPointerLockedRef = useRef(false);
+  const isShopOpenRef = useRef(false);
+  const isPauseOpenRef = useRef(false);
+  const matchPhaseRef = useRef(mode === 'match' ? 'BUY_PHASE' : 'PLAYING');
   const [isPointerLocked, setIsPointerLocked] = useState(false);
   const [isShopOpen, setIsShopOpen] = useState(false);
+  const [isPauseOpen, setIsPauseOpen] = useState(false);
 
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot>({
+    mode,
     yawDeg: 0,
     pitchDeg: 0,
-    posX: 0,
-    posZ: 13.5,
     hitsCount: 0,
     killsCount: 0,
     shotsFired: 0,
@@ -36,12 +49,17 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
     primaryWeapon: null,
     sidearmWeapon: 'classic',
     meleeWeapon: 'knife',
-    creds: 9000,
+    creds: mode === 'match' ? 800 : 9000,
     playerHp: 100,
     playerMaxHp: 100,
     playerArmor: 0,
     playerMaxArmor: 0,
     armorTier: 'none',
+    playerAlive: true,
+    damageFlash: false,
+    spectatingBotName: null,
+    spectatingBotHp: 0,
+    spectatingBotArmor: 0,
     ammoInMag: 12,
     reserveAmmo: 36,
     magazineSize: 12,
@@ -49,26 +67,36 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
     canAim: false,
     hideHipCrosshair: false,
     hasSniperScope: false,
-    isSpinningUp: false,
-    spinUpProgress: 1,
     isBoltCycling: false,
     boltCycleProgress: 0,
     isReloading: false,
     reloadProgress: 0,
-    sprayIndex: 0,
     crosshairSpreadPx: 5,
-    dummyHasArmor: true,
     isCrouching: false,
     isWalking: false,
     isAiming: false,
     isAirborne: false,
-    isMoving: false,
     makingFootstepNoise: false,
     isMuted: false,
     lastHit: null,
     lastHitTimestamp: 0,
     viewMode: 'fps',
-    moveMode: 'Đứng yên'
+    matchPhase: mode === 'match' ? 'BUY_PHASE' : 'PLAYING',
+    roundNumber: 1,
+    maxRounds: 5,
+    buyTimeLeftSec: mode === 'match' ? 30 : 0,
+    roundTimeLeftSec: 180,
+    canOpenShop: true,
+    paidThisRoundPrimary: 0,
+    paidThisRoundSidearm: 0,
+    paidThisRoundArmor: 0,
+    allyScore: 0,
+    enemyScore: 0,
+    allyAliveCount: mode === 'match' ? 10 : 1,
+    enemyAliveCount: mode === 'match' ? 10 : 6,
+    roundWinner: null,
+    roundEndReason: '',
+    roundRewardCreds: 0
   });
 
   const [hitFlash, setHitFlash] = useState(false);
@@ -78,10 +106,11 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
     const el = containerRef.current;
     if (!el) return;
 
-    const engine = new ArenaEngine(el, appearance, setTelemetry);
+    const engine = new ArenaEngine(el, appearance, setTelemetry, mode);
     engineRef.current = engine;
 
     return () => {
+      intentionalUnlockRef.current = true;
       if (document.pointerLockElement === viewportRef.current) {
         document.exitPointerLock?.();
       }
@@ -89,7 +118,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
       engineRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [mode]);
 
   useEffect(() => {
     engineRef.current?.setAppearance(appearance);
@@ -108,10 +137,40 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
     }
   };
 
+  useEffect(() => {
+    isShopOpenRef.current = isShopOpen;
+  }, [isShopOpen]);
+
+  useEffect(() => {
+    isPauseOpenRef.current = isPauseOpen;
+  }, [isPauseOpen]);
+
+  useEffect(() => {
+    matchPhaseRef.current = telemetry.matchPhase;
+  }, [telemetry.matchPhase]);
+
+  const openPauseMenu = () => {
+    if (matchPhaseRef.current === 'MATCH_END') return;
+    if (document.pointerLockElement === viewportRef.current) {
+      intentionalUnlockRef.current = true;
+      document.exitPointerLock?.();
+    }
+    engineRef.current?.setPauseMenuOpen(true);
+    setIsPauseOpen(true);
+  };
+
+  const resumeFromPause = () => {
+    engineRef.current?.setPauseMenuOpen(false);
+    setIsPauseOpen(false);
+    requestLock();
+  };
+
   const openShop = () => {
+    if (isPauseOpenRef.current || !engineRef.current?.canOpenShop()) return;
     const currentlyLocked = document.pointerLockElement === viewportRef.current;
     wasLockedBeforeShopRef.current = currentlyLocked;
     if (currentlyLocked) {
+      intentionalUnlockRef.current = true;
       document.exitPointerLock?.();
     }
     engineRef.current?.setShopOpen(true);
@@ -127,30 +186,45 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
     }
   };
 
-  // Phím tắt B mở/đóng Shop (và ESC đóng Shop nếu đang mở)
+  useEffect(() => {
+    if (isShopOpen && !telemetry.canOpenShop) {
+      engineRef.current?.setShopOpen(false);
+      setIsShopOpen(false);
+      wasLockedBeforeShopRef.current = false;
+    }
+  }, [isShopOpen, telemetry.canOpenShop]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'KeyB' && !e.repeat) {
         e.preventDefault();
-        if (isShopOpen) {
+        if (isPauseOpenRef.current) return;
+        if (isShopOpenRef.current) {
           closeShop();
         } else {
           openShop();
         }
-      } else if (e.code === 'Escape' && isShopOpen) {
-        closeShop();
+      } else if (e.code === 'Escape' && !e.repeat) {
+        e.preventDefault();
+        if (isShopOpenRef.current) {
+          closeShop();
+        } else if (isPauseOpenRef.current) {
+          resumeFromPause();
+        } else if (matchPhaseRef.current !== 'MATCH_END') {
+          openPauseMenu();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isShopOpen]);
+  }, []);
 
   useEffect(() => {
     if (!telemetry.lastHitTimestamp) return;
     setHitFlash(true);
     setShowHitCard(true);
     const flashTimer = window.setTimeout(() => setHitFlash(false), 120);
-    const cardTimer = window.setTimeout(() => setShowHitCard(false), 2600);
+    const cardTimer = window.setTimeout(() => setShowHitCard(false), 2200);
     return () => {
       window.clearTimeout(flashTimer);
       window.clearTimeout(cardTimer);
@@ -159,11 +233,24 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
 
   useEffect(() => {
     const handlePointerLockChange = () => {
+      const wasLocked = isPointerLockedRef.current;
       const locked = document.pointerLockElement === viewportRef.current;
+      isPointerLockedRef.current = locked;
       setIsPointerLocked(locked);
       if (!locked) {
         engineRef.current?.setFiring(false);
         engineRef.current?.setAiming(false);
+        // Nếu thoát pointer lock do bấm ESC (không phải chủ động mở Shop hay hết trận) -> mở Menu ESC
+        if (
+          wasLocked &&
+          !intentionalUnlockRef.current &&
+          !isShopOpenRef.current &&
+          matchPhaseRef.current !== 'MATCH_END'
+        ) {
+          engineRef.current?.setPauseMenuOpen(true);
+          setIsPauseOpen(true);
+        }
+        intentionalUnlockRef.current = false;
       }
     };
 
@@ -189,8 +276,16 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
     };
   }, []);
 
+  // Mở khóa chuột khi trận đấu kết thúc để bấm Chơi Lại / Về Menu
+  useEffect(() => {
+    if (telemetry.matchPhase === 'MATCH_END' && document.pointerLockElement === viewportRef.current) {
+      intentionalUnlockRef.current = true;
+      document.exitPointerLock?.();
+    }
+  }, [telemetry.matchPhase]);
+
   const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isShopOpen) return;
+    if (isShopOpen || isPauseOpen || telemetry.matchPhase === 'MATCH_END') return;
     const isLocked = document.pointerLockElement === viewportRef.current;
 
     if (e.button === 2) {
@@ -217,7 +312,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
   };
 
   const handleViewportPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isShopOpen || document.pointerLockElement === viewportRef.current) return;
+    if (isShopOpen || isPauseOpen || document.pointerLockElement === viewportRef.current) return;
     if (cameraPointerId.current !== e.pointerId) return;
     const dx = e.clientX - lastPointer.current.x;
     const dy = e.clientY - lastPointer.current.y;
@@ -237,43 +332,46 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (isShopOpen) return;
+    if (isShopOpen || isPauseOpen) return;
     engineRef.current?.adjustZoom(e.deltaY);
   };
 
   const gap = Math.min(34, telemetry.crosshairSpreadPx);
   const lastHit = telemetry.lastHit;
 
-  const stanceLabel = telemetry.isAirborne
-    ? telemetry.isAiming
-      ? 'Nhảy + Nhắm (như đứng)'
-      : 'Đang nhảy (tâm loé)'
-    : telemetry.isCrouching
-    ? 'Ngồi ghì tâm'
-    : telemetry.isWalking
-    ? 'Đi chậm im lặng'
-    : 'Đứng';
-
   const isSniperScoped =
+    telemetry.playerAlive &&
     telemetry.viewMode === 'fps' &&
     telemetry.hasSniperScope &&
     telemetry.isAiming &&
     !telemetry.isReloading &&
     !telemetry.isBoltCycling &&
-    !isShopOpen;
+    !isShopOpen &&
+    !isPauseOpen;
 
   const showNormalCrosshair =
+    telemetry.playerAlive &&
     !isShopOpen &&
+    !isPauseOpen &&
+    (telemetry.matchPhase === 'PLAYING' || telemetry.matchPhase === 'BUY_PHASE') &&
     !telemetry.isReloading &&
     !telemetry.isBoltCycling &&
     !isSniperScoped &&
     (!telemetry.hideHipCrosshair || telemetry.isAiming);
 
+  const ammoText = telemetry.isMelee
+    ? 'DAO'
+    : telemetry.isReloading
+    ? 'NẠP...'
+    : telemetry.ammoInMag === 0 && telemetry.reserveAmmo === 0
+    ? '0 / 0'
+    : `${telemetry.ammoInMag} / ${telemetry.reserveAmmo}`;
+
   return (
     <div
       ref={viewportRef}
       className="arena-viewport"
-      style={{ cursor: isPointerLocked && !isShopOpen ? 'none' : 'default' }}
+      style={{ cursor: isPointerLocked && !isShopOpen && !isPauseOpen ? 'none' : 'default' }}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={handleViewportPointerDown}
       onPointerMove={handleViewportPointerMove}
@@ -283,6 +381,9 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
     >
       {/* Canvas 3D */}
       <div ref={containerRef} style={{ position: 'absolute', inset: 0 }} />
+
+      {/* Nháy đỏ nhẹ khi trúng đạn địch */}
+      {telemetry.damageFlash && <div className="damage-vignette" />}
 
       {/* Ống ngắm Sniper Scope khi bật nhắm Operator */}
       {isSniperScoped && (
@@ -295,10 +396,12 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
         </div>
       )}
 
-      {/* Viền tối nhẹ khi đang phóng to nhắm (ADS súng thường) */}
-      {telemetry.isAiming && !isSniperScoped && !isShopOpen && <div className="ads-vignette" />}
+      {/* Viền tối nhẹ khi đang ADS */}
+      {telemetry.playerAlive && telemetry.isAiming && !isSniperScoped && !isShopOpen && (
+        <div className="ads-vignette" />
+      )}
 
-      {/* Tâm ngắm động CS:GO / Valorant (ẩn đối với Operator khi chưa bật nhắm) */}
+      {/* Tâm ngắm động */}
       {showNormalCrosshair && (
         <div className={`tps-crosshair ${hitFlash ? 'hit' : ''}`}>
           <div className="tps-crosshair-dot" />
@@ -345,36 +448,34 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
         </div>
       )}
 
-      {/* Thanh tiến trình nạp đạn / lên đạn khóa nòng */}
-      {(telemetry.isReloading || telemetry.isBoltCycling) && !isShopOpen && (
+      {/* Thanh tiến trình nạp đạn / kéo búa / lên đạn */}
+      {telemetry.playerAlive && (telemetry.isReloading || telemetry.isBoltCycling) && !isShopOpen && (
         <div
-          className="hud-dark"
+          className="hud-soft-center"
           style={{
             position: 'absolute',
             left: '50%',
             top: '50%',
             transform: 'translate(-50%, -50%)',
             zIndex: 16,
-            padding: '8px 14px',
-            borderRadius: 12,
-            minWidth: 170,
+            minWidth: 150,
             textAlign: 'center',
             pointerEvents: 'none'
           }}
         >
-          <div style={{ fontSize: 11, fontWeight: 800, color: '#38bdf8', letterSpacing: '0.04em' }}>
+          <div style={{ fontSize: 11, fontWeight: 700 }}>
             {telemetry.isReloading
-              ? 'ĐANG NẠP ĐẠN...'
+              ? 'Đang nạp đạn...'
               : telemetry.weaponId === 'eagle'
-              ? 'KÉO BÚA LỤC QUAY...'
-              : 'LÊN ĐẠN KHÓA NÒNG...'}
+              ? 'Kéo búa lục quay...'
+              : 'Lên đạn khóa nòng...'}
           </div>
           <div
             style={{
               marginTop: 5,
-              height: 5,
+              height: 4,
               borderRadius: 999,
-              background: 'rgba(255, 255, 255, 0.18)',
+              background: 'rgba(255, 255, 255, 0.2)',
               overflow: 'hidden'
             }}
           >
@@ -385,265 +486,374 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
                   (telemetry.isReloading ? telemetry.reloadProgress : telemetry.boltCycleProgress) *
                     100
                 )}%`,
-                background: '#38bdf8'
+                background: 'rgba(125, 211, 252, 0.9)'
               }}
             />
           </div>
         </div>
       )}
 
-      {/* Chi tiết sát thương theo bộ phận, khoảng cách & Giáp nặng của Bot */}
-      {showHitCard && lastHit && !isShopOpen && (
+      {/* Thông báo sát thương gọn nhẹ */}
+      {showHitCard && lastHit && !isShopOpen && telemetry.playerAlive && (
         <div
-          className="hud-dark"
+          className="hud-soft-hit"
           style={{
             position: 'absolute',
             left: '50%',
-            top: 'calc(50% + 48px)',
+            top: 'calc(50% + 44px)',
             transform: 'translateX(-50%)',
             zIndex: 18,
-            padding: '8px 14px',
-            borderRadius: 12,
             textAlign: 'center',
-            pointerEvents: 'none',
-            borderColor: lastHit.isHeadshot ? '#facc15' : 'rgba(248, 113, 113, 0.55)'
+            pointerEvents: 'none'
           }}
         >
           <div
             style={{
               fontSize: 13,
-              fontWeight: 900,
-              color: lastHit.isHeadshot ? '#fde047' : '#f87171'
+              fontWeight: 800,
+              color: lastHit.isHeadshot ? 'rgba(253, 224, 71, 0.92)' : 'rgba(252, 165, 165, 0.9)'
             }}
           >
-            {lastHit.isHeadshot ? '💀 HEADSHOT! ' : ''}
-            {lastHit.zoneLabel} • -{lastHit.damage} DMG
-            {lastHit.armorDamage > 0
-              ? ` (${lastHit.hpDamage} Máu + ${lastHit.armorDamage} Giáp)`
-              : ''}
+            {lastHit.zoneLabel} • -{lastHit.damage} ({lastHit.distanceMeters}m)
           </div>
-          <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 2 }}>
-            Cự ly: <b>{lastHit.distanceMeters}m</b> (khung {lastHit.rangeLabel}) •{' '}
+          <div style={{ fontSize: 11, color: 'rgba(241, 245, 249, 0.72)' }}>
             {lastHit.killed
-              ? 'HẠ GỤC! (+$300)'
-              : `Bot còn: ${lastHit.dummyHp} Máu | ${lastHit.dummyArmor} Giáp`}
+              ? 'Hạ gục! +$300'
+              : `Địch: ${lastHit.targetHp} Máu | ${lastHit.targetArmor} Giáp`}
           </div>
         </div>
       )}
 
-      {/* HUD Góc Trên */}
+      {/* TRÊN TRÁI: Hướng dẫn B Shop & nút về Menu (màu chữ nhẹ, không che vật thể) */}
       <div
+        className="hud-soft-text"
         style={{
           position: 'absolute',
-          top: 16,
+          top: 14,
           left: 16,
-          right: 16,
           zIndex: 20,
           display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          gap: 12,
-          pointerEvents: 'none',
-          flexWrap: 'wrap'
+          alignItems: 'center',
+          gap: 12
         }}
+        onPointerDown={(e) => e.stopPropagation()}
       >
+        <button
+          type="button"
+          className="hud-link-btn"
+          disabled={!telemetry.canOpenShop}
+          style={!telemetry.canOpenShop ? { opacity: 0.45, cursor: 'not-allowed' } : undefined}
+          onClick={() => (isShopOpen ? closeShop() : openShop())}
+        >
+          {telemetry.canOpenShop
+            ? mode === 'match'
+              ? `[B] Shop (${telemetry.buyTimeLeftSec}s)`
+              : '[B] Shop'
+            : '[B] Đã khóa Shop'}
+        </button>
+        <button type="button" className="hud-link-btn" onClick={() => navigate('/')}>
+          Menu
+        </button>
+        {!isPointerLocked && !isShopOpen && !isPauseOpen && (
+          <span style={{ fontSize: 12, opacity: 0.72 }}>Chuột phải: Khóa chuột</span>
+        )}
+      </div>
+
+      {/* TRÊN GIỮA (Chế độ 10v10): Round, Đồng hồ 3 phút, Số người còn sống & Tỉ số */}
+      {mode === 'match' && (
         <div
+          className="hud-soft-scoreboard"
           style={{
+            position: 'absolute',
+            top: 12,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 20,
+            pointerEvents: 'none'
+          }}
+        >
+          <span style={{ color: 'rgba(125, 211, 252, 0.88)', fontWeight: 800 }}>
+            Ta {telemetry.allyAliveCount}
+          </span>
+          <span style={{ opacity: 0.55 }}>|</span>
+          <span style={{ fontWeight: 800 }}>{telemetry.allyScore}</span>
+          <span style={{ opacity: 0.75, fontSize: 12, padding: '0 6px' }}>
+            {telemetry.matchPhase === 'BUY_PHASE'
+              ? `R${telemetry.roundNumber}/${telemetry.maxRounds} • MUA ĐỒ ${telemetry.buyTimeLeftSec}s`
+              : `R${telemetry.roundNumber}/${telemetry.maxRounds} • ${formatTime(telemetry.roundTimeLeftSec)}`}
+          </span>
+          <span style={{ fontWeight: 800 }}>{telemetry.enemyScore}</span>
+          <span style={{ opacity: 0.55 }}>|</span>
+          <span style={{ color: 'rgba(252, 165, 165, 0.88)', fontWeight: 800 }}>
+            {telemetry.enemyAliveCount} Địch
+          </span>
+        </div>
+      )}
+
+      {/* DƯỚI TRÁI: Máu & Giáp tối giản màu nhẹ */}
+      {telemetry.playerAlive && (
+        <div
+          className="hud-soft-text"
+          style={{
+            position: 'absolute',
+            left: 18,
+            bottom: 16,
+            zIndex: 20,
+            pointerEvents: 'none',
             display: 'flex',
-            gap: 8,
-            alignItems: 'center',
-            pointerEvents: 'auto',
-            flexWrap: 'wrap'
+            alignItems: 'baseline',
+            gap: 16
+          }}
+        >
+          <span style={{ fontSize: 22, fontWeight: 800, color: 'rgba(134, 239, 172, 0.85)' }}>
+            +{telemetry.playerHp}
+          </span>
+          <span
+            style={{
+              fontSize: 18,
+              fontWeight: 800,
+              color:
+                telemetry.playerArmor > 0
+                  ? 'rgba(125, 211, 252, 0.85)'
+                  : 'rgba(226, 232, 240, 0.48)'
+            }}
+          >
+            🛡️ {telemetry.playerArmor}
+          </span>
+        </div>
+      )}
+
+      {/* DƯỚI PHẢI: Số tiền kế bên Số đạn / Băng đạn & Tên súng (màu chữ nhẹ, không che vật thể) */}
+      {telemetry.playerAlive && (
+        <div
+          className="hud-soft-text"
+          style={{
+            position: 'absolute',
+            right: 18,
+            bottom: 16,
+            zIndex: 20,
+            textAlign: 'right'
           }}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <button
-            type="button"
-            className="btn-pill btn-primary"
-            onClick={() => (isShopOpen ? closeShop() : openShop())}
-          >
-            <span>🛒</span>
-            <span>[B] Shop (${telemetry.creds.toLocaleString()})</span>
-          </button>
-          <Link to="/wardrobe" className="btn-pill btn-secondary">
-            <span>👕</span>
-            <span>Tủ Đồ</span>
-          </Link>
-          <button
-            type="button"
-            className="btn-pill btn-secondary"
-            onClick={() => engineRef.current?.toggleViewMode()}
-          >
-            <span>👁️</span>
-            <span>{telemetry.viewMode === 'fps' ? 'FPS' : 'TPS'}</span>
-          </button>
-          <button
-            type="button"
-            className="btn-pill btn-secondary"
-            onClick={() => engineRef.current?.toggleDummyArmor()}
-          >
-            <span>🛡️</span>
-            <span>{telemetry.dummyHasArmor ? 'Bot: Giáp Nặng' : 'Bot: Không Giáp'}</span>
-          </button>
-          <button
-            type="button"
-            className="btn-pill btn-secondary"
-            onClick={() => engineRef.current?.toggleMute()}
-          >
-            <span>{telemetry.isMuted ? '🔇' : '🔊'}</span>
-          </button>
-          <div
-            className="hud-dark"
-            style={{
-              padding: '8px 14px',
-              borderRadius: 999,
-              fontSize: 12,
-              fontWeight: 700,
-              borderColor: isPointerLocked ? '#22c55e' : 'rgba(148, 163, 184, 0.35)',
-              color: isPointerLocked ? '#86efac' : '#e2e8f0'
-            }}
-          >
-            {isPointerLocked ? '🔒 Đang khóa chuột (ESC thoát)' : '🖱️ Chuột phải: Khóa chuột'}
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'flex-end', gap: 14 }}>
+            <span style={{ fontSize: 16, fontWeight: 800, color: 'rgba(253, 224, 71, 0.82)' }}>
+              ${telemetry.creds.toLocaleString()}
+            </span>
+            <span
+              style={{
+                fontSize: 24,
+                fontWeight: 900,
+                color:
+                  !telemetry.isMelee && telemetry.ammoInMag <= 5
+                    ? 'rgba(252, 165, 165, 0.92)'
+                    : 'rgba(248, 250, 252, 0.82)'
+              }}
+            >
+              {ammoText}
+            </span>
+          </div>
+          <div style={{ fontSize: 12, opacity: 0.72, marginTop: 2 }}>
+            {telemetry.weaponName} • [1]{' '}
+            {telemetry.primaryWeapon ? WEAPON_CONFIGS[telemetry.primaryWeapon].name : '—'} | [2]{' '}
+            {WEAPON_CONFIGS[telemetry.sidearmWeapon].name} | [3] Dao
           </div>
         </div>
+      )}
 
-        {/* Thẻ Máu / Giáp / Vũ khí / 3 Slot */}
+      {/* GIAI ĐOẠN CHUẨN BỊ 30s ĐẦU ROUND */}
+      {mode === 'match' && telemetry.matchPhase === 'BUY_PHASE' && !isShopOpen && (
         <div
-          className="hud-card"
+          className="hud-soft-scoreboard"
           style={{
-            borderRadius: 16,
-            padding: '10px 14px',
-            minWidth: 255,
+            position: 'absolute',
+            top: 52,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 20,
+            padding: '6px 14px',
+            gap: 10,
             pointerEvents: 'auto'
           }}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          {/* Máu & Giáp */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
-              <span style={{ fontSize: 16, fontWeight: 900, color: '#16a34a' }}>
-                ❤️ {telemetry.playerHp}
-              </span>
-              <span
-                style={{
-                  fontSize: 15,
-                  fontWeight: 900,
-                  color: telemetry.playerArmor > 0 ? '#0284c7' : '#94a3b8'
-                }}
-              >
-                🛡️ {telemetry.playerArmor}
-              </span>
-            </div>
-            <span style={{ fontSize: 12, fontWeight: 800, color: '#b45309' }}>
-              ${telemetry.creds.toLocaleString()}
-            </span>
-          </div>
+          <span style={{ color: '#fde047', fontWeight: 800, fontSize: 12 }}>
+            CHUẨN BỊ {telemetry.buyTimeLeftSec}s • Cổng đã khóa (được di chuyển, chưa được bắn) • Bấm [B] mua súng
+          </span>
+          <button
+            type="button"
+            className="hud-link-btn"
+            style={{ color: '#7dd3fc', fontWeight: 800 }}
+            onClick={() => engineRef.current?.skipBuyPhase()}
+          >
+            Vào trận ngay →
+          </button>
+        </div>
+      )}
 
-          {/* Tên súng & Đạn */}
+      {/* THANH THEO DÕI ĐỒNG ĐỘI KHI CHẾT TRONG ROUND */}
+      {mode === 'match' && !telemetry.playerAlive && telemetry.matchPhase === 'PLAYING' && (
+        <div
+          className="hud-soft-scoreboard"
+          style={{
+            position: 'absolute',
+            bottom: 22,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 25,
+            pointerEvents: 'none',
+            padding: '8px 16px'
+          }}
+        >
+          {telemetry.spectatingBotName ? (
+            <span>
+              Đang xem: <b style={{ color: '#7dd3fc' }}>{telemetry.spectatingBotName}</b> (
+              {telemetry.spectatingBotHp} Máu | {telemetry.spectatingBotArmor} Giáp) • Click hoặc
+              A/D để đổi đồng đội
+            </span>
+          ) : (
+            <span>Đang chờ kết thúc round...</span>
+          )}
+        </div>
+      )}
+
+      {/* THÔNG BÁO KẾT THÚC ROUND */}
+      {mode === 'match' && telemetry.matchPhase === 'ROUND_END' && (
+        <div
+          className="round-banner"
+          style={{
+            borderColor:
+              telemetry.roundWinner === 'ally'
+                ? 'rgba(56, 189, 248, 0.6)'
+                : telemetry.roundWinner === 'enemy'
+                ? 'rgba(248, 113, 113, 0.6)'
+                : 'rgba(226, 232, 240, 0.4)'
+          }}
+        >
           <div
             style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: 10,
-              marginTop: 6,
-              paddingTop: 6,
-              borderTop: '1px solid rgba(148, 163, 184, 0.28)'
+              fontSize: 22,
+              fontWeight: 900,
+              color:
+                telemetry.roundWinner === 'ally'
+                  ? '#7dd3fc'
+                  : telemetry.roundWinner === 'enemy'
+                  ? '#fca5a5'
+                  : '#f8fafc'
             }}
           >
-            <span style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>
-              {telemetry.weaponName} {telemetry.isAiming ? '• ZOOM' : ''}
-            </span>
-            <span
-              style={{
-                fontSize: 18,
-                fontWeight: 900,
-                color: !telemetry.isMelee && telemetry.ammoInMag <= 5 ? '#dc2626' : '#0f172a'
-              }}
-            >
-              {telemetry.isMelee
-                ? 'CẬN CHIẾN'
-                : telemetry.isReloading
-                ? 'NẠP...'
-                : telemetry.ammoInMag === 0 && telemetry.reserveAmmo === 0
-                ? 'HẾT ĐẠN'
-                : `${telemetry.ammoInMag} / ${telemetry.reserveAmmo}`}
-            </span>
+            {telemetry.roundWinner === 'ally'
+              ? `PHE TA THẮNG ROUND ${telemetry.roundNumber}!`
+              : telemetry.roundWinner === 'enemy'
+              ? `PHE ĐỊCH THẮNG ROUND ${telemetry.roundNumber}`
+              : `HÒA ROUND ${telemetry.roundNumber}`}
           </div>
-
-          {/* 3 Ô Vũ Khí [1] [2] [3] */}
-          <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-            <button
-              type="button"
-              disabled={!telemetry.primaryWeapon}
-              className={`slot-pill ${telemetry.activeSlot === 'primary' ? 'active' : ''}`}
-              onClick={() => engineRef.current?.equipSlot('primary')}
-              style={{ opacity: telemetry.primaryWeapon ? 1 : 0.45 }}
-            >
-              [1] {telemetry.primaryWeapon ? WEAPON_CONFIGS[telemetry.primaryWeapon].name : 'Trống'}
-            </button>
-            <button
-              type="button"
-              className={`slot-pill ${telemetry.activeSlot === 'sidearm' ? 'active' : ''}`}
-              onClick={() => engineRef.current?.equipSlot('sidearm')}
-            >
-              [2] {WEAPON_CONFIGS[telemetry.sidearmWeapon].name}
-            </button>
-            <button
-              type="button"
-              className={`slot-pill ${telemetry.activeSlot === 'melee' ? 'active' : ''}`}
-              onClick={() => engineRef.current?.equipSlot('melee')}
-            >
-              [3] Dao
-            </button>
-          </div>
-
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              gap: 12,
-              fontSize: 11.5,
-              marginTop: 6
-            }}
-          >
-            <span style={{ fontWeight: 700, color: '#475569' }}>
-              {stanceLabel} • {telemetry.makingFootstepNoise ? '🔊 Ồn' : '🔇 Im lặng'}
-            </span>
-            <span style={{ fontWeight: 800, color: '#0284c7' }}>
-              {telemetry.weaponWeightKg}kg ({telemetry.currentMoveSpeedMs}m/s)
-            </span>
-          </div>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              gap: 12,
-              fontSize: 11.5,
-              marginTop: 2
-            }}
-          >
-            <span style={{ fontWeight: 700, color: '#475569' }}>
-              Đã trúng: {telemetry.hitsCount} / {telemetry.shotsFired}
-            </span>
-            <span style={{ fontWeight: 800, color: '#dc2626' }}>
-              Hạ: {telemetry.killsCount}
-            </span>
+          <div style={{ fontSize: 13, color: '#cbd5e1', marginTop: 4 }}>{telemetry.roundEndReason}</div>
+          <div style={{ fontSize: 14, fontWeight: 800, color: '#fde047', marginTop: 6 }}>
+            +${telemetry.roundRewardCreds.toLocaleString()} cho round tiếp theo
           </div>
         </div>
-      </div>
+      )}
+
+      {/* BẢNG TỔNG KẾT SAU 5 ROUND */}
+      {mode === 'match' && telemetry.matchPhase === 'MATCH_END' && (
+        <div className="shop-backdrop" onPointerDown={(e) => e.stopPropagation()}>
+          <div className="shop-modal" style={{ maxWidth: 460, textAlign: 'center' }}>
+            <div style={{ fontSize: 12, fontWeight: 800, color: '#38bdf8', letterSpacing: '0.08em' }}>
+              KẾT THÚC 5 ROUND • MAP FROZEN
+            </div>
+            <div
+              style={{
+                fontSize: 28,
+                fontWeight: 900,
+                marginTop: 8,
+                color:
+                  telemetry.allyScore > telemetry.enemyScore
+                    ? '#4ade80'
+                    : telemetry.enemyScore > telemetry.allyScore
+                    ? '#f87171'
+                    : '#f8fafc'
+              }}
+            >
+              {telemetry.allyScore > telemetry.enemyScore
+                ? 'PHE TA CHIẾN THẮNG!'
+                : telemetry.enemyScore > telemetry.allyScore
+                ? 'PHE ĐỊCH CHIẾN THẮNG'
+                : 'TRẬN ĐẤU HÒA!'}
+            </div>
+            <div style={{ fontSize: 20, fontWeight: 800, marginTop: 8 }}>
+              Tỉ số: {telemetry.allyScore} - {telemetry.enemyScore}
+            </div>
+            <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 8 }}>
+              Tổng mạng bạn hạ: <b style={{ color: '#f8fafc' }}>{telemetry.killsCount}</b> • Trúng:{' '}
+              <b style={{ color: '#f8fafc' }}>{telemetry.hitsCount}</b>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginTop: 22 }}>
+              <button
+                type="button"
+                className="btn-pill btn-primary"
+                onClick={() => engineRef.current?.restartMatch()}
+              >
+                Chơi Lại 5 Round
+              </button>
+              <button
+                type="button"
+                className="btn-pill btn-secondary"
+                onClick={() => navigate('/')}
+              >
+                Về Menu
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Menu ESC (2 nút: Tiếp tục & Thoát về Menu chính) */}
+      {isPauseOpen && (
+        <div
+          className="shop-backdrop"
+          onPointerDown={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <div
+            className="shop-modal"
+            style={{
+              maxWidth: 340,
+              padding: '26px 24px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+              textAlign: 'center'
+            }}
+          >
+            <button type="button" className="btn-pill btn-primary" onClick={resumeFromPause}>
+              Tiếp tục
+            </button>
+            <button type="button" className="btn-pill btn-secondary" onClick={() => navigate('/')}>
+              Thoát về Menu chính
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Menu Shop (B) */}
       {isShopOpen && (
         <ShopModal
+          mode={mode}
           creds={telemetry.creds}
+          buyTimeLeftSec={telemetry.buyTimeLeftSec}
           playerHp={telemetry.playerHp}
           playerArmor={telemetry.playerArmor}
           armorTier={telemetry.armorTier}
           primaryWeapon={telemetry.primaryWeapon}
           sidearmWeapon={telemetry.sidearmWeapon}
+          paidThisRoundPrimary={telemetry.paidThisRoundPrimary}
+          paidThisRoundSidearm={telemetry.paidThisRoundSidearm}
+          paidThisRoundArmor={telemetry.paidThisRoundArmor}
           onBuyWeapon={(id) => engineRef.current?.buyWeapon(id)}
           onBuyArmor={(tier) => engineRef.current?.buyArmor(tier)}
+          onRefundSlot={(slot) => engineRef.current?.refundWeaponSlot(slot)}
+          onRefundArmor={() => engineRef.current?.refundArmor()}
           onRefillCreds={() => engineRef.current?.refillCreds()}
           onClose={closeShop}
         />
