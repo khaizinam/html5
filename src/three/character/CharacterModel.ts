@@ -1,0 +1,361 @@
+import * as THREE from 'three';
+import { createClothMaterial, disposeGroupResources, makeBoxMesh } from './materials';
+import { buildHairPart, type HairBuild } from './parts/hair';
+import { buildHeadPart, type HeadBuild } from './parts/head';
+import { buildPantsPart } from './parts/pants';
+import { buildShirtPart } from './parts/shirt';
+import { buildAK47Part, type WeaponBuild } from './parts/weapon';
+import {
+  DEFAULT_APPEARANCE,
+  type CharacterAppearance,
+  type PantsBuild,
+  type ShirtBuild
+} from './types';
+
+export interface CharacterAnimationInput {
+  dt: number;
+  /** -1 = trái (A), +1 = phải (D) */
+  strafeInput: number;
+  /** -1 = lùi (S), +1 = tiến (W) */
+  forwardInput: number;
+  /** Độ lớn vận tốc di chuyển [0..1] */
+  moveSpeedFactor: number;
+  /** Góc ngẩng/cúi của camera (rad) để đầu nhân vật nhìn theo */
+  aimPitch: number;
+  /** Góc lệch đầu theo camera so với thân (rad) */
+  headYawOffset: number;
+  /** Tư thế ngồi (Ctrl / C) */
+  isCrouching?: boolean;
+  /** Đang nhảy trên không (Space) */
+  isAirborne?: boolean;
+  /** Tiến trình nạp đạn [0..1] */
+  reloadProgress?: number;
+}
+
+/**
+ * Model nhân vật 3D dạng khối (Roblox/Minecraft) được lắp từ các module tách rời:
+ * - head.ts (khối đầu & mặt)
+ * - hair.ts (tóc / mũ)
+ * - shirt.ts (áo & tay áo)
+ * - pants.ts (quần & giày)
+ *
+ * Quy ước hướng local: -Z là mặt trước, +Z là sau lưng, -X trái, +X phải.
+ */
+export class CharacterModel {
+  public readonly root = new THREE.Group();
+  public readonly upperBody = new THREE.Group();
+  public readonly headPivot = new THREE.Group();
+  public readonly leftArmPivot = new THREE.Group();
+  public readonly rightArmPivot = new THREE.Group();
+  public readonly leftLegPivot = new THREE.Group();
+  public readonly rightLegPivot = new THREE.Group();
+
+  private skinMaterials: THREE.MeshStandardMaterial[] = [];
+  private baseBodyGroup = new THREE.Group();
+
+  private headBuild: HeadBuild;
+  private hairBuild: HairBuild | null = null;
+  private shirtBuild: ShirtBuild | null = null;
+  private pantsBuild: PantsBuild | null = null;
+  private weaponBuild: WeaponBuild | null = null;
+  private weaponMount = new THREE.Group();
+
+  private appearance: CharacterAppearance;
+  private walkCycle = 0;
+  private idleTime = 0;
+  private recoilOffset = 0;
+  private equipWeapon: boolean;
+
+  constructor(
+    initialAppearance: CharacterAppearance = DEFAULT_APPEARANCE,
+    options?: { equipWeapon?: boolean }
+  ) {
+    this.appearance = { ...initialAppearance };
+    this.equipWeapon = options?.equipWeapon ?? true;
+
+    // 1. Khung xương phân cấp (nâng chiều cao đứng ~2.7m và thu nhỏ đầu 0.68x)
+    this.root.scale.setScalar(1.08);
+    this.upperBody.position.set(0, 1.07, 0);
+    this.root.add(this.upperBody);
+
+    this.headPivot.position.set(0, 0.92, 0);
+    this.headPivot.scale.setScalar(0.68);
+    this.upperBody.add(this.headPivot);
+
+    this.leftArmPivot.position.set(-0.52, 0.82, 0);
+    this.rightArmPivot.position.set(0.52, 0.82, 0);
+    this.leftArmPivot.rotation.order = 'YXZ';
+    this.rightArmPivot.rotation.order = 'YXZ';
+    this.upperBody.add(this.leftArmPivot, this.rightArmPivot);
+
+    this.leftLegPivot.position.set(-0.20, 1.07, 0);
+    this.rightLegPivot.position.set(0.20, 1.07, 0);
+    this.leftLegPivot.scale.set(1, 1.24, 1);
+    this.rightLegPivot.scale.set(1, 1.24, 1);
+    this.root.add(this.leftLegPivot, this.rightLegPivot);
+
+    // 2. Thân / tay / chân da cơ sở (nằm bên trong lớp quần áo)
+    this.buildBaseSkinMeshes(this.appearance.skinColor);
+
+    // 3. Đầu
+    this.headBuild = buildHeadPart(this.appearance.skinColor);
+    this.headPivot.add(this.headBuild.group);
+
+    // 4. Lắp Tóc, Áo, Quần & Súng AK-47
+    this.applyAppearance(this.appearance);
+    if (this.equipWeapon) {
+      this.weaponBuild = buildAK47Part();
+      // Khi rightArmPivot nâng ra trước (+PI/2 quanh X), xoay ngược -PI/2 để nòng súng hướng -Z
+      this.weaponMount.rotation.x = -Math.PI / 2;
+      this.weaponMount.position.set(-0.08, -0.58, -0.02);
+      this.weaponMount.add(this.weaponBuild.group);
+      this.rightArmPivot.add(this.weaponMount);
+    }
+  }
+
+  private buildBaseSkinMeshes(skinColor: string): void {
+    const skinMat = createClothMaterial(skinColor, { roughness: 0.58, metalness: 0.02 });
+    this.skinMaterials.push(skinMat);
+
+    const baseTorso = makeBoxMesh(0.74, 0.86, 0.42, skinMat);
+    baseTorso.position.y = 0.45;
+    this.upperBody.add(baseTorso);
+    this.baseBodyGroup.add(baseTorso);
+
+    const baseArmL = makeBoxMesh(0.22, 0.68, 0.22, skinMat);
+    baseArmL.position.y = -0.35;
+    this.leftArmPivot.add(baseArmL);
+
+    const baseArmR = makeBoxMesh(0.22, 0.68, 0.22, skinMat);
+    baseArmR.position.y = -0.35;
+    this.rightArmPivot.add(baseArmR);
+
+    const baseLegL = makeBoxMesh(0.26, 0.68, 0.28, skinMat);
+    baseLegL.position.y = -0.36;
+    this.leftLegPivot.add(baseLegL);
+
+    const baseLegR = makeBoxMesh(0.26, 0.68, 0.28, skinMat);
+    baseLegR.position.y = -0.36;
+    this.rightLegPivot.add(baseLegR);
+  }
+
+  public applyAppearance(next: CharacterAppearance): void {
+    const prev = this.appearance;
+    this.appearance = { ...next };
+
+    if (prev.skinColor !== next.skinColor) {
+      this.skinMaterials.forEach((m) => m.color.set(next.skinColor));
+      this.headBuild.updateSkinColor(next.skinColor);
+    }
+
+    if (!this.hairBuild || prev.hairStyle !== next.hairStyle || prev.hairColor !== next.hairColor) {
+      this.swapHair(next.hairStyle, next.hairColor);
+    }
+
+    if (
+      !this.shirtBuild ||
+      prev.shirtStyle !== next.shirtStyle ||
+      prev.shirtColor !== next.shirtColor ||
+      prev.shirtAccentColor !== next.shirtAccentColor
+    ) {
+      this.swapShirt(next.shirtStyle, next.shirtColor, next.shirtAccentColor);
+    }
+
+    if (
+      !this.pantsBuild ||
+      prev.pantsStyle !== next.pantsStyle ||
+      prev.pantsColor !== next.pantsColor ||
+      prev.shoeColor !== next.shoeColor
+    ) {
+      this.swapPants(next.pantsStyle, next.pantsColor, next.shoeColor);
+    }
+  }
+
+  public swapHair(style: CharacterAppearance['hairStyle'], color: string): void {
+    if (this.hairBuild) {
+      this.headPivot.remove(this.hairBuild.group);
+      this.hairBuild.dispose();
+    }
+    this.hairBuild = buildHairPart(style, color);
+    this.headPivot.add(this.hairBuild.group);
+  }
+
+  public swapShirt(
+    style: CharacterAppearance['shirtStyle'],
+    shirtColor: string,
+    accentColor: string
+  ): void {
+    if (this.shirtBuild) {
+      this.upperBody.remove(this.shirtBuild.torsoGroup);
+      this.leftArmPivot.remove(this.shirtBuild.leftSleeveGroup);
+      this.rightArmPivot.remove(this.shirtBuild.rightSleeveGroup);
+      this.shirtBuild.dispose();
+    }
+    this.shirtBuild = buildShirtPart(style, shirtColor, accentColor);
+    this.upperBody.add(this.shirtBuild.torsoGroup);
+    this.leftArmPivot.add(this.shirtBuild.leftSleeveGroup);
+    this.rightArmPivot.add(this.shirtBuild.rightSleeveGroup);
+  }
+
+  public swapPants(
+    style: CharacterAppearance['pantsStyle'],
+    pantsColor: string,
+    shoeColor: string
+  ): void {
+    if (this.pantsBuild) {
+      this.leftLegPivot.remove(this.pantsBuild.leftLegGroup);
+      this.rightLegPivot.remove(this.pantsBuild.rightLegGroup);
+      this.pantsBuild.dispose();
+    }
+    this.pantsBuild = buildPantsPart(style, pantsColor, shoeColor);
+    this.leftLegPivot.add(this.pantsBuild.leftLegGroup);
+    this.rightLegPivot.add(this.pantsBuild.rightLegGroup);
+  }
+
+  public triggerRecoil(): void {
+    this.recoilOffset = Math.min(0.16, this.recoilOffset + 0.09);
+  }
+
+  public getMuzzleWorldPosition(target: THREE.Vector3): THREE.Vector3 {
+    this.root.updateMatrixWorld(true);
+    if (this.weaponBuild) {
+      return this.weaponBuild.muzzlePoint.getWorldPosition(target);
+    }
+    return target.copy(this.root.position).add(new THREE.Vector3(0, 1.4, 0));
+  }
+
+  /**
+   * Cập nhật hoạt ảnh theo kiểu TPS AAA:
+   * - Đi tới: bước chân thuận
+   * - Đi lùi: bước chân ngược (vẫn nhìn về phía trước, không quay lưng lại camera)
+   * - Đi ngang con cua (A/D): chân dạng ngang, thân nghiêng nhẹ theo hướng strafe
+   * - Hai tay giữ AK-47 giương về phía tâm ngắm và nâng/hạ theo góc camera
+   */
+  public updateAnimation(input: CharacterAnimationInput): void {
+    const {
+      dt,
+      strafeInput,
+      forwardInput,
+      moveSpeedFactor,
+      aimPitch,
+      headYawOffset,
+      isCrouching = false,
+      isAirborne = false,
+      reloadProgress = 0
+    } = input;
+    const damp = Math.min(14 * dt, 1);
+    const hipStandY = 1.07;
+    const hipCrouchY = 0.46;
+    const targetHipY = isCrouching ? hipCrouchY : hipStandY;
+    const targetLegScaleY = isCrouching ? 0.62 : 1.24;
+    this.idleTime += dt;
+    this.recoilOffset = Math.max(0, this.recoilOffset - dt * 0.95);
+
+    const isMoving = moveSpeedFactor > 0.05;
+
+    if (isAirborne) {
+      this.leftLegPivot.rotation.x += (0.38 - this.leftLegPivot.rotation.x) * damp;
+      this.rightLegPivot.rotation.x += (-0.28 - this.rightLegPivot.rotation.x) * damp;
+      this.leftLegPivot.rotation.z += (0 - this.leftLegPivot.rotation.z) * damp;
+      this.rightLegPivot.rotation.z += (0 - this.rightLegPivot.rotation.z) * damp;
+
+      this.upperBody.position.y += (targetHipY - this.upperBody.position.y) * damp;
+      this.upperBody.rotation.x += (-0.08 - this.upperBody.rotation.x) * damp;
+      this.upperBody.rotation.z += (0 - this.upperBody.rotation.z) * damp;
+    } else if (isMoving) {
+      const dirSign = forwardInput < -0.15 ? -1 : 1;
+      const cycleRate = 9.0 + moveSpeedFactor * 4.5;
+      this.walkCycle += dt * cycleRate * dirSign;
+
+      const forwardMag = Math.abs(forwardInput);
+      const strafeMag = Math.abs(strafeInput);
+
+      const strideAmp = (0.35 + 0.55 * Math.min(1, forwardMag + strafeMag * 0.4)) * moveSpeedFactor;
+      const swing = Math.sin(this.walkCycle) * strideAmp;
+
+      const crabPhase = Math.sin(this.walkCycle * 1.1);
+      const crabSpread = strafeMag * 0.24 * moveSpeedFactor;
+
+      const crouchLegBias = isCrouching ? 0.65 : 0;
+      this.leftLegPivot.rotation.x += (swing + crouchLegBias - this.leftLegPivot.rotation.x) * damp;
+      this.rightLegPivot.rotation.x += (-swing - crouchLegBias - this.rightLegPivot.rotation.x) * damp;
+
+      const targetLegZL = -crabSpread * (0.6 + 0.5 * crabPhase);
+      const targetLegZR = crabSpread * (0.6 - 0.5 * crabPhase);
+      this.leftLegPivot.rotation.z += (targetLegZL - this.leftLegPivot.rotation.z) * damp;
+      this.rightLegPivot.rotation.z += (targetLegZR - this.rightLegPivot.rotation.z) * damp;
+
+      const targetBob = targetHipY + Math.abs(Math.cos(this.walkCycle)) * 0.05 * moveSpeedFactor;
+      const targetPitch = -forwardInput * 0.08 * moveSpeedFactor + (isCrouching ? -0.22 : 0);
+      const targetRoll = -strafeInput * 0.09 * moveSpeedFactor;
+
+      this.upperBody.position.y += (targetBob - this.upperBody.position.y) * damp;
+      this.upperBody.rotation.x += (targetPitch - this.upperBody.rotation.x) * damp;
+      this.upperBody.rotation.z += (targetRoll - this.upperBody.rotation.z) * damp;
+    } else {
+      const breath = Math.sin(this.idleTime * 2.6);
+
+      const crouchLegBias = isCrouching ? 0.72 : 0;
+      this.leftLegPivot.rotation.x += (crouchLegBias - this.leftLegPivot.rotation.x) * damp;
+      this.rightLegPivot.rotation.x += (-crouchLegBias - this.rightLegPivot.rotation.x) * damp;
+      this.leftLegPivot.rotation.z += (0 - this.leftLegPivot.rotation.z) * damp;
+      this.rightLegPivot.rotation.z += (0 - this.rightLegPivot.rotation.z) * damp;
+
+      this.upperBody.position.y += (targetHipY + breath * 0.018 - this.upperBody.position.y) * damp;
+      this.upperBody.rotation.x += ((isCrouching ? -0.22 : 0) - this.upperBody.rotation.x) * damp;
+      this.upperBody.rotation.z += (0 - this.upperBody.rotation.z) * damp;
+    }
+
+    this.leftLegPivot.position.y += (targetHipY - this.leftLegPivot.position.y) * damp;
+    this.rightLegPivot.position.y += (targetHipY - this.rightLegPivot.position.y) * damp;
+    this.leftLegPivot.scale.y += (targetLegScaleY - this.leftLegPivot.scale.y) * damp;
+    this.rightLegPivot.scale.y += (targetLegScaleY - this.rightLegPivot.scale.y) * damp;
+
+    if (this.equipWeapon) {
+      // Tư thế cầm AK-47 hai tay kiểu TPS shooter: nâng theo aimPitch + giật nhẹ khi bắn + nạp đạn
+      const aimOffset = THREE.MathUtils.clamp(-aimPitch * 0.78, -0.55, 0.55);
+      const walkBobArm = isMoving ? Math.sin(this.walkCycle * 2) * 0.025 * moveSpeedFactor : Math.sin(this.idleTime * 2.4) * 0.012;
+      const recoilKick = this.recoilOffset * 1.1;
+      const isReloading = reloadProgress > 0 && reloadProgress < 1;
+      const reloadWave = isReloading ? Math.sin(reloadProgress * Math.PI) : 0;
+
+      const targetRightX = Math.PI * 0.48 + aimOffset + walkBobArm + recoilKick - reloadWave * 0.28;
+      const targetRightY = 0.24 + reloadWave * 0.28;
+      const targetLeftX = Math.PI * 0.44 + aimOffset + walkBobArm + recoilKick * 0.8 - reloadWave * 0.55;
+      const targetLeftY = -0.82 + reloadWave * 0.35;
+
+      this.rightArmPivot.rotation.x += (targetRightX - this.rightArmPivot.rotation.x) * Math.min(20 * dt, 1);
+      this.rightArmPivot.rotation.y += (targetRightY - this.rightArmPivot.rotation.y) * damp;
+      this.rightArmPivot.rotation.z += (0.04 + reloadWave * 0.2 - this.rightArmPivot.rotation.z) * damp;
+
+      this.leftArmPivot.rotation.x += (targetLeftX - this.leftArmPivot.rotation.x) * Math.min(20 * dt, 1);
+      this.leftArmPivot.rotation.y += (targetLeftY - this.leftArmPivot.rotation.y) * damp;
+      this.leftArmPivot.rotation.z += (-0.12 - this.leftArmPivot.rotation.z) * damp;
+
+      this.weaponMount.position.y = -0.58 + this.recoilOffset * 0.45;
+      this.weaponBuild?.magGroup && (this.weaponBuild.magGroup.position.y = -0.45 * reloadWave);
+    } else {
+      const breath = Math.sin(this.idleTime * 2.6);
+      this.leftArmPivot.rotation.x += (breath * 0.04 - this.leftArmPivot.rotation.x) * damp;
+      this.rightArmPivot.rotation.x += (-breath * 0.04 - this.rightArmPivot.rotation.x) * damp;
+      this.leftArmPivot.rotation.z += (-0.08 - this.leftArmPivot.rotation.z) * damp;
+      this.rightArmPivot.rotation.z += (0.08 - this.rightArmPivot.rotation.z) * damp;
+    }
+
+    // Đầu xoay theo hướng camera (nhìn lên/xuống & dẫn hướng nhẹ trước khi thân xoay kịp)
+    const targetHeadPitch = THREE.MathUtils.clamp(-aimPitch * 0.6, -0.45, 0.45);
+    const targetHeadYaw = THREE.MathUtils.clamp(headYawOffset, -0.65, 0.65);
+    this.headPivot.rotation.x += (targetHeadPitch - this.headPivot.rotation.x) * Math.min(18 * dt, 1);
+    this.headPivot.rotation.y += (targetHeadYaw - this.headPivot.rotation.y) * Math.min(18 * dt, 1);
+  }
+
+  public dispose(): void {
+    this.headBuild.dispose();
+    this.hairBuild?.dispose();
+    this.shirtBuild?.dispose();
+    this.pantsBuild?.dispose();
+    this.weaponBuild?.dispose();
+    disposeGroupResources(this.root);
+    this.skinMaterials = [];
+  }
+}
