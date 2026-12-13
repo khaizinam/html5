@@ -1,6 +1,7 @@
+import type { WeaponId } from '../weapons/weaponConfigs';
+
 /**
  * Bộ tổng hợp âm thanh nhẹ bằng Web Audio API (không cần tải file .mp3/.wav ngoài).
- * Dùng cho tiếng súng AK-47, tiếng bước chân (tắt khi giữ Shift đi nhẹ), trúng đạn & nạp đạn.
  */
 export class SoundFX {
   private ctx: AudioContext | null = null;
@@ -10,7 +11,9 @@ export class SoundFX {
   private ensureContext(): AudioContext | null {
     if (this.muted) return null;
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
     }
@@ -30,45 +33,70 @@ export class SoundFX {
     return this.ctx;
   }
 
-  public playGunshot(): void {
+  public playGunshot(weaponId: WeaponId = 'vandal'): void {
     const ctx = this.ensureContext();
     if (!ctx || !this.noiseBuffer) return;
 
     const now = ctx.currentTime;
+    const isSuppressed = weaponId === 'phantom' || weaponId === 'spectre';
+    const isHeavy = weaponId === 'odin' || weaponId === 'eagle' || weaponId === 'vandal';
 
-    // Tiếng nổ đanh đặc trưng của súng trường AK-47
     const noise = ctx.createBufferSource();
     noise.buffer = this.noiseBuffer;
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1100, now);
-    filter.Q.setValueAtTime(0.8, now);
+    filter.frequency.setValueAtTime(isSuppressed ? 1700 : isHeavy ? 920 : 1250, now);
+    filter.Q.setValueAtTime(isSuppressed ? 1.4 : 0.8, now);
 
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.24, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    const vol = isSuppressed ? 0.14 : weaponId === 'eagle' ? 0.28 : 0.22;
+    const dur = isSuppressed ? 0.09 : weaponId === 'eagle' ? 0.19 : 0.14;
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
     noise.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
     noise.start(now);
-    noise.stop(now + 0.15);
+    noise.stop(now + dur + 0.01);
 
-    // Độ trầm lực bắn
     const osc = ctx.createOscillator();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(155, now);
-    osc.frequency.exponentialRampToValueAtTime(48, now + 0.08);
+    osc.frequency.setValueAtTime(isHeavy ? 145 : 195, now);
+    osc.frequency.exponentialRampToValueAtTime(45, now + 0.08);
 
     const oscGain = ctx.createGain();
-    oscGain.gain.setValueAtTime(0.22, now);
+    oscGain.gain.setValueAtTime(isSuppressed ? 0.09 : 0.21, now);
     oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
 
     osc.connect(oscGain);
     oscGain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.09);
+  }
+
+  public playMeleeSlash(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.noiseBuffer) return;
+
+    const now = ctx.currentTime;
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.setValueAtTime(1400, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.12);
   }
 
   public playFootstep(): void {

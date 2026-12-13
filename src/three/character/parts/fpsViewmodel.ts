@@ -1,39 +1,94 @@
 import * as THREE from 'three';
+import type { WeaponId } from '../../weapons/weaponConfigs';
 import { createClothMaterial, disposeGroupResources, makeBoxMesh } from '../materials';
 import type { CharacterAppearance } from '../types';
-import { buildAK47Part, type WeaponBuild } from './weapon';
+import { buildWeaponPart, type WeaponBuild } from './weapon';
 
 export class FPSViewmodel {
   public readonly group = new THREE.Group();
   private weaponMount = new THREE.Group();
   private weaponBuild: WeaponBuild;
+  private weaponId: WeaponId;
   private rightArmGroup = new THREE.Group();
   private leftArmGroup = new THREE.Group();
 
   private walkTime = 0;
   private recoilOffset = 0;
+  private meleeSwingTimer = 0;
   private adsBlend = 0;
 
   private hipPos = new THREE.Vector3(0.27, -0.24, -0.52);
   private adsPos = new THREE.Vector3(0.11, -0.175, -0.43);
 
-  constructor(appearance: CharacterAppearance) {
+  constructor(appearance: CharacterAppearance, initialWeapon: WeaponId = 'classic') {
+    this.weaponId = initialWeapon;
     this.group.position.copy(this.hipPos);
     this.group.rotation.y = 0.05;
 
-    this.weaponBuild = buildAK47Part();
-    this.weaponBuild.group.scale.setScalar(0.62);
-    this.weaponBuild.group.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        obj.castShadow = false;
-        obj.receiveShadow = false;
-      }
-    });
+    this.weaponBuild = this.createWeaponMesh(initialWeapon);
     this.weaponMount.add(this.weaponBuild.group);
     this.group.add(this.weaponMount);
 
     this.rebuildArms(appearance);
     this.group.add(this.rightArmGroup, this.leftArmGroup);
+    this.applyWeaponLayout();
+  }
+
+  private createWeaponMesh(weaponId: WeaponId): WeaponBuild {
+    const build = buildWeaponPart(weaponId);
+    const scale =
+      weaponId === 'knife'
+        ? 0.78
+        : weaponId === 'classic' || weaponId === 'glock' || weaponId === 'eagle'
+        ? 0.72
+        : weaponId === 'odin'
+        ? 0.56
+        : 0.62;
+    build.group.scale.setScalar(scale);
+    build.group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.castShadow = false;
+        obj.receiveShadow = false;
+      }
+    });
+    return build;
+  }
+
+  private applyWeaponLayout(): void {
+    const isKnife = this.weaponId === 'knife';
+    const isPistol =
+      this.weaponId === 'classic' || this.weaponId === 'glock' || this.weaponId === 'eagle';
+
+    if (isKnife) {
+      this.hipPos.set(0.26, -0.22, -0.44);
+      this.adsPos.set(0.26, -0.22, -0.44);
+      this.leftArmGroup.visible = false;
+      this.weaponMount.rotation.set(0.25, 0.25, 0.28);
+    } else if (isPistol) {
+      this.hipPos.set(0.24, -0.22, -0.50);
+      this.adsPos.set(0.06, -0.16, -0.45);
+      this.leftArmGroup.visible = false;
+      this.weaponMount.rotation.set(0, 0, 0);
+    } else {
+      this.hipPos.set(0.27, -0.24, -0.52);
+      this.adsPos.set(0.11, -0.175, -0.43);
+      this.leftArmGroup.visible = true;
+      this.weaponMount.rotation.set(0, 0, 0);
+    }
+  }
+
+  public setWeapon(weaponId: WeaponId): void {
+    if (this.weaponId === weaponId) return;
+    this.weaponId = weaponId;
+    this.weaponMount.remove(this.weaponBuild.group);
+    this.weaponBuild.dispose();
+
+    this.weaponBuild = this.createWeaponMesh(weaponId);
+    this.weaponMount.add(this.weaponBuild.group);
+    this.recoilOffset = 0;
+    this.meleeSwingTimer = 0;
+    this.adsBlend = 0;
+    this.applyWeaponLayout();
   }
 
   public rebuildArms(appearance: CharacterAppearance): void {
@@ -73,6 +128,10 @@ export class FPSViewmodel {
     this.recoilOffset = Math.min(0.11, this.recoilOffset + 0.052 * recoilScale);
   }
 
+  public triggerMeleeSwing(): void {
+    this.meleeSwingTimer = 0.26;
+  }
+
   public getMuzzleWorldPosition(target: THREE.Vector3): THREE.Vector3 {
     this.group.updateMatrixWorld(true);
     return this.weaponBuild.muzzlePoint.getWorldPosition(target);
@@ -87,9 +146,12 @@ export class FPSViewmodel {
     isAirborne = false
   ): void {
     this.recoilOffset = Math.max(0, this.recoilOffset - dt * 0.54);
+    if (this.meleeSwingTimer > 0) {
+      this.meleeSwingTimer = Math.max(0, this.meleeSwingTimer - dt);
+    }
 
     const isReloading = reloadProgress > 0 && reloadProgress < 1;
-    const targetAds = isAiming && !isReloading ? 1 : 0;
+    const targetAds = isAiming && !isReloading && this.weaponId !== 'knife' ? 1 : 0;
     this.adsBlend += (targetAds - this.adsBlend) * Math.min(16 * dt, 1);
 
     if (moveSpeedFactor > 0.05) {
@@ -109,7 +171,25 @@ export class FPSViewmodel {
     const curY = THREE.MathUtils.lerp(this.hipPos.y, this.adsPos.y, this.adsBlend);
     const curZ = THREE.MathUtils.lerp(this.hipPos.z, this.adsPos.z, this.adsBlend);
 
-    // Tính hiệu ứng nạp đạn 3 pha: tháo băng -> lắp băng -> kéo khóa nòng
+    // Chém dao cận chiến
+    let swingX = 0;
+    let swingY = 0;
+    let swingZ = 0;
+    let swingRotX = 0;
+    let swingRotY = 0;
+    let swingRotZ = 0;
+    if (this.meleeSwingTimer > 0) {
+      const p = 1 - this.meleeSwingTimer / 0.26;
+      const arc = Math.sin(p * Math.PI);
+      swingX = -0.24 * arc;
+      swingY = -0.08 * arc;
+      swingZ = -0.18 * arc;
+      swingRotX = -0.75 * arc;
+      swingRotY = 0.95 * arc;
+      swingRotZ = 0.65 * arc;
+    }
+
+    // Hiệu ứng nạp đạn 3 pha
     let reloadTiltZ = 0;
     let reloadTiltX = 0;
     let reloadDropY = 0;
@@ -164,13 +244,14 @@ export class FPSViewmodel {
     this.leftArmGroup.position.set(leftArmOffsetX, leftArmOffsetY, leftArmOffsetZ);
 
     this.group.position.set(
-      curX + bobX,
-      curY - bobY + reloadDropY,
-      curZ + this.recoilOffset + reloadKickZ
+      curX + bobX + swingX,
+      curY - bobY + reloadDropY + swingY,
+      curZ + this.recoilOffset + reloadKickZ + swingZ
     );
-    this.group.rotation.y = THREE.MathUtils.lerp(0.05, 0.015, this.adsBlend);
-    this.group.rotation.x = this.recoilOffset * (isAiming ? 0.55 : 0.85) + reloadTiltX;
-    this.group.rotation.z = reloadTiltZ;
+    this.group.rotation.y = THREE.MathUtils.lerp(0.05, 0.015, this.adsBlend) + swingRotY;
+    this.group.rotation.x =
+      this.recoilOffset * (isAiming ? 0.55 : 0.85) + reloadTiltX + swingRotX;
+    this.group.rotation.z = reloadTiltZ + swingRotZ;
   }
 
   public dispose(): void {

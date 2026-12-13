@@ -4,7 +4,8 @@ import { buildHairPart, type HairBuild } from './parts/hair';
 import { buildHeadPart, type HeadBuild } from './parts/head';
 import { buildPantsPart } from './parts/pants';
 import { buildShirtPart } from './parts/shirt';
-import { buildAK47Part, type WeaponBuild } from './parts/weapon';
+import { buildWeaponPart, type WeaponBuild } from './parts/weapon';
+import type { WeaponId } from '../weapons/weaponConfigs';
 import {
   DEFAULT_APPEARANCE,
   type CharacterAppearance,
@@ -59,6 +60,7 @@ export class CharacterModel {
   private pantsBuild: PantsBuild | null = null;
   private weaponBuild: WeaponBuild | null = null;
   private weaponMount = new THREE.Group();
+  private weaponId: WeaponId;
 
   private appearance: CharacterAppearance;
   private walkCycle = 0;
@@ -68,10 +70,11 @@ export class CharacterModel {
 
   constructor(
     initialAppearance: CharacterAppearance = DEFAULT_APPEARANCE,
-    options?: { equipWeapon?: boolean }
+    options?: { equipWeapon?: boolean; weaponId?: WeaponId }
   ) {
     this.appearance = { ...initialAppearance };
     this.equipWeapon = options?.equipWeapon ?? true;
+    this.weaponId = options?.weaponId ?? 'classic';
 
     // 1. Khung xương phân cấp (nâng chiều cao đứng ~2.7m và thu nhỏ đầu 0.68x)
     this.root.scale.setScalar(1.08);
@@ -101,16 +104,25 @@ export class CharacterModel {
     this.headBuild = buildHeadPart(this.appearance.skinColor);
     this.headPivot.add(this.headBuild.group);
 
-    // 4. Lắp Tóc, Áo, Quần & Súng AK-47
+    // 4. Lắp Tóc, Áo, Quần & Vũ khí
     this.applyAppearance(this.appearance);
     if (this.equipWeapon) {
-      this.weaponBuild = buildAK47Part();
-      // Khi rightArmPivot nâng ra trước (+PI/2 quanh X), xoay ngược -PI/2 để nòng súng hướng -Z
-      this.weaponMount.rotation.x = -Math.PI / 2;
-      this.weaponMount.position.set(-0.08, -0.58, -0.02);
-      this.weaponMount.add(this.weaponBuild.group);
+      this.setWeapon(this.weaponId);
       this.rightArmPivot.add(this.weaponMount);
     }
+  }
+
+  public setWeapon(weaponId: WeaponId): void {
+    this.weaponId = weaponId;
+    if (!this.equipWeapon) return;
+    if (this.weaponBuild) {
+      this.weaponMount.remove(this.weaponBuild.group);
+      this.weaponBuild.dispose();
+    }
+    this.weaponBuild = buildWeaponPart(weaponId);
+    this.weaponMount.rotation.x = -Math.PI / 2;
+    this.weaponMount.position.set(-0.08, -0.58, -0.02);
+    this.weaponMount.add(this.weaponBuild.group);
   }
 
   private buildBaseSkinMeshes(skinColor: string): void {

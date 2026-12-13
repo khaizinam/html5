@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ShopModal } from '../components/ShopModal';
 import { ArenaEngine, type TelemetrySnapshot } from '../three/ArenaEngine';
 import type { CharacterAppearance } from '../three/character/types';
+import { WEAPON_CONFIGS } from '../three/weapons/weaponConfigs';
 
 interface ArenaPageProps {
   appearance: CharacterAppearance;
@@ -15,21 +17,36 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
   const cameraPointerId = useRef<number | null>(null);
   const lastPointer = useRef({ x: 0, y: 0 });
   const [isPointerLocked, setIsPointerLocked] = useState(false);
+  const [isShopOpen, setIsShopOpen] = useState(false);
 
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot>({
     yawDeg: 0,
     pitchDeg: 0,
     posX: 0,
-    posZ: 14,
+    posZ: 13.5,
     hitsCount: 0,
+    killsCount: 0,
     shotsFired: 0,
-    ammoInMag: 30,
-    magazineSize: 30,
+    weaponId: 'classic',
+    weaponName: 'Classic',
+    activeSlot: 'sidearm',
+    primaryWeapon: null,
+    sidearmWeapon: 'classic',
+    meleeWeapon: 'knife',
+    creds: 9000,
+    playerHp: 100,
+    playerMaxHp: 100,
+    playerArmor: 0,
+    playerMaxArmor: 0,
+    armorTier: 'none',
+    ammoInMag: 12,
+    magazineSize: 12,
+    isMelee: false,
     isReloading: false,
     reloadProgress: 0,
     sprayIndex: 0,
     crosshairSpreadPx: 5,
-    dummyHasArmor: false,
+    dummyHasArmor: true,
     isCrouching: false,
     isWalking: false,
     isAiming: false,
@@ -66,6 +83,28 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
   useEffect(() => {
     engineRef.current?.setAppearance(appearance);
   }, [appearance]);
+
+  // Đồng bộ trạng thái mở Shop (B) sang Engine & tự thoát Pointer Lock để bấm chuột mua súng
+  useEffect(() => {
+    engineRef.current?.setShopOpen(isShopOpen);
+    if (isShopOpen && document.pointerLockElement === viewportRef.current) {
+      document.exitPointerLock?.();
+    }
+  }, [isShopOpen]);
+
+  // Phím tắt B mở/đóng Shop (và ESC đóng Shop nếu đang mở)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'KeyB' && !e.repeat) {
+        e.preventDefault();
+        setIsShopOpen((prev) => !prev);
+      } else if (e.code === 'Escape' && isShopOpen) {
+        setIsShopOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isShopOpen]);
 
   useEffect(() => {
     if (!telemetry.lastHitTimestamp) return;
@@ -113,7 +152,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
 
   const requestLock = () => {
     const vp = viewportRef.current;
-    if (!vp || document.pointerLockElement === vp) return;
+    if (!vp || isShopOpen || document.pointerLockElement === vp) return;
     try {
       const maybePromise = vp.requestPointerLock?.() as unknown;
       if (maybePromise && typeof (maybePromise as Promise<void>).catch === 'function') {
@@ -125,6 +164,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
   };
 
   const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isShopOpen) return;
     const isLocked = document.pointerLockElement === viewportRef.current;
 
     if (e.button === 2) {
@@ -151,7 +191,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
   };
 
   const handleViewportPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (document.pointerLockElement === viewportRef.current) return;
+    if (isShopOpen || document.pointerLockElement === viewportRef.current) return;
     if (cameraPointerId.current !== e.pointerId) return;
     const dx = e.clientX - lastPointer.current.x;
     const dy = e.clientY - lastPointer.current.y;
@@ -171,6 +211,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (isShopOpen) return;
     engineRef.current?.adjustZoom(e.deltaY);
   };
 
@@ -179,7 +220,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
 
   const stanceLabel = telemetry.isAirborne
     ? telemetry.isAiming
-      ? 'Đang nhảy + Nhắm (như đứng)'
+      ? 'Nhảy + Nhắm (như đứng)'
       : 'Đang nhảy (tâm loé)'
     : telemetry.isCrouching
     ? 'Ngồi ghì tâm'
@@ -191,7 +232,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
     <div
       ref={viewportRef}
       className="arena-viewport"
-      style={{ cursor: isPointerLocked ? 'none' : 'grab' }}
+      style={{ cursor: isPointerLocked && !isShopOpen ? 'none' : 'default' }}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={handleViewportPointerDown}
       onPointerMove={handleViewportPointerMove}
@@ -203,10 +244,10 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
       <div ref={containerRef} style={{ position: 'absolute', inset: 0 }} />
 
       {/* Viền tối nhẹ khi đang phóng to nhắm (ADS) */}
-      {telemetry.isAiming && <div className="ads-vignette" />}
+      {telemetry.isAiming && !isShopOpen && <div className="ads-vignette" />}
 
       {/* Tâm ngắm động CS:GO / Valorant */}
-      {!telemetry.isReloading && (
+      {!telemetry.isReloading && !isShopOpen && (
         <div className={`tps-crosshair ${hitFlash ? 'hit' : ''}`}>
           <div className="tps-crosshair-dot" />
           <div
@@ -253,7 +294,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
       )}
 
       {/* Thanh tiến trình nạp đạn ở chính giữa khi bấm R */}
-      {telemetry.isReloading && (
+      {telemetry.isReloading && !isShopOpen && (
         <div
           className="hud-dark"
           style={{
@@ -292,8 +333,8 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
         </div>
       )}
 
-      {/* Chi tiết sát thương theo bộ phận & khoảng cách */}
-      {showHitCard && lastHit && (
+      {/* Chi tiết sát thương theo bộ phận, khoảng cách & Giáp nặng của Bot */}
+      {showHitCard && lastHit && !isShopOpen && (
         <div
           className="hud-dark"
           style={{
@@ -317,17 +358,21 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
             }}
           >
             {lastHit.isHeadshot ? '💀 HEADSHOT! ' : ''}
-            {lastHit.zoneLabel} (x{lastHit.multiplier}) • -{lastHit.damage} HP
+            {lastHit.zoneLabel} • -{lastHit.damage} DMG
+            {lastHit.armorDamage > 0
+              ? ` (${lastHit.hpDamage} Máu + ${lastHit.armorDamage} Giáp)`
+              : ''}
           </div>
           <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 2 }}>
-            Cự ly: <b>{lastHit.distanceMeters}m</b> (còn {lastHit.falloffPct}% dmg) •{' '}
-            {lastHit.hasArmor ? 'Có giáp' : 'Không giáp'} •{' '}
-            {lastHit.killed ? 'HẠ GỤC!' : `HP: ${lastHit.dummyHp}/${lastHit.dummyMaxHp}`}
+            Cự ly: <b>{lastHit.distanceMeters}m</b> •{' '}
+            {lastHit.killed
+              ? 'HẠ GỤC! (+$300)'
+              : `Bot còn: ${lastHit.dummyHp} Máu | ${lastHit.dummyArmor} Giáp`}
           </div>
         </div>
       )}
 
-      {/* HUD Góc Trên gọn gàng cho PC */}
+      {/* HUD Góc Trên */}
       <div
         style={{
           position: 'absolute',
@@ -353,7 +398,15 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
           }}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <Link to="/wardrobe" className="btn-pill btn-primary">
+          <button
+            type="button"
+            className="btn-pill btn-primary"
+            onClick={() => setIsShopOpen((prev) => !prev)}
+          >
+            <span>🛒</span>
+            <span>[B] Shop (${telemetry.creds.toLocaleString()})</span>
+          </button>
+          <Link to="/wardrobe" className="btn-pill btn-secondary">
             <span>👕</span>
             <span>Tủ Đồ</span>
           </Link>
@@ -371,7 +424,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
             onClick={() => engineRef.current?.toggleDummyArmor()}
           >
             <span>🛡️</span>
-            <span>{telemetry.dummyHasArmor ? 'Có Giáp' : 'Không Giáp'}</span>
+            <span>{telemetry.dummyHasArmor ? 'Bot: Giáp Nặng' : 'Bot: Không Giáp'}</span>
           </button>
           <button
             type="button"
@@ -391,66 +444,97 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
               color: isPointerLocked ? '#86efac' : '#e2e8f0'
             }}
           >
-            {isPointerLocked ? '🔒 Đang khóa chuột (ESC thoát)' : '🖱️ Chuột phải để khóa chuột'}
+            {isPointerLocked ? '🔒 Đang khóa chuột (ESC thoát)' : '🖱️ Chuột phải: Khóa chuột'}
           </div>
         </div>
 
-        {/* Thẻ đạn & trạng thái súng tối giản */}
+        {/* Thẻ Máu / Giáp / Vũ khí / 3 Slot */}
         <div
           className="hud-card"
           style={{
             borderRadius: 16,
             padding: '10px 14px',
-            minWidth: 225,
-            pointerEvents: 'none'
+            minWidth: 255,
+            pointerEvents: 'auto'
           }}
+          onPointerDown={(e) => e.stopPropagation()}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-            <span style={{ fontSize: 12, fontWeight: 800, color: '#475569' }}>
-              AK-47 {telemetry.isAiming ? '• ZOOM' : ''}
+          {/* Máu & Giáp */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
+              <span style={{ fontSize: 16, fontWeight: 900, color: '#16a34a' }}>
+                ❤️ {telemetry.playerHp}
+              </span>
+              <span
+                style={{
+                  fontSize: 15,
+                  fontWeight: 900,
+                  color: telemetry.playerArmor > 0 ? '#0284c7' : '#94a3b8'
+                }}
+              >
+                🛡️ {telemetry.playerArmor}
+              </span>
+            </div>
+            <span style={{ fontSize: 12, fontWeight: 800, color: '#b45309' }}>
+              ${telemetry.creds.toLocaleString()}
+            </span>
+          </div>
+
+          {/* Tên súng & Đạn */}
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 10,
+              marginTop: 6,
+              paddingTop: 6,
+              borderTop: '1px solid rgba(148, 163, 184, 0.28)'
+            }}
+          >
+            <span style={{ fontSize: 13, fontWeight: 800, color: '#0f172a' }}>
+              {telemetry.weaponName} {telemetry.isAiming ? '• ZOOM' : ''}
             </span>
             <span
               style={{
-                fontSize: 20,
+                fontSize: 18,
                 fontWeight: 900,
-                color: telemetry.ammoInMag <= 6 ? '#dc2626' : '#0f172a'
+                color: !telemetry.isMelee && telemetry.ammoInMag <= 5 ? '#dc2626' : '#0f172a'
               }}
             >
-              {telemetry.isReloading ? 'NẠP...' : `${telemetry.ammoInMag} / ∞`}
+              {telemetry.isMelee
+                ? 'CẬN CHIẾN'
+                : telemetry.isReloading
+                ? 'NẠP...'
+                : `${telemetry.ammoInMag} / ${telemetry.magazineSize}`}
             </span>
           </div>
 
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              gap: 12,
-              fontSize: 12,
-              marginTop: 4
-            }}
-          >
-            <span style={{ fontWeight: 700, color: '#475569' }}>Tư thế</span>
-            <span style={{ fontWeight: 800, color: '#0f172a' }}>{stanceLabel}</span>
-          </div>
-
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              gap: 12,
-              fontSize: 12,
-              marginTop: 3
-            }}
-          >
-            <span style={{ fontWeight: 700, color: '#475569' }}>Bước chân</span>
-            <span
-              style={{
-                fontWeight: 800,
-                color: telemetry.makingFootstepNoise ? '#dc2626' : '#16a34a'
-              }}
+          {/* 3 Ô Vũ Khí [1] [2] [3] */}
+          <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+            <button
+              type="button"
+              disabled={!telemetry.primaryWeapon}
+              className={`slot-pill ${telemetry.activeSlot === 'primary' ? 'active' : ''}`}
+              onClick={() => engineRef.current?.equipSlot('primary')}
+              style={{ opacity: telemetry.primaryWeapon ? 1 : 0.45 }}
             >
-              {telemetry.makingFootstepNoise ? 'Gây tiếng' : 'Im lặng'}
-            </span>
+              [1] {telemetry.primaryWeapon ? WEAPON_CONFIGS[telemetry.primaryWeapon].name : 'Trống'}
+            </button>
+            <button
+              type="button"
+              className={`slot-pill ${telemetry.activeSlot === 'sidearm' ? 'active' : ''}`}
+              onClick={() => engineRef.current?.equipSlot('sidearm')}
+            >
+              [2] {WEAPON_CONFIGS[telemetry.sidearmWeapon].name}
+            </button>
+            <button
+              type="button"
+              className={`slot-pill ${telemetry.activeSlot === 'melee' ? 'active' : ''}`}
+              onClick={() => engineRef.current?.equipSlot('melee')}
+            >
+              [3] Dao
+            </button>
           </div>
 
           <div
@@ -458,17 +542,35 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({ appearance }) => {
               display: 'flex',
               justifyContent: 'space-between',
               gap: 12,
-              fontSize: 12,
-              marginTop: 3
+              fontSize: 11.5,
+              marginTop: 6
             }}
           >
-            <span style={{ fontWeight: 700, color: '#475569' }}>Trúng / Bắn</span>
+            <span style={{ fontWeight: 700, color: '#475569' }}>
+              {stanceLabel} • {telemetry.makingFootstepNoise ? '🔊 Ồn' : '🔇 Im lặng'}
+            </span>
             <span style={{ fontWeight: 800, color: '#dc2626' }}>
-              {telemetry.hitsCount} / {telemetry.shotsFired}
+              Hạ: {telemetry.killsCount}
             </span>
           </div>
         </div>
       </div>
+
+      {/* Menu Shop (B) */}
+      {isShopOpen && (
+        <ShopModal
+          creds={telemetry.creds}
+          playerHp={telemetry.playerHp}
+          playerArmor={telemetry.playerArmor}
+          armorTier={telemetry.armorTier}
+          primaryWeapon={telemetry.primaryWeapon}
+          sidearmWeapon={telemetry.sidearmWeapon}
+          onBuyWeapon={(id) => engineRef.current?.buyWeapon(id)}
+          onBuyArmor={(tier) => engineRef.current?.buyArmor(tier)}
+          onRefillCreds={() => engineRef.current?.refillCreds()}
+          onClose={() => setIsShopOpen(false)}
+        />
+      )}
     </div>
   );
 };

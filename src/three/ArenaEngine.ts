@@ -6,11 +6,15 @@ import { FPSViewmodel } from './character/parts/fpsViewmodel';
 import type { CharacterAppearance } from './character/types';
 import { DummyTarget } from './targets/DummyTarget';
 import {
-  calculateCSGODamage,
+  ARMOR_SHOP_OPTIONS,
+  calculateValorantDamage,
   HITBOX_LABELS,
   WEAPON_CONFIGS,
+  type ArmorTier,
   type HitboxZone,
-  type WeaponConfig
+  type WeaponConfig,
+  type WeaponId,
+  type WeaponSlot
 } from './weapons/weaponConfigs';
 
 export type CameraViewMode = 'fps' | 'tps';
@@ -19,14 +23,16 @@ export interface HitFeedback {
   id: number;
   zone: HitboxZone;
   zoneLabel: string;
-  multiplier: number;
   damage: number;
+  hpDamage: number;
+  armorDamage: number;
   distanceMeters: number;
-  falloffPct: number;
   isHeadshot: boolean;
   killed: boolean;
   dummyHp: number;
   dummyMaxHp: number;
+  dummyArmor: number;
+  dummyMaxArmor: number;
   hasArmor: boolean;
 }
 
@@ -36,9 +42,23 @@ export interface TelemetrySnapshot {
   posX: number;
   posZ: number;
   hitsCount: number;
+  killsCount: number;
   shotsFired: number;
+  weaponId: WeaponId;
+  weaponName: string;
+  activeSlot: WeaponSlot;
+  primaryWeapon: WeaponId | null;
+  sidearmWeapon: WeaponId;
+  meleeWeapon: WeaponId;
+  creds: number;
+  playerHp: number;
+  playerMaxHp: number;
+  playerArmor: number;
+  playerMaxArmor: number;
+  armorTier: ArmorTier;
   ammoInMag: number;
   magazineSize: number;
+  isMelee: boolean;
   isReloading: boolean;
   reloadProgress: number;
   sprayIndex: number;
@@ -55,11 +75,6 @@ export interface TelemetrySnapshot {
   lastHitTimestamp: number;
   viewMode: CameraViewMode;
   moveMode: 'Đứng yên' | 'Tiến tới' | 'Đi lùi' | 'Đi ngang trái' | 'Đi ngang phải' | 'Di chuyển chéo';
-}
-
-export interface MovementInputState {
-  joyX: number;
-  joyY: number;
 }
 
 interface BulletTracer {
@@ -122,14 +137,30 @@ export class ArenaEngine {
   private rafId: number | null = null;
   private disposed = false;
 
-  // Cấu hình súng hiện tại (CS:GO AK-47)
-  private weapon: WeaponConfig = WEAPON_CONFIGS.ak47;
-  private ammoInMag = WEAPON_CONFIGS.ak47.magazineSize;
+  // Trang bị mặc định: Classic (Slot 2) + Dao cận chiến (Slot 3), 100 Máu, 0 Giáp
+  private primaryWeapon: WeaponId | null = null;
+  private sidearmWeapon: WeaponId = 'classic';
+  private meleeWeapon: WeaponId = 'knife';
+  private activeSlot: WeaponSlot = 'sidearm';
+  private weapon: WeaponConfig = WEAPON_CONFIGS.classic;
+  private ammoMap: Partial<Record<WeaponId, number>> = {
+    classic: WEAPON_CONFIGS.classic.magazineSize
+  };
+  private ammoInMag = WEAPON_CONFIGS.classic.magazineSize;
+
+  private creds = 9000;
+  private playerHp = 100;
+  private readonly playerMaxHp = 100;
+  private playerArmor = 0;
+  private playerMaxArmor = 0;
+  private armorTier: ArmorTier = 'none';
+
   private isReloading = false;
   private reloadTimer = 0;
   private reloadBoltSoundPlayed = false;
+  private shopOpen = false;
 
-  // Góc nhìn, nhắm (ADS), ngồi (Ctrl/C), đi chậm (Shift) & độ giật CS:GO
+  // Góc nhìn, nhắm (ADS), ngồi, đi chậm, nhảy & độ giật
   private viewMode: CameraViewMode = 'fps';
   private targetYaw = 0;
   private cameraYaw = 0;
@@ -161,7 +192,6 @@ export class ArenaEngine {
 
   // Input
   private keysPressed = new Set<string>();
-  private joyInput: MovementInputState = { joyX: 0, joyY: 0 };
   private isFiring = false;
   private fireCooldown = 0;
 
@@ -171,7 +201,8 @@ export class ArenaEngine {
   private sparks: ImpactSpark[] = [];
   private decals: BulletDecal[] = [];
   private dummies: DummyTarget[] = [];
-  private dummyHasArmor = false;
+  // Bot tập bắn mặc định có sẵn Giáp Nặng (+50)
+  private dummyHasArmor = true;
 
   private muzzleFlashMesh: THREE.Mesh;
   private muzzleFlashTimer = 0;
@@ -181,6 +212,7 @@ export class ArenaEngine {
 
   private shotsFired = 0;
   private hitsCount = 0;
+  private killsCount = 0;
   private hitEventSeq = 0;
   private lastHit: HitFeedback | null = null;
   private lastHitTimestamp = 0;
@@ -231,11 +263,14 @@ export class ArenaEngine {
     this.muzzleFlashMesh.visible = false;
     this.scene.add(this.muzzleFlashMesh);
 
-    this.character = new CharacterModel(initialAppearance, { equipWeapon: true });
+    this.character = new CharacterModel(initialAppearance, {
+      equipWeapon: true,
+      weaponId: this.weapon.id
+    });
     this.character.root.position.set(0, 0, 13.5);
     this.scene.add(this.character.root);
 
-    this.fpsViewmodel = new FPSViewmodel(initialAppearance);
+    this.fpsViewmodel = new FPSViewmodel(initialAppearance, this.weapon.id);
     this.camera.add(this.fpsViewmodel.group);
 
     this.shadowDisc = new THREE.Mesh(
@@ -249,6 +284,7 @@ export class ArenaEngine {
     this.applyViewModeVisibility();
     this.bindEvents();
     this.updateCameraTransform(1, 0);
+    this.emitTelemetryNow();
     this.startLoop();
   }
 
@@ -282,13 +318,11 @@ export class ArenaEngine {
   }
 
   private buildArenaEnvironment(): void {
-    // Trường tập bắn kiểu Valorant: chiều rộng 26m (X: -13..13), chiều dài 46m (Z: -25..21)
     const rangeWidth = 26;
     const rangeMinZ = -25;
     const rangeMaxZ = 21;
     const rangeDepth = rangeMaxZ - rangeMinZ;
 
-    // Nền móng bê tông bên dưới
     const foundation = new THREE.Mesh(
       new THREE.BoxGeometry(rangeWidth + 2, 1.2, rangeDepth + 2),
       new THREE.MeshLambertMaterial({ color: 0x1e293b })
@@ -298,7 +332,6 @@ export class ArenaEngine {
     foundation.receiveShadow = false;
     this.worldGroup.add(foundation);
 
-    // Mặt sàn ô gạch trường tập bắn dùng InstancedMesh (1 draw call)
     const tileCount = rangeWidth * rangeDepth;
     const tileGeo = new THREE.BoxGeometry(1, 0.16, 1);
     const tileMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
@@ -318,13 +351,10 @@ export class ArenaEngine {
         tiles.setMatrixAt(idx, matrix);
 
         if (gz >= 7) {
-          // Khu vực người chơi đứng bắn (sáng màu hơn, dễ phân biệt)
           color.setHex((gx + gz) % 2 === 0 ? 0xe2e8f0 : 0xcbd5e1);
         } else if (gz === 2 || gz === -3 || gz === -8 || gz === -15 || gz === -20) {
-          // Vạch kẻ cự ly trong khu bot (~10m, 15m, 20m, 27m, 32m)
           color.setHex(0x0284c7);
         } else {
-          // Khu bot tập bắn tách biệt (tối màu tương phản rõ với bot)
           color.setHex((gx + gz) % 2 === 0 ? 0x334155 : 0x475569);
         }
         tiles.setColorAt(idx, color);
@@ -335,7 +365,6 @@ export class ArenaEngine {
     if (tiles.instanceColor) tiles.instanceColor.needsUpdate = true;
     this.worldGroup.add(tiles);
 
-    // Vách chắn phân tách khu người chơi & khu bot (quầy bắn cao 1.04m: đứng 2.46m hay ngồi 1.26m đều bắn qua được)
     const counterMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 });
     const counterTrimMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.5 });
 
@@ -350,7 +379,6 @@ export class ArenaEngine {
     counterTop.receiveShadow = false;
     this.worldGroup.add(counterBody, counterTop);
 
-    // Tường bao quanh trường bắn (2 bên, tường hậu bot, tường sau người chơi)
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.78 });
     const backstopMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 });
 
@@ -372,7 +400,6 @@ export class ArenaEngine {
 
     this.worldGroup.add(leftWall, rightWall, backstopWall, rearWall);
 
-    // Bảng tường trắng thử quy luật giật (đặt góc trái ngay sát ngoài quầy bắn)
     const sprayWall = new THREE.Mesh(
       new THREE.BoxGeometry(4.4, 4.2, 0.35),
       new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85 })
@@ -383,7 +410,6 @@ export class ArenaEngine {
     sprayWall.receiveShadow = false;
     this.worldGroup.add(sprayWall);
 
-    // Bệ đứng cao cho bot ở trung-xa bên trái
     const botPlatform = new THREE.Mesh(
       new THREE.BoxGeometry(6.0, 0.85, 2.6),
       new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 })
@@ -392,14 +418,12 @@ export class ArenaEngine {
     botPlatform.castShadow = true;
     this.worldGroup.add(botPlatform);
 
-    // Trụ che chắn nhẹ trong khu bot để bot di chuyển ló ra vào
     const coverMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.55 });
     const botCover = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.8, 1.2), coverMat);
     botCover.position.set(4.5, 1.4, -6.5);
     botCover.castShadow = true;
     this.worldGroup.add(botCover);
 
-    // Thùng gỗ trong khu người chơi để tập peek / nhảy bắn
     const crateMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.75 });
     const bayCrates: [number, number][] = [
       [7.6, 10.6],
@@ -418,14 +442,22 @@ export class ArenaEngine {
   }
 
   private buildShootingDummies(): void {
-    // 6 Bot cầm AK-47 trong khu vực tách biệt (Z từ +2.5 tới -20.0), tự di chuyển trái/phải
-    const botConfigs = [
-      { x: 0, z: 2.5, strafeAmplitude: 3.6, strafeSpeed: 1.55, phaseOffset: 0.2 },
-      { x: 0, z: -2.5, strafeAmplitude: 4.8, strafeSpeed: 1.85, phaseOffset: 1.4 },
-      { x: 1.5, z: -8.0, strafeAmplitude: 5.0, strafeSpeed: 1.45, phaseOffset: 2.6 },
-      { x: -6.0, y: 0.85, z: -11.5, strafeAmplitude: 2.1, strafeSpeed: 1.25, phaseOffset: 0.8 },
-      { x: 0, z: -15.0, strafeAmplitude: 5.5, strafeSpeed: 1.7, phaseOffset: 3.9 },
-      { x: 0, z: -20.0, strafeAmplitude: 4.5, strafeSpeed: 2.0, phaseOffset: 5.1 }
+    // 6 Bot có sẵn Giáp Nặng (+50) & cầm Phantom / Vandal (AK), di chuyển ngang trái/phải
+    const botConfigs: {
+      x: number;
+      y?: number;
+      z: number;
+      strafeAmplitude: number;
+      strafeSpeed: number;
+      phaseOffset: number;
+      weaponId: WeaponId;
+    }[] = [
+      { x: 0, z: 2.5, strafeAmplitude: 3.6, strafeSpeed: 1.55, phaseOffset: 0.2, weaponId: 'phantom' },
+      { x: 0, z: -2.5, strafeAmplitude: 4.8, strafeSpeed: 1.85, phaseOffset: 1.4, weaponId: 'vandal' },
+      { x: 1.5, z: -8.0, strafeAmplitude: 5.0, strafeSpeed: 1.45, phaseOffset: 2.6, weaponId: 'phantom' },
+      { x: -6.0, y: 0.85, z: -11.5, strafeAmplitude: 2.1, strafeSpeed: 1.25, phaseOffset: 0.8, weaponId: 'vandal' },
+      { x: 0, z: -15.0, strafeAmplitude: 5.5, strafeSpeed: 1.7, phaseOffset: 3.9, weaponId: 'phantom' },
+      { x: 0, z: -20.0, strafeAmplitude: 4.5, strafeSpeed: 2.0, phaseOffset: 5.1, weaponId: 'vandal' }
     ];
 
     for (const cfg of botConfigs) {
@@ -439,11 +471,17 @@ export class ArenaEngine {
 
   private handleKeyDown = (e: KeyboardEvent): void => {
     this.keysPressed.add(e.code);
+    if (this.shopOpen) return;
+
     if (e.code === 'Space') {
       e.preventDefault();
-      if (!e.repeat) {
-        this.tryJump();
-      }
+      if (!e.repeat) this.tryJump();
+    } else if (e.code === 'Digit1' && !e.repeat) {
+      this.equipSlot('primary');
+    } else if (e.code === 'Digit2' && !e.repeat) {
+      this.equipSlot('sidearm');
+    } else if (e.code === 'Digit3' && !e.repeat) {
+      this.equipSlot('melee');
     } else if (e.code === 'KeyV' && !e.repeat) {
       this.toggleViewMode();
     } else if (e.code === 'KeyR' && !e.repeat) {
@@ -479,6 +517,105 @@ export class ArenaEngine {
     window.addEventListener('resize', this.handleResize);
   }
 
+  public setShopOpen(open: boolean): void {
+    this.shopOpen = open;
+    if (open) {
+      this.isFiring = false;
+      this.isAiming = false;
+      this.keysPressed.clear();
+    }
+  }
+
+  public equipSlot(slot: WeaponSlot): void {
+    let targetWeapon: WeaponId | null = null;
+    if (slot === 'primary') targetWeapon = this.primaryWeapon;
+    else if (slot === 'sidearm') targetWeapon = this.sidearmWeapon;
+    else targetWeapon = this.meleeWeapon;
+
+    if (!targetWeapon) return;
+    if (this.activeSlot === slot && this.weapon.id === targetWeapon) return;
+
+    // Lưu đạn còn lại của súng đang cầm
+    if (!this.weapon.isMelee) {
+      this.ammoMap[this.weapon.id] = this.ammoInMag;
+    }
+
+    this.activeSlot = slot;
+    this.weapon = WEAPON_CONFIGS[targetWeapon];
+    this.ammoInMag = this.weapon.isMelee
+      ? 0
+      : (this.ammoMap[targetWeapon] ?? this.weapon.magazineSize);
+
+    this.isReloading = false;
+    this.reloadTimer = 0;
+    this.isFiring = false;
+    this.isAiming = false;
+    this.sprayShotIndex = 0;
+    this.recoilPitchRad = 0;
+    this.recoilYawRad = 0;
+
+    this.fpsViewmodel.setWeapon(targetWeapon);
+    this.character.setWeapon(targetWeapon);
+    this.emitTelemetryNow();
+  }
+
+  public buyWeapon(weaponId: WeaponId): { ok: boolean; reason?: string } {
+    const cfg = WEAPON_CONFIGS[weaponId];
+    if (!cfg || cfg.isMelee) return { ok: false, reason: 'Không hợp lệ' };
+
+    const alreadyEquipped =
+      (cfg.slot === 'primary' && this.primaryWeapon === weaponId) ||
+      (cfg.slot === 'sidearm' && this.sidearmWeapon === weaponId);
+
+    if (alreadyEquipped) {
+      this.ammoMap[weaponId] = cfg.magazineSize;
+      this.equipSlot(cfg.slot);
+      return { ok: true };
+    }
+
+    if (this.creds < cfg.price) {
+      return { ok: false, reason: 'Không đủ tiền' };
+    }
+
+    this.creds -= cfg.price;
+    if (cfg.slot === 'primary') {
+      this.primaryWeapon = weaponId;
+    } else if (cfg.slot === 'sidearm') {
+      this.sidearmWeapon = weaponId;
+    }
+
+    this.ammoMap[weaponId] = cfg.magazineSize;
+    this.sound.playReloadComplete();
+    this.equipSlot(cfg.slot);
+    return { ok: true };
+  }
+
+  public buyArmor(tier: Exclude<ArmorTier, 'none'>): { ok: boolean; reason?: string } {
+    const opt = ARMOR_SHOP_OPTIONS.find((a) => a.tier === tier);
+    if (!opt) return { ok: false };
+
+    if (this.armorTier === tier && this.playerArmor >= opt.points) {
+      return { ok: true };
+    }
+
+    if (this.creds < opt.price) {
+      return { ok: false, reason: 'Không đủ tiền' };
+    }
+
+    this.creds -= opt.price;
+    this.armorTier = tier;
+    this.playerMaxArmor = opt.points;
+    this.playerArmor = opt.points;
+    this.sound.playReload();
+    this.emitTelemetryNow();
+    return { ok: true };
+  }
+
+  public refillCreds(): void {
+    this.creds = 9000;
+    this.emitTelemetryNow();
+  }
+
   public setAppearance(appearance: CharacterAppearance): void {
     this.character.applyAppearance(appearance);
     this.fpsViewmodel.rebuildArms(appearance);
@@ -498,13 +635,13 @@ export class ArenaEngine {
   }
 
   public setAiming(active: boolean): void {
-    if (this.isReloading && active) return;
+    if (this.weapon.isMelee || (this.isReloading && active)) return;
     this.isAiming = active;
     this.emitTelemetryNow();
   }
 
   public toggleAim(): void {
-    if (this.isReloading) return;
+    if (this.weapon.isMelee || this.isReloading) return;
     this.isAiming = !this.isAiming;
     this.emitTelemetryNow();
   }
@@ -545,6 +682,7 @@ export class ArenaEngine {
   }
 
   public reloadWeapon(): void {
+    if (this.weapon.isMelee) return;
     if (this.isReloading || this.ammoInMag >= this.weapon.magazineSize) return;
     this.isReloading = true;
     this.reloadTimer = this.weapon.reloadSeconds;
@@ -555,12 +693,11 @@ export class ArenaEngine {
     this.emitTelemetryNow();
   }
 
-  public setJoystickInput(joyX: number, joyY: number): void {
-    this.joyInput.joyX = THREE.MathUtils.clamp(joyX, -1, 1);
-    this.joyInput.joyY = THREE.MathUtils.clamp(joyY, -1, 1);
-  }
-
   public setFiring(active: boolean): void {
+    if (this.shopOpen) {
+      this.isFiring = false;
+      return;
+    }
     this.isFiring = active;
     if (active && !this.isReloading && this.fireCooldown <= 0) {
       this.fireSingleShot();
@@ -574,14 +711,15 @@ export class ArenaEngine {
     visualSpreadPx: number;
     recoilScale: number;
   } {
+    if (this.weapon.isMelee) {
+      return { horizDeg: 0, vertDeg: 0, visualSpreadPx: 3, recoilScale: 0 };
+    }
+
     const isMoving = this.currentMoveFactor > 0.08;
     const isAirborne = !this.isGrounded;
     const sprayRatio = Math.min(1, this.sprayShotIndex / 14);
     const baseSpread = this.weapon.baseInaccuracyDeg + this.weapon.sprayInaccuracyDeg * sprayRatio;
 
-    // Trên không trung (đang nhảy):
-    // - Nếu đang Nhắm (ADS): bỏ phạt nhảy, bắn ổn định như lúc đứng bắn (không nhận bonus ngồi ghìm tâm)
-    // - Nếu không Nhắm: bị phạt tản đạn mạnh như lúc chạy (loé 2 bên)
     if (isAirborne) {
       if (this.isAiming) {
         const visualSpreadPx = Math.round(4 + baseSpread * 3.4 + this.sprayShotIndex * 0.45);
@@ -600,7 +738,6 @@ export class ArenaEngine {
       return { horizDeg, vertDeg, visualSpreadPx, recoilScale: 1.0 };
     }
 
-    // Trên mặt đất: đứng yên bắn chuẩn; di chuyển loé ra 2 bên; ngồi / nhắm giúp ghì tâm chắc hơn
     let movePenalty = 0;
     if (isMoving) {
       const moveBase =
@@ -636,7 +773,33 @@ export class ArenaEngine {
   }
 
   public fireSingleShot(): void {
-    if (this.disposed || this.isReloading) return;
+    if (this.disposed || this.isReloading || this.shopOpen) return;
+
+    // Cận chiến bằng Dao
+    if (this.weapon.isMelee) {
+      this.sound.playMeleeSlash();
+      this.fpsViewmodel.triggerMeleeSwing();
+      this.camera.updateMatrixWorld(true);
+      const camForward = new THREE.Vector3();
+      this.camera.getWorldDirection(camForward);
+      this.raycaster.set(this.camera.position, camForward);
+      this.raycaster.far = this.weapon.meleeRangeMeters ?? 2.8;
+      const hits = this.raycaster.intersectObjects([this.targetsGroup, this.worldGroup], true);
+      this.raycaster.far = Infinity;
+
+      if (hits.length > 0) {
+        const hitInfo = hits[0];
+        const dummy = hitInfo.object.userData.dummyTarget as DummyTarget | undefined;
+        const zone = hitInfo.object.userData.hitboxZone as HitboxZone | undefined;
+        if (dummy && zone && dummy.state === 'ALIVE') {
+          this.applyDamageToDummy(dummy, zone, hitInfo.distance, hitInfo.point);
+        } else {
+          this.spawnImpactSparks(hitInfo.point, false);
+        }
+      }
+      this.emitTelemetryNow();
+      return;
+    }
 
     if (this.ammoInMag <= 0) {
       this.reloadWeapon();
@@ -644,11 +807,11 @@ export class ArenaEngine {
     }
 
     this.ammoInMag -= 1;
+    this.ammoMap[this.weapon.id] = this.ammoInMag;
     this.shotsFired += 1;
     this.sprayIdleTimer = 0;
-    this.sound.playGunshot();
+    this.sound.playGunshot(this.weapon.id);
 
-    // 1. Lấy hướng tâm ngắm hiện tại + độ loé ngang/dọc theo trạng thái di chuyển, ngồi, nhắm
     this.camera.updateMatrixWorld(true);
     const camForward = new THREE.Vector3();
     this.camera.getWorldDirection(camForward);
@@ -656,7 +819,6 @@ export class ArenaEngine {
     const camUp = new THREE.Vector3().crossVectors(camRight, camForward).normalize();
 
     const { horizDeg, vertDeg, recoilScale } = this.computeShotSpreadDeg();
-    // Phân bố ngẫu nhiên dạng elip (ưu tiên loé mạnh sang 2 bên trái/phải khi di chuyển)
     const randAngle = Math.random() * Math.PI * 2;
     const randRadius = Math.sqrt(Math.random());
     const offsetHorizRad = THREE.MathUtils.degToRad(horizDeg) * Math.cos(randAngle) * randRadius;
@@ -675,7 +837,6 @@ export class ArenaEngine {
     const hitPoint = hits.length > 0 ? hits[0].point.clone() : fallbackEnd;
     const hitInfo = hits.length > 0 ? hits[0] : null;
 
-    // 2. Tia lửa & đường đạn từ đầu nòng AK-47
     const muzzlePos =
       this.viewMode === 'fps'
         ? this.fpsViewmodel.getMuzzleWorldPosition(new THREE.Vector3())
@@ -692,41 +853,13 @@ export class ArenaEngine {
 
     this.spawnTracer(muzzlePos, hitPoint);
 
-    // 3. Xử lý va chạm bot tập bắn hoặc tường/địa hình (tuyệt đối không gắn vết đạn lên bot)
     if (hitInfo) {
       const hitInsideTargets = this.isDescendantOf(hitInfo.object, this.targetsGroup);
       const dummy = hitInfo.object.userData.dummyTarget as DummyTarget | undefined;
       const zone = hitInfo.object.userData.hitboxZone as HitboxZone | undefined;
 
       if (dummy && zone && dummy.state === 'ALIVE') {
-        const distanceMeters = hitInfo.distance;
-        const dmgResult = calculateCSGODamage({
-          weapon: this.weapon,
-          zone,
-          distanceMeters,
-          hasArmor: this.dummyHasArmor
-        });
-
-        const applyRes = dummy.applyDamage(zone, dmgResult.damage);
-        this.sound.playHitmarker(dmgResult.isHeadshot);
-        this.hitsCount += 1;
-        this.hitEventSeq += 1;
-        this.lastHitTimestamp = Date.now();
-        this.lastHit = {
-          id: this.hitEventSeq,
-          zone,
-          zoneLabel: HITBOX_LABELS[zone],
-          multiplier: dmgResult.multiplier,
-          damage: dmgResult.damage,
-          distanceMeters: Number(distanceMeters.toFixed(1)),
-          falloffPct: Math.round(dmgResult.falloffFactor * 100),
-          isHeadshot: dmgResult.isHeadshot,
-          killed: applyRes.killed,
-          dummyHp: applyRes.hpRemaining,
-          dummyMaxHp: applyRes.maxHp,
-          hasArmor: this.dummyHasArmor
-        };
-        this.spawnImpactSparks(hitPoint, true);
+        this.applyDamageToDummy(dummy, zone, hitInfo.distance, hitPoint);
       } else if (!hitInsideTargets) {
         this.spawnImpactSparks(hitPoint, false);
         if (hitInfo.face) {
@@ -737,7 +870,6 @@ export class ArenaEngine {
       }
     }
 
-    // 4. Quy luật giật của súng (tính theo recoilScale của tư thế / nhảy / nhắm)
     const pattern = this.weapon.sprayPattern;
     const step = pattern[Math.min(this.sprayShotIndex, pattern.length - 1)];
     this.recoilPitchRad += THREE.MathUtils.degToRad(step.pitchDeg * recoilScale);
@@ -755,6 +887,42 @@ export class ArenaEngine {
     } else {
       this.emitTelemetryNow();
     }
+  }
+
+  private applyDamageToDummy(
+    dummy: DummyTarget,
+    zone: HitboxZone,
+    distanceMeters: number,
+    hitPoint: THREE.Vector3
+  ): void {
+    const dmgResult = calculateValorantDamage(this.weapon, zone, distanceMeters);
+    const applyRes = dummy.applyDamage(zone, dmgResult.rawDamage, this.dummyHasArmor);
+
+    this.sound.playHitmarker(dmgResult.isHeadshot);
+    this.hitsCount += 1;
+    if (applyRes.killed) {
+      this.killsCount += 1;
+      this.creds += 300;
+    }
+    this.hitEventSeq += 1;
+    this.lastHitTimestamp = Date.now();
+    this.lastHit = {
+      id: this.hitEventSeq,
+      zone,
+      zoneLabel: HITBOX_LABELS[zone],
+      damage: dmgResult.rawDamage,
+      hpDamage: applyRes.hpDamage,
+      armorDamage: applyRes.armorDamage,
+      distanceMeters: Number(distanceMeters.toFixed(1)),
+      isHeadshot: dmgResult.isHeadshot,
+      killed: applyRes.killed,
+      dummyHp: applyRes.hpRemaining,
+      dummyMaxHp: applyRes.maxHp,
+      dummyArmor: applyRes.armorRemaining,
+      dummyMaxArmor: applyRes.maxArmor,
+      hasArmor: this.dummyHasArmor
+    };
+    this.spawnImpactSparks(hitPoint, true);
   }
 
   private spawnBulletDecal(
@@ -834,7 +1002,7 @@ export class ArenaEngine {
   }
 
   public rotateCameraByDelta(deltaX: number, deltaY: number): void {
-    // Khi đang phóng to nhắm (ADS), độ nhạy chuột giảm nhẹ để ghì tâm chuẩn xác hơn
+    if (this.shopOpen) return;
     const adsSensFactor = this.isAiming ? 0.65 : 1.0;
     const yawSensitivity = (this.viewMode === 'fps' ? 0.0032 : 0.0040) * adsSensFactor;
     const pitchSensitivity = (this.viewMode === 'fps' ? 0.0028 : 0.0034) * adsSensFactor;
@@ -850,6 +1018,7 @@ export class ArenaEngine {
   }
 
   public adjustZoom(delta: number): void {
+    if (this.shopOpen) return;
     if (this.viewMode === 'fps') {
       this.baseFpsFov = THREE.MathUtils.clamp(this.baseFpsFov + delta * 0.02, 56, 78);
     } else {
@@ -857,24 +1026,8 @@ export class ArenaEngine {
     }
   }
 
-  public resetCameraYaw(): void {
-    const twoPi = Math.PI * 2;
-    const normalize = (angle: number) => {
-      let a = angle % twoPi;
-      if (a > Math.PI) a -= twoPi;
-      if (a < -Math.PI) a += twoPi;
-      return a;
-    };
-    this.cameraYaw = normalize(this.cameraYaw);
-    this.bodyYaw = normalize(this.bodyYaw);
-    this.targetYaw = 0;
-    this.targetPitch = this.viewMode === 'fps' ? 0 : 0.14;
-    this.recoilPitchRad = 0;
-    this.recoilYawRad = 0;
-    this.sprayShotIndex = 0;
-  }
-
   private resolveMovementInput(): { strafe: number; forward: number } {
+    if (this.shopOpen) return { strafe: 0, forward: 0 };
     let keyStrafe = 0;
     let keyForward = 0;
 
@@ -883,9 +1036,10 @@ export class ArenaEngine {
     if (this.keysPressed.has('KeyD') || this.keysPressed.has('ArrowRight')) keyStrafe += 1;
     if (this.keysPressed.has('KeyA') || this.keysPressed.has('ArrowLeft')) keyStrafe -= 1;
 
-    const strafe = THREE.MathUtils.clamp(keyStrafe + this.joyInput.joyX, -1, 1);
-    const forward = THREE.MathUtils.clamp(keyForward + this.joyInput.joyY, -1, 1);
-    return { strafe, forward };
+    return {
+      strafe: THREE.MathUtils.clamp(keyStrafe, -1, 1),
+      forward: THREE.MathUtils.clamp(keyForward, -1, 1)
+    };
   }
 
   private getMoveModeLabel(strafe: number, forward: number): TelemetrySnapshot['moveMode'] {
@@ -904,11 +1058,9 @@ export class ArenaEngine {
     this.cameraYaw += (this.targetYaw - this.cameraYaw) * yawBlend;
     this.cameraPitch += (this.targetPitch - this.cameraPitch) * yawBlend;
 
-    // Nội suy tầm mắt khi đứng <-> ngồi (Ctrl/C)
     const targetEyeHeight = this.isCrouchingActive ? CROUCH_EYE_HEIGHT : STAND_EYE_HEIGHT;
     this.currentEyeHeight += (targetEyeHeight - this.currentEyeHeight) * Math.min(14 * dt, 1);
 
-    // Nội suy FOV phóng to khi nhắm (ADS)
     const targetFov = this.isAiming
       ? this.weapon.adsFov
       : this.viewMode === 'fps'
@@ -920,7 +1072,6 @@ export class ArenaEngine {
       this.camera.updateProjectionMatrix();
     }
 
-    // Hồi tâm dần khi ngừng bắn
     this.sprayIdleTimer += dt;
     if (!this.isFiring && this.sprayIdleTimer > 0.14) {
       const recoveryRad = THREE.MathUtils.degToRad(this.weapon.recoverySpeedDeg) * dt;
@@ -1025,9 +1176,23 @@ export class ArenaEngine {
       posX: Number(this.character.root.position.x.toFixed(1)),
       posZ: Number(this.character.root.position.z.toFixed(1)),
       hitsCount: this.hitsCount,
+      killsCount: this.killsCount,
       shotsFired: this.shotsFired,
+      weaponId: this.weapon.id,
+      weaponName: this.weapon.name,
+      activeSlot: this.activeSlot,
+      primaryWeapon: this.primaryWeapon,
+      sidearmWeapon: this.sidearmWeapon,
+      meleeWeapon: this.meleeWeapon,
+      creds: this.creds,
+      playerHp: this.playerHp,
+      playerMaxHp: this.playerMaxHp,
+      playerArmor: this.playerArmor,
+      playerMaxArmor: this.playerMaxArmor,
+      armorTier: this.armorTier,
       ammoInMag: this.ammoInMag,
       magazineSize: this.weapon.magazineSize,
+      isMelee: Boolean(this.weapon.isMelee),
       isReloading: this.isReloading,
       reloadProgress,
       sprayIndex: this.sprayShotIndex,
@@ -1049,11 +1214,13 @@ export class ArenaEngine {
 
   private stepSimulation(dt: number): void {
     const shiftHeld =
-      this.keysPressed.has('ShiftLeft') || this.keysPressed.has('ShiftRight');
+      !this.shopOpen &&
+      (this.keysPressed.has('ShiftLeft') || this.keysPressed.has('ShiftRight'));
     const ctrlOrCHeld =
-      this.keysPressed.has('ControlLeft') ||
-      this.keysPressed.has('ControlRight') ||
-      this.keysPressed.has('KeyC');
+      !this.shopOpen &&
+      (this.keysPressed.has('ControlLeft') ||
+        this.keysPressed.has('ControlRight') ||
+        this.keysPressed.has('KeyC'));
 
     this.isWalkingActive = shiftHeld || this.manualWalkToggle;
     this.isCrouchingActive = ctrlOrCHeld || this.manualCrouchToggle;
@@ -1063,7 +1230,6 @@ export class ArenaEngine {
     const moveFactor = Math.min(1, rawMag);
     this.currentMoveFactor = moveFactor;
 
-    // Vật lý nhảy (Space) & trọng lực
     if (!this.isGrounded) {
       this.playerY += this.verticalVel * dt;
       this.verticalVel -= GRAVITY * dt;
@@ -1079,7 +1245,6 @@ export class ArenaEngine {
     this.character.root.position.y = this.playerY;
 
     const isMoving = moveFactor > 0.08;
-    // Chỉ gây tiếng bước chân khi đang chạm đất & chạy bình thường
     this.makingFootstepNoise =
       this.isGrounded && isMoving && !this.isWalkingActive && !this.isCrouchingActive;
 
@@ -1102,7 +1267,7 @@ export class ArenaEngine {
       const rightX = Math.cos(this.cameraYaw);
       const rightZ = -Math.sin(this.cameraYaw);
 
-      let stanceSpeed = RUN_SPEED;
+      let stanceSpeed = RUN_SPEED * this.weapon.moveSpeedMultiplier;
       if (this.isCrouchingActive) {
         stanceSpeed *= CROUCH_SPEED_MULTIPLIER;
       } else if (this.isWalkingActive) {
@@ -1155,13 +1320,13 @@ export class ArenaEngine {
       if (this.reloadTimer <= 0) {
         this.isReloading = false;
         this.ammoInMag = this.weapon.magazineSize;
+        this.ammoMap[this.weapon.id] = this.ammoInMag;
         this.sprayShotIndex = 0;
         this.recoilPitchRad = 0;
         this.recoilYawRad = 0;
       }
     }
 
-    // Vết đạn trên tường & địa hình mờ dần rồi tự xóa sau 5 giây
     for (let i = this.decals.length - 1; i >= 0; i--) {
       const d = this.decals[i];
       d.life -= dt;
@@ -1177,7 +1342,12 @@ export class ArenaEngine {
     if (this.fireCooldown > 0) {
       this.fireCooldown -= dt;
     }
-    if (this.isFiring && !this.isReloading && this.fireCooldown <= 0) {
+    if (
+      this.isFiring &&
+      this.weapon.automatic &&
+      !this.isReloading &&
+      this.fireCooldown <= 0
+    ) {
       this.fireSingleShot();
       this.fireCooldown = 60 / this.weapon.rpm;
     }
@@ -1226,9 +1396,10 @@ export class ArenaEngine {
     const airShadowScale = THREE.MathUtils.clamp(1 - this.playerY * 0.25, 0.45, 1);
     this.shadowDisc.scale.set(airShadowScale, airShadowScale, 1);
 
-    const reloadProgress = this.isReloading
-      ? 1 - Math.max(0, this.reloadTimer) / this.weapon.reloadSeconds
-      : 0;
+    const reloadProgress =
+      this.isReloading && this.weapon.reloadSeconds > 0
+        ? 1 - Math.max(0, this.reloadTimer) / this.weapon.reloadSeconds
+        : 0;
 
     if (this.viewMode === 'fps') {
       this.fpsViewmodel.update(
