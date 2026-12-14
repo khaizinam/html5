@@ -1,18 +1,34 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 interface VirtualJoystickProps {
   onChange: (x: number, y: number) => void;
+  outerRadius?: number;
 }
 
-const OUTER_RADIUS = 58;
-const KNOB_RADIUS = 24;
-const MAX_OFFSET = OUTER_RADIUS - KNOB_RADIUS * 0.45;
+const DEADZONE = 0.08;
 
-export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ onChange }) => {
+export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
+  onChange,
+  outerRadius = 62
+}) => {
+  const knobRadius = Math.round(outerRadius * 0.4);
+  const maxOffset = outerRadius - knobRadius * 0.45;
+
   const baseRef = useRef<HTMLDivElement | null>(null);
   const activePointerId = useRef<number | null>(null);
+  const onChangeRef = useRef(onChange);
   const [knobPos, setKnobPos] = useState({ x: 0, y: 0 });
   const [isActive, setIsActive] = useState(false);
+
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+
+  useEffect(() => {
+    return () => {
+      onChangeRef.current(0, 0);
+    };
+  }, []);
 
   const updateFromClientCoords = (clientX: number, clientY: number) => {
     const el = baseRef.current;
@@ -25,31 +41,41 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ onChange }) =>
     let dy = clientY - centerY;
     const dist = Math.hypot(dx, dy);
 
-    if (dist > MAX_OFFSET) {
-      dx = (dx / dist) * MAX_OFFSET;
-      dy = (dy / dist) * MAX_OFFSET;
+    if (dist > maxOffset) {
+      dx = (dx / dist) * maxOffset;
+      dy = (dy / dist) * maxOffset;
     }
 
     setKnobPos({ x: dx, y: dy });
 
-    // Chuẩn hóa [-1..1]; lưu ý trục Y màn hình hướng xuống nên lên trên là +1 (tiến tới)
-    const normX = dx / MAX_OFFSET;
-    const normY = -dy / MAX_OFFSET;
-    onChange(normX, normY);
+    // Chuẩn hóa [-1..1]; trục Y màn hình hướng xuống nên lên trên là +1 (tiến tới)
+    let normX = dx / maxOffset;
+    let normY = -dy / maxOffset;
+    const mag = Math.hypot(normX, normY);
+    if (mag < DEADZONE) {
+      normX = 0;
+      normY = 0;
+    }
+    onChangeRef.current(normX, normY);
   };
 
   const resetStick = () => {
     activePointerId.current = null;
     setIsActive(false);
     setKnobPos({ x: 0, y: 0 });
-    onChange(0, 0);
+    onChangeRef.current(0, 0);
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
+    e.preventDefault();
     if (activePointerId.current !== null) return;
     activePointerId.current = e.pointerId;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unsupported
+    }
     setIsActive(true);
     updateFromClientCoords(e.clientX, e.clientY);
   };
@@ -69,25 +95,35 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ onChange }) =>
     resetStick();
   };
 
+  const handleLostPointerCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointerId.current === e.pointerId) {
+      resetStick();
+    }
+  };
+
   return (
     <div
       ref={baseRef}
+      onContextMenu={(e) => e.preventDefault()}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUpOrCancel}
       onPointerCancel={handlePointerUpOrCancel}
+      onLostPointerCapture={handleLostPointerCapture}
       style={{
-        width: OUTER_RADIUS * 2,
-        height: OUTER_RADIUS * 2,
+        width: outerRadius * 2,
+        height: outerRadius * 2,
         borderRadius: '999px',
         position: 'relative',
         touchAction: 'none',
-        background: isActive ? 'rgba(15, 23, 42, 0.56)' : 'rgba(15, 23, 42, 0.38)',
-        border: '2px solid rgba(255, 255, 255, 0.48)',
+        background: isActive ? 'rgba(15, 23, 42, 0.62)' : 'rgba(15, 23, 42, 0.42)',
+        border: isActive
+          ? '2px solid rgba(56, 189, 248, 0.85)'
+          : '2px solid rgba(255, 255, 255, 0.45)',
         backdropFilter: 'blur(8px)',
         WebkitBackdropFilter: 'blur(8px)',
-        boxShadow: '0 10px 26px rgba(15, 23, 42, 0.28)',
-        cursor: 'pointer'
+        boxShadow: '0 10px 26px rgba(15, 23, 42, 0.34)',
+        cursor: 'grab'
       }}
       aria-label="Joystick di chuyển"
     >
@@ -100,7 +136,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ onChange }) =>
           transform: 'translateX(-50%)',
           fontSize: 10,
           fontWeight: 800,
-          color: 'rgba(255,255,255,0.7)',
+          color: 'rgba(255,255,255,0.68)',
           pointerEvents: 'none'
         }}
       >
@@ -114,7 +150,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ onChange }) =>
           transform: 'translateX(-50%)',
           fontSize: 10,
           fontWeight: 800,
-          color: 'rgba(255,255,255,0.7)',
+          color: 'rgba(255,255,255,0.68)',
           pointerEvents: 'none'
         }}
       >
@@ -128,7 +164,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ onChange }) =>
           transform: 'translateY(-50%)',
           fontSize: 10,
           fontWeight: 800,
-          color: 'rgba(255,255,255,0.7)',
+          color: 'rgba(255,255,255,0.68)',
           pointerEvents: 'none'
         }}
       >
@@ -142,7 +178,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ onChange }) =>
           transform: 'translateY(-50%)',
           fontSize: 10,
           fontWeight: 800,
-          color: 'rgba(255,255,255,0.7)',
+          color: 'rgba(255,255,255,0.68)',
           pointerEvents: 'none'
         }}
       >
@@ -152,8 +188,8 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({ onChange }) =>
       {/* Núm kéo joystick */}
       <div
         style={{
-          width: KNOB_RADIUS * 2,
-          height: KNOB_RADIUS * 2,
+          width: knobRadius * 2,
+          height: knobRadius * 2,
           borderRadius: '999px',
           position: 'absolute',
           left: '50%',

@@ -2,7 +2,18 @@ import * as THREE from 'three';
 import { createClothMaterial, disposeGroupResources, makeBoxMesh } from '../character/materials';
 import { buildWeaponPart, type WeaponBuild } from '../character/parts/weapon';
 import type { BoxCollider, LaneId } from '../maps/FrozenMap';
-import { calculateValorantDamage, WEAPON_CONFIGS, type HitboxZone, type WeaponId } from '../weapons/weaponConfigs';
+import {
+  hasLineOfSight3D,
+  resolveCircleColliders,
+  type MapBounds,
+  type NavGrid
+} from '../maps/NavGrid';
+import {
+  calculateValorantDamage,
+  WEAPON_CONFIGS,
+  type HitboxZone,
+  type WeaponId
+} from '../weapons/weaponConfigs';
 
 export type BotTeam = 'ally' | 'enemy';
 
@@ -35,7 +46,7 @@ export interface BotHitResult {
 
 /**
  * Bot chiến đấu 10v10 cho map Frozen (9 Đồng đội Phe Ta + 10 Địch Phe Đỏ).
- * Tự di chuyển theo waypoint, tránh tường AABB, tìm địch trong tầm nhìn và bắn trả.
+ * Sử dụng A* NavGrid + tránh tường + chủ động truy tìm địch và đấu súng chiến thuật.
  */
 export class CombatBot {
   public readonly id: string;
@@ -68,27 +79,45 @@ export class CombatBot {
   };
   private fallProgress = 0;
 
-  // AI navigation & tactical combat state
+  // AI navigation & pathfinding state
   public assignedLane: LaneId;
+  private readonly staggerIndex: number;
   private laneWaypoints: Record<LaneId, { ally: THREE.Vector3[]; enemy: THREE.Vector3[] }>;
   private waypointIndex = 0;
-  private waypointDirection: 1 | -1 = 1;
   private waypoint: THREE.Vector3;
+  private navPath: THREE.Vector3[] = [];
+  private navPathIndex = 0;
+  private repathTimer = 0;
+  private combatElapsedSec = 0;
+  private hasReachedMidline = false;
+  private huntTargetId: string | null = null;
+
+  // Anti-stuck tracking
+  private stuckCheckTimer = 0.45;
+  private lastProgressPos = new THREE.Vector3();
+  private stuckCount = 0;
+  private unstuckImpulseTimer = 0;
+  private unstuckDirX = 0;
+  private unstuckDirZ = 0;
+
+  // Vision & combat state
   private walkCycle = Math.random() * Math.PI * 2;
   private strafeDir = Math.random() > 0.5 ? 1 : -1;
-  private fireCooldown = 0.4 + Math.random() * 0.6;
+  private fireCooldown = 0.35 + Math.random() * 0.45;
   private visionCooldown: number;
   private cachedTarget: CombatActorView | null = null;
   private hasLineOfSight = false;
   private lastThreatPos: THREE.Vector3 | null = null;
+  private pursueTimer = 0;
 
   // Vũ khí, đạn, núp tường nạp đạn, ngồi ghì tâm & nhịp dừng bắn/né đạn
   private ammoInMag = 12;
   private isReloading = false;
   private reloadTimer = 0;
   private coverSpot: THREE.Vector3 | null = null;
+  private coverPathReady = false;
   private combatPhase: 'DODGE' | 'SHOOT_STOP' | 'RETREAT_RELOAD' = 'DODGE';
-  private combatPhaseTimer = 0.35 + Math.random() * 0.3;
+  private combatPhaseTimer = 0.3 + Math.random() * 0.3;
   private burstShotsRemaining = 0;
   private wantsCrouch = false;
   private crouchAmount = 0;
@@ -110,12 +139,15 @@ export class CombatBot {
     this.team = team;
     this.weaponId = 'classic';
     this.assignedLane = assignedLane;
+    this.staggerIndex = staggerIndex;
     this.laneWaypoints = laneWaypoints;
-    this.visionCooldown = (staggerIndex % 6) * 0.04;
+    this.visionCooldown = (staggerIndex % 6) * 0.03;
+    this.repathTimer = (staggerIndex % 8) * 0.06;
     this.waypoint = this.getLanePath(assignedLane)[0].clone();
 
     this.group.position.set(x, 0, z);
     this.group.rotation.y = rotY;
+    this.lastProgressPos.set(x, 0, z);
 
     const isAlly = team === 'ally';
     this.zoneMaterials = {
@@ -312,7 +344,9 @@ export class CombatBot {
     } else {
       this.waypointIndex = 0;
     }
-    this.waypointDirection = 1;
+    this.navPath = [];
+    this.navPathIndex = 0;
+    this.repathTimer = 0;
     this.applyCurrentWaypoint();
   }
 
@@ -320,9 +354,6 @@ export class CombatBot {
     const path = this.getLanePath(this.assignedLane);
     const base = path[THREE.MathUtils.clamp(this.waypointIndex, 0, path.length - 1)];
     this.waypoint = base.clone();
-    const lateralSpread = this.assignedLane === 'mid' ? 2.4 : 3.0;
-    this.waypoint.x += (Math.random() - 0.5) * lateralSpread;
-    this.waypoint.z += (Math.random() - 0.5) * 1.8;
   }
 
   public resetForRound(x: number, z: number, rotY: number, lane?: LaneId): void {
@@ -338,10 +369,25 @@ export class CombatBot {
     this.fallProgress = 0;
     this.group.position.set(x, 0, z);
     this.group.rotation.set(0, rotY, 0);
+    this.lastProgressPos.set(x, 0, z);
+
     this.cachedTarget = null;
     this.hasLineOfSight = false;
     this.lastThreatPos = null;
+    this.pursueTimer = 0;
+    this.huntTargetId = null;
+    this.combatElapsedSec = 0;
+    this.hasReachedMidline = false;
+
+    this.navPath = [];
+    this.navPathIndex = 0;
+    this.repathTimer = (this.staggerIndex % 8) * 0.05;
+    this.stuckCheckTimer = 0.45;
+    this.stuckCount = 0;
+    this.unstuckImpulseTimer = 0;
+
     this.coverSpot = null;
+    this.coverPathReady = false;
     this.isReloading = false;
     this.reloadTimer = 0;
     this.combatPhase = 'DODGE';
@@ -350,75 +396,102 @@ export class CombatBot {
     this.wantsCrouch = false;
     this.crouchAmount = 0;
     this.underFireTimer = 0;
-    this.fireCooldown = 0.4 + Math.random() * 0.5;
+    this.fireCooldown = 0.35 + Math.random() * 0.45;
     this.setLane(lane ?? this.assignedLane, false);
     this.buyForRound();
     this.ammoInMag = WEAPON_CONFIGS[this.weaponId].magazineSize;
     this.applyCurrentWaypoint();
   }
 
-  private findNearestCoverSpot(
-    colliders: BoxCollider[],
-    threatPos: THREE.Vector3 | null
-  ): THREE.Vector3 | null {
-    const myX = this.group.position.x;
-    const myZ = this.group.position.z;
-    const safeFallBackZ = this.team === 'ally' ? myZ + 12 : myZ - 12;
-    const tx = threatPos ? threatPos.x : myX;
-    const tz = threatPos ? threatPos.z : safeFallBackZ;
+  private setNavGoal(goalX: number, goalZ: number, navGrid: NavGrid): void {
+    this.navPath = navGrid.findPath(this.group.position.x, this.group.position.z, goalX, goalZ);
+    this.navPathIndex = 0;
+  }
 
-    let bestSpot: THREE.Vector3 | null = null;
-    let bestScore = Infinity;
+  private advanceNavPath(): { moveX: number; moveZ: number; arrived: boolean } {
+    while (this.navPathIndex < this.navPath.length) {
+      const node = this.navPath[this.navPathIndex];
+      const dx = node.x - this.group.position.x;
+      const dz = node.z - this.group.position.z;
+      const dist = Math.hypot(dx, dz);
+      const isLast = this.navPathIndex === this.navPath.length - 1;
+      const threshold = isLast ? 0.95 : 1.05;
+      if (dist <= threshold) {
+        this.navPathIndex += 1;
+        continue;
+      }
+      return { moveX: dx / dist, moveZ: dz / dist, arrived: false };
+    }
+    return { moveX: 0, moveZ: 0, arrived: true };
+  }
 
-    for (const box of colliders) {
-      const w = box.maxX - box.minX;
-      const d = box.maxZ - box.minZ;
-      // Bỏ qua tường biên quá dài hoặc hàng rào cổng
-      if (w > 28 || d > 28 || box.maxY < 1.35) continue;
-
-      const cx = (box.minX + box.maxX) * 0.5;
-      const cz = (box.minZ + box.maxZ) * 0.5;
-      const distToBox = Math.hypot(cx - myX, cz - myZ);
-      if (distToBox > 18) continue;
-
-      // Tính phía khuất tầm nhìn (ngược hướng mối đe dọa)
-      let dirX = cx - tx;
-      let dirZ = cz - tz;
-      const len = Math.hypot(dirX, dirZ) || 1;
-      dirX /= len;
-      dirZ /= len;
-
-      const standX = THREE.MathUtils.clamp(cx + dirX * (w * 0.5 + 1.05), -32.5, 32.5);
-      const standZ = THREE.MathUtils.clamp(cz + dirZ * (d * 0.5 + 1.05), -40.5, 40.5);
-      const runDist = Math.hypot(standX - myX, standZ - myZ);
-      if (runDist < bestScore) {
-        bestScore = runDist;
-        bestSpot = new THREE.Vector3(standX, 0, standZ);
+  private pickHuntEnemy(actors: CombatActorView[]): CombatActorView | null {
+    const aliveEnemies: CombatActorView[] = [];
+    for (let i = 0; i < actors.length; i++) {
+      const a = actors[i];
+      if (a.alive && a.team !== this.team) {
+        aliveEnemies.push(a);
       }
     }
-    return bestSpot;
+    if (aliveEnemies.length === 0) {
+      this.huntTargetId = null;
+      return null;
+    }
+
+    // Giữ mục tiêu truy đuổi hiện tại nếu còn sống & không quá xa địch gần nhất
+    const myX = this.group.position.x;
+    const myZ = this.group.position.z;
+    let nearestEnemy = aliveEnemies[0];
+    let nearestDist = Infinity;
+
+    for (const enemy of aliveEnemies) {
+      const d = Math.hypot(enemy.position.x - myX, enemy.position.z - myZ);
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearestEnemy = enemy;
+      }
+    }
+
+    if (this.huntTargetId) {
+      const existing = aliveEnemies.find((e) => e.id === this.huntTargetId);
+      if (existing) {
+        const dExisting = Math.hypot(existing.position.x - myX, existing.position.z - myZ);
+        if (dExisting <= nearestDist + 14) {
+          return existing;
+        }
+      }
+    }
+
+    // Chọn địch gần nhất hoặc luân phiên top 2-3 địch gần nhất theo staggerIndex để tránh cả đội đi chung 1 hàng
+    if (aliveEnemies.length <= 2) {
+      this.huntTargetId = nearestEnemy.id;
+      return nearestEnemy;
+    }
+
+    aliveEnemies.sort((a, b) => {
+      const da = Math.hypot(a.position.x - myX, a.position.z - myZ);
+      const db = Math.hypot(b.position.x - myX, b.position.z - myZ);
+      return da - db;
+    });
+
+    const poolSize = Math.min(3, aliveEnemies.length);
+    const chosen = aliveEnemies[this.staggerIndex % poolSize];
+    this.huntTargetId = chosen.id;
+    return chosen;
   }
 
-  private pickNextWaypoint(): void {
-    const path = this.getLanePath(this.assignedLane);
-    if (path.length <= 1) {
-      this.applyCurrentWaypoint();
-      return;
-    }
-    if (this.waypointIndex >= path.length - 1) {
-      this.waypointDirection = -1;
-    } else if (this.waypointIndex <= 0) {
-      this.waypointDirection = 1;
-    }
-    this.waypointIndex = THREE.MathUtils.clamp(
-      this.waypointIndex + this.waypointDirection,
-      0,
-      path.length - 1
-    );
-    this.applyCurrentWaypoint();
+  private rotateYawToward(targetYaw: number, speed: number, dt: number): void {
+    let diff = targetYaw - this.group.rotation.y;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    this.group.rotation.y += diff * Math.min(speed * dt, 1);
   }
 
-  public applyDamage(rawDamage: number, zone: HitboxZone): BotHitResult {
+  public applyDamage(
+    rawDamage: number,
+    zone: HitboxZone,
+    attackerPos?: THREE.Vector3
+  ): BotHitResult {
     if (this.state !== 'ALIVE') {
       return {
         killed: false,
@@ -441,22 +514,31 @@ export class CombatBot {
 
     this.hp = Math.max(0, this.hp - hpDamage);
     this.flashTimers[zone] = 0.12;
-    this.underFireTimer = 0.9;
+    this.underFireTimer = 1.1;
 
-    // Bị bắn trúng -> lập tức đổi hướng né đạn hoặc rút núp tường nếu yếu máu / gần hết đạn
+    // Bị bắn trúng -> lập tức nhận diện hướng địch, né đạn hoặc rút núp tường nạp đạn
     if (this.hp > 0) {
+      if (attackerPos) {
+        this.lastThreatPos = attackerPos.clone();
+        this.pursueTimer = Math.max(this.pursueTimer, 5.5);
+        if (!this.hasLineOfSight) {
+          this.visionCooldown = 0;
+          this.repathTimer = 0;
+        }
+      }
       if (Math.random() < 0.7) {
         this.strafeDir *= -1;
       }
       if (this.combatPhase === 'SHOOT_STOP' && Math.random() < 0.45) {
         this.combatPhase = 'DODGE';
-        this.combatPhaseTimer = 0.35 + Math.random() * 0.25;
+        this.combatPhaseTimer = 0.32 + Math.random() * 0.24;
       }
       if (this.ammoInMag <= 3 && !this.isReloading) {
         this.isReloading = true;
         this.reloadTimer = WEAPON_CONFIGS[this.weaponId].reloadSeconds;
         this.combatPhase = 'RETREAT_RELOAD';
         this.coverSpot = null;
+        this.coverPathReady = false;
       }
     }
 
@@ -502,10 +584,9 @@ export class CombatBot {
   public update(
     dt: number,
     actors: CombatActorView[],
-    colliders: BoxCollider[],
-    bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
-    worldGroup: THREE.Object3D,
-    raycaster: THREE.Raycaster,
+    colliders: readonly BoxCollider[],
+    bounds: MapBounds,
+    navGrid: NavGrid,
     canShoot = true
   ): BotShotEvent | null {
     (Object.keys(this.flashTimers) as HitboxZone[]).forEach((zone) => {
@@ -527,125 +608,188 @@ export class CombatBot {
     if (this.underFireTimer > 0) {
       this.underFireTimer = Math.max(0, this.underFireTimer - dt);
     }
+    if (this.pursueTimer > 0) {
+      this.pursueTimer = Math.max(0, this.pursueTimer - dt);
+      if (this.pursueTimer <= 0) {
+        this.lastThreatPos = null;
+      }
+    }
+    if (this.unstuckImpulseTimer > 0) {
+      this.unstuckImpulseTimer = Math.max(0, this.unstuckImpulseTimer - dt);
+    }
+    if (canShoot) {
+      this.combatElapsedSec += dt;
+    }
 
     const weaponCfg = WEAPON_CONFIGS[this.weaponId];
 
-    // Xử lý đếm ngược nạp đạn khi đang núp tường
+    // Xử lý đếm ngược nạp đạn
     if (this.isReloading) {
       this.reloadTimer -= dt;
       if (this.reloadTimer <= 0) {
         this.isReloading = false;
         this.ammoInMag = weaponCfg.magazineSize;
         this.coverSpot = null;
+        this.coverPathReady = false;
         this.combatPhase = 'DODGE';
-        this.combatPhaseTimer = 0.35 + Math.random() * 0.35;
+        this.combatPhaseTimer = 0.3 + Math.random() * 0.3;
+        this.repathTimer = 0;
       }
     }
 
-    // 1. Kiểm tra tầm nhìn tới địch gần nhất (chỉ tìm mục tiêu khi hết BUY_PHASE)
+    // 1. Quét tầm nhìn 3D bằng analytical AABB (không bị chắn bởi barrier tàng hình & cực nhanh)
     if (!canShoot) {
       this.cachedTarget = null;
       this.hasLineOfSight = false;
     } else {
       this.visionCooldown -= dt;
       if (this.visionCooldown <= 0) {
-        this.visionCooldown = 0.20;
+        this.visionCooldown = 0.16;
+        const prevTargetId = this.cachedTarget?.id ?? null;
         this.cachedTarget = null;
         this.hasLineOfSight = false;
 
-        let bestDist = this.assignedLane === 'mid' ? 62 : 48;
-        const myEye = this.getEyePosition();
+        const maxVision = this.assignedLane === 'mid' ? 78 : 62;
+        const myEyeY = this.getEyeHeight();
+        const myX = this.group.position.x;
+        const myZ = this.group.position.z;
 
-        for (const actor of actors) {
+        let bestScore = maxVision;
+
+        for (let i = 0; i < actors.length; i++) {
+          const actor = actors[i];
           if (!actor.alive || actor.team === this.team) continue;
-          const targetPos = new THREE.Vector3(actor.position.x, actor.eyeHeight, actor.position.z);
-          const dist = myEye.distanceTo(targetPos);
-          if (dist > bestDist) continue;
 
-          const dir = targetPos.clone().sub(myEye).normalize();
-          raycaster.set(myEye, dir);
-          raycaster.far = dist;
-          const wallHits = raycaster.intersectObject(worldGroup, true);
-          raycaster.far = Infinity;
+          const dx = actor.position.x - myX;
+          const dz = actor.position.z - myZ;
+          const dist = Math.hypot(dx, dz);
+          if (dist > maxVision) continue;
 
-          if (wallHits.length === 0) {
-            bestDist = dist;
+          const score = actor.id === prevTargetId ? dist - 3.5 : dist;
+          if (score >= bestScore) continue;
+
+          const eyeVisible = hasLineOfSight3D(
+            myX,
+            myEyeY,
+            myZ,
+            actor.position.x,
+            actor.eyeHeight,
+            actor.position.z,
+            colliders
+          );
+          const chestVisible =
+            eyeVisible ||
+            hasLineOfSight3D(
+              myX,
+              myEyeY,
+              myZ,
+              actor.position.x,
+              Math.max(1.1, actor.eyeHeight - 0.55),
+              actor.position.z,
+              colliders
+            );
+
+          if (chestVisible) {
+            bestScore = score;
             this.cachedTarget = actor;
             this.hasLineOfSight = true;
             this.lastThreatPos = actor.position.clone();
+            this.pursueTimer = 5.5;
           }
         }
+      } else if (this.cachedTarget && !this.cachedTarget.alive) {
+        this.cachedTarget = null;
+        this.hasLineOfSight = false;
+        this.visionCooldown = 0;
       }
     }
 
-    // Nếu hết đạn trong băng (hoặc còn <= 2 viên và vừa bị bắn) -> ưu tiên tìm tường núp & nạp đạn!
+    // Hết đạn -> nạp đạn & tìm vật che chắn nếu đang nguy hiểm
     if (canShoot && this.ammoInMag <= 0 && !this.isReloading) {
       this.isReloading = true;
       this.reloadTimer = weaponCfg.reloadSeconds;
       this.combatPhase = 'RETREAT_RELOAD';
       this.coverSpot = null;
+      this.coverPathReady = false;
     }
 
-    // 2. Logic di chuyển chiến thuật (BUY_PHASE / Núp tường nạp đạn / Đấu súng dừng bắn + ngồi ghì tâm + né đạn)
+    // 2. Logic di chuyển chiến thuật (BUY_PHASE / Núp tường nạp đạn / Đấu súng / Truy tìm địch bằng A*)
     let moveX = 0;
     let moveZ = 0;
-    let botSpeed = 4.6 * weaponCfg.moveSpeedMultiplier;
+    let botSpeed = 4.9 * weaponCfg.moveSpeedMultiplier;
     let isStoppedToShoot = false;
+    let wantsToMove = false;
     this.wantsCrouch = false;
 
     if (!canShoot) {
-      const gateX =
-        this.assignedLane === 'left' ? -23.5 : this.assignedLane === 'right' ? 23.5 : 0;
-      const gateZ = this.team === 'ally' ? 33.4 : -33.4;
+      // BUY_PHASE: tản ra gọn gàng sau hàng rào cổng của đường mình đảm nhận
+      const laneSlot = ((this.staggerIndex % 3) - 1) * 2.2;
+      const baseGateX =
+        this.assignedLane === 'left' ? -26.5 : this.assignedLane === 'right' ? 26.5 : 0;
+      const gateX = THREE.MathUtils.clamp(baseGateX + laneSlot, bounds.minX + 1, bounds.maxX - 1);
+      const gateZ = this.team === 'ally' ? 33.6 : -33.6;
       const dx = gateX - this.group.position.x;
       const dz = gateZ - this.group.position.z;
       const dist = Math.hypot(dx, dz);
-      if (dist > 1.6) {
+      if (dist > 1.1) {
+        wantsToMove = true;
         moveX = dx / dist;
         moveZ = dz / dist;
-        const targetYaw = Math.atan2(moveX, moveZ);
-        let diff = targetYaw - this.group.rotation.y;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        this.group.rotation.y += diff * Math.min(8 * dt, 1);
+        this.rotateYawToward(Math.atan2(moveX, moveZ), 8, dt);
       } else {
         const readyYaw = this.team === 'ally' ? Math.PI : 0;
-        let diff = readyYaw - this.group.rotation.y;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        this.group.rotation.y += diff * Math.min(8 * dt, 1);
+        this.rotateYawToward(readyYaw, 8, dt);
       }
     } else if (this.isReloading || this.combatPhase === 'RETREAT_RELOAD') {
-      // Núp sau tường / thùng gần nhất để nạp đạn an toàn
-      if (!this.coverSpot) {
-        this.coverSpot = this.findNearestCoverSpot(colliders, this.lastThreatPos);
-      }
-      const fallbackSpot =
-        this.coverSpot ??
-        new THREE.Vector3(
-          this.group.position.x + (Math.random() > 0.5 ? 4 : -4),
-          0,
-          this.team === 'ally'
-            ? Math.min(39, this.group.position.z + 7)
-            : Math.max(-39, this.group.position.z - 7)
+      // Nếu đang trong tầm bắn hoặc vừa bị bắn -> tìm điểm núp hợp lệ bằng NavGrid và chạy theo A*
+      const inDanger = this.hasLineOfSight || this.underFireTimer > 0;
+      if (inDanger && !this.coverPathReady) {
+        const threat =
+          this.cachedTarget?.position ??
+          this.lastThreatPos ??
+          new THREE.Vector3(
+            this.group.position.x,
+            0,
+            this.team === 'ally' ? this.group.position.z - 14 : this.group.position.z + 14
+          );
+        this.coverSpot = navGrid.findCoverSpot(
+          this.group.position.x,
+          this.group.position.z,
+          threat.x,
+          threat.z,
+          2.4,
+          14
         );
-      if (!this.coverSpot) this.coverSpot = fallbackSpot;
+        if (this.coverSpot) {
+          this.setNavGoal(this.coverSpot.x, this.coverSpot.z, navGrid);
+        } else {
+          this.navPath = [];
+          this.navPathIndex = 0;
+        }
+        this.coverPathReady = true;
+      }
 
-      const dx = this.coverSpot.x - this.group.position.x;
-      const dz = this.coverSpot.z - this.group.position.z;
-      const dist = Math.hypot(dx, dz);
-      botSpeed = 5.4 * weaponCfg.moveSpeedMultiplier;
-
-      if (dist > 0.75) {
-        moveX = dx / dist;
-        moveZ = dz / dist;
-        const targetYaw = Math.atan2(moveX, moveZ);
-        let diff = targetYaw - this.group.rotation.y;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        this.group.rotation.y += diff * Math.min(10 * dt, 1);
+      if (this.coverSpot) {
+        const distCover = Math.hypot(
+          this.coverSpot.x - this.group.position.x,
+          this.coverSpot.z - this.group.position.z
+        );
+        if (distCover > 1.05 && this.navPathIndex < this.navPath.length) {
+          const step = this.advanceNavPath();
+          if (!step.arrived) {
+            wantsToMove = true;
+            botSpeed = 5.4 * weaponCfg.moveSpeedMultiplier;
+            moveX = step.moveX;
+            moveZ = step.moveZ;
+            this.rotateYawToward(Math.atan2(moveX, moveZ), 10, dt);
+          } else {
+            this.wantsCrouch = true;
+          }
+        } else {
+          this.wantsCrouch = true;
+        }
       } else {
-        // Đã núp sau vật cản: ngồi xuống cho thấp người khi nạp đạn!
+        // An toàn hoặc không có tường gần: ngồi nạp đạn nhanh tại chỗ
         this.wantsCrouch = true;
       }
     } else if (this.hasLineOfSight && this.cachedTarget && this.cachedTarget.alive) {
@@ -654,11 +798,7 @@ export class CombatBot {
       const dist = Math.hypot(dx, dz);
 
       // Xoay mặt (+Z) về hướng kẻ địch
-      const targetYaw = Math.atan2(dx, dz);
-      let diff = targetYaw - this.group.rotation.y;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      this.group.rotation.y += diff * Math.min(12 * dt, 1);
+      this.rotateYawToward(Math.atan2(dx, dz), 13, dt);
 
       // Chuyển đổi luân phiên: Di chuyển né đạn (DODGE) <-> Dừng lại bắn / ngồi ghì tâm (SHOOT_STOP)
       this.combatPhaseTimer -= dt;
@@ -668,28 +808,26 @@ export class CombatBot {
           const isSingleShotWeapon =
             this.weaponId === 'operator' || this.weaponId === 'eagle';
           this.combatPhaseTimer = isSingleShotWeapon
-            ? 0.28 + Math.random() * 0.14
-            : 0.48 + Math.random() * 0.42;
+            ? 0.26 + Math.random() * 0.14
+            : 0.44 + Math.random() * 0.38;
           this.burstShotsRemaining = isSingleShotWeapon ? 1 : 2 + Math.floor(Math.random() * 4);
         } else {
           this.combatPhase = 'DODGE';
           this.combatPhaseTimer =
-            this.underFireTimer > 0 ? 0.45 + Math.random() * 0.3 : 0.34 + Math.random() * 0.28;
-          if (Math.random() < 0.72) {
+            this.underFireTimer > 0 ? 0.42 + Math.random() * 0.28 : 0.32 + Math.random() * 0.26;
+          if (Math.random() < 0.7) {
             this.strafeDir *= -1;
           }
         }
       }
 
       if (this.combatPhase === 'SHOOT_STOP') {
-        // Dừng hẳn chân để bắn chính xác như CS/Valorant
         isStoppedToShoot = true;
         moveX = 0;
         moveZ = 0;
-        // Ngồi ghì tâm khi bắn súng trường / SMG / Odin ở tầm trung-xa
         if (
           dist > 6.5 &&
-          dist < 36 &&
+          dist < 38 &&
           (this.weaponId === 'vandal' ||
             this.weaponId === 'phantom' ||
             this.weaponId === 'spectre' ||
@@ -698,37 +836,171 @@ export class CombatBot {
           this.wantsCrouch = true;
         }
       } else if (dist > 0.1) {
-        // Di chuyển ngang né đạn (counter-strafe / jiggle)
-        const rightX = dz / dist;
-        const rightZ = -dx / dist;
-        moveX = rightX * this.strafeDir;
-        moveZ = rightZ * this.strafeDir;
-        if (dist > 22) {
-          moveX += (dx / dist) * 0.35;
-          moveZ += (dz / dist) * 0.35;
-        } else if (dist < 6.5) {
-          moveX -= (dx / dist) * 0.45;
-          moveZ -= (dz / dist) * 0.45;
+        wantsToMove = true;
+        const invDist = 1 / dist;
+        const fwdX = dx * invDist;
+        const fwdZ = dz * invDist;
+        const rightX = dz * invDist;
+        const rightZ = -dx * invDist;
+
+        // Kiểm tra tường trước khi strafe -> gặp tường thì đổi chiều ngay lập tức!
+        const myX = this.group.position.x;
+        const myZ = this.group.position.z;
+        const probeDist = 1.4;
+        const tryRightClear = navGrid.hasClearLine2D(
+          myX,
+          myZ,
+          myX + rightX * this.strafeDir * probeDist,
+          myZ + rightZ * this.strafeDir * probeDist,
+          0.56
+        );
+        if (!tryRightClear) {
+          this.strafeDir *= -1;
+        }
+
+        const nowClear = navGrid.hasClearLine2D(
+          myX,
+          myZ,
+          myX + rightX * this.strafeDir * probeDist,
+          myZ + rightZ * this.strafeDir * probeDist,
+          0.56
+        );
+
+        if (nowClear) {
+          moveX = rightX * this.strafeDir;
+          moveZ = rightZ * this.strafeDir;
+        }
+
+        // Giữ cự ly lý tưởng theo vũ khí
+        const idealMin = this.weaponId === 'operator' ? 18 : 7;
+        const idealMax =
+          this.weaponId === 'operator'
+            ? 44
+            : this.weaponId === 'spectre' ||
+              this.weaponId === 'classic' ||
+              this.weaponId === 'glock'
+            ? 15
+            : 25;
+
+        if (dist > idealMax) {
+          moveX += fwdX * 0.55;
+          moveZ += fwdZ * 0.55;
+        } else if (dist < idealMin) {
+          moveX -= fwdX * 0.55;
+          moveZ -= fwdZ * 0.55;
         }
       }
     } else {
-      // Chưa thấy địch -> tiến theo đường đã chia & hồi lại trạng thái sẵn sàng
+      // KHÔNG THẤY ĐỊCH -> Dùng A* NavGrid để đẩy đường đầu round, truy đuổi dấu vết hoặc chủ động săn địch!
       this.combatPhase = 'DODGE';
       this.combatPhaseTimer = 0.25;
-      const dx = this.waypoint.x - this.group.position.x;
-      const dz = this.waypoint.z - this.group.position.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist < 1.2) {
-        this.pickNextWaypoint();
-      } else {
-        moveX = dx / dist;
-        moveZ = dz / dist;
-        const targetYaw = Math.atan2(moveX, moveZ);
-        let diff = targetYaw - this.group.rotation.y;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        this.group.rotation.y += diff * Math.min(8 * dt, 1);
+      wantsToMove = true;
+
+      // Đếm địch còn sống
+      let aliveEnemiesCount = 0;
+      for (let i = 0; i < actors.length; i++) {
+        if (actors[i].alive && actors[i].team !== this.team) aliveEnemiesCount++;
       }
+
+      if (
+        !this.hasReachedMidline &&
+        (Math.abs(this.group.position.z) <= 13 ||
+          this.combatElapsedSec >= 6.5 ||
+          aliveEnemiesCount <= 6)
+      ) {
+        this.hasReachedMidline = true;
+        this.repathTimer = 0;
+      }
+
+      this.repathTimer -= dt;
+
+      // Ưu tiên 1: Truy đuổi vị trí địch vừa thấy / vừa bắn mình
+      if (this.pursueTimer > 0 && this.lastThreatPos) {
+        const distThreat = Math.hypot(
+          this.lastThreatPos.x - this.group.position.x,
+          this.lastThreatPos.z - this.group.position.z
+        );
+        if (distThreat < 2.2) {
+          this.pursueTimer = 0;
+          this.lastThreatPos = null;
+          this.repathTimer = 0;
+        } else if (this.repathTimer <= 0 || this.navPathIndex >= this.navPath.length) {
+          this.repathTimer = 0.75 + Math.random() * 0.25;
+          this.setNavGoal(this.lastThreatPos.x, this.lastThreatPos.z, navGrid);
+        }
+      } else if (!this.hasReachedMidline) {
+        // Ưu tiên 2: Đẩy lên khu vực giao tranh theo đúng đường đã chia (Trái / Giữa / Phải)
+        const lanePath = this.getLanePath(this.assignedLane);
+        const targetWp = lanePath[THREE.MathUtils.clamp(this.waypointIndex, 0, lanePath.length - 1)];
+        const distWp = Math.hypot(
+          targetWp.x - this.group.position.x,
+          targetWp.z - this.group.position.z
+        );
+        if (distWp < 2.2) {
+          if (this.waypointIndex < lanePath.length - 1) {
+            this.waypointIndex += 1;
+            this.applyCurrentWaypoint();
+            this.repathTimer = 0;
+          } else {
+            this.hasReachedMidline = true;
+            this.repathTimer = 0;
+          }
+        }
+        if (this.repathTimer <= 0 || this.navPathIndex >= this.navPath.length) {
+          const nextWp = lanePath[THREE.MathUtils.clamp(this.waypointIndex, 0, lanePath.length - 1)];
+          this.repathTimer = 0.9 + Math.random() * 0.3;
+          this.setNavGoal(nextWp.x, nextWp.z, navGrid);
+        }
+      } else {
+        // Ưu tiên 3: Chủ động săn tìm kẻ địch còn sống bằng A* xuyên các hành lang!
+        if (this.repathTimer <= 0 || this.navPathIndex >= this.navPath.length) {
+          const huntTarget = this.pickHuntEnemy(actors);
+          this.repathTimer = 0.85 + Math.random() * 0.4;
+          if (huntTarget) {
+            this.setNavGoal(huntTarget.position.x, huntTarget.position.z, navGrid);
+          } else {
+            this.setNavGoal(this.waypoint.x, this.waypoint.z, navGrid);
+          }
+        }
+      }
+
+      if (this.unstuckImpulseTimer > 0) {
+        moveX = this.unstuckDirX;
+        moveZ = this.unstuckDirZ;
+      } else {
+        const step = this.advanceNavPath();
+        if (!step.arrived) {
+          moveX = step.moveX;
+          moveZ = step.moveZ;
+        }
+      }
+
+      if (Math.hypot(moveX, moveZ) > 0.05) {
+        this.rotateYawToward(Math.atan2(moveX, moveZ), 9, dt);
+      }
+    }
+
+    // Lực tách nhẹ giữa các bot khi đang di chuyển để tránh kẹt chụm ở góc cua / cửa hẹp
+    if (wantsToMove && Math.hypot(moveX, moveZ) > 0.05) {
+      let sepX = 0;
+      let sepZ = 0;
+      const myX = this.group.position.x;
+      const myZ = this.group.position.z;
+      for (let i = 0; i < actors.length; i++) {
+        const other = actors[i];
+        if (!other.alive || other.id === this.id) continue;
+        const ox = myX - other.position.x;
+        const oz = myZ - other.position.z;
+        const dSq = ox * ox + oz * oz;
+        if (dSq > 1e-5 && dSq < 1.55 * 1.55) {
+          const d = Math.sqrt(dSq);
+          const weight = ((1.55 - d) / 1.55) * 0.75;
+          sepX += (ox / d) * weight;
+          sepZ += (oz / d) * weight;
+        }
+      }
+      moveX += sepX;
+      moveZ += sepZ;
     }
 
     // Hoạt ảnh ngồi ghì tâm & nghiêng súng khi nạp đạn
@@ -745,52 +1017,21 @@ export class CombatBot {
     this.weaponBuild.group.rotation.x +=
       (targetReloadTilt - this.weaponBuild.group.rotation.x) * Math.min(10 * dt, 1);
 
-    // 3. Áp dụng di chuyển & trượt quanh vật cản AABB
+    // 3. Áp dụng di chuyển & trượt mượt quanh vật cản bằng Circle-vs-AABB
     const moveLen = Math.hypot(moveX, moveZ);
     if (moveLen > 0.05) {
       const nx = (moveX / moveLen) * botSpeed * dt;
       const nz = (moveZ / moveLen) * botSpeed * dt;
-      const r = 0.52;
+      const resolved = resolveCircleColliders(
+        this.group.position.x + nx,
+        this.group.position.z + nz,
+        0.52,
+        colliders,
+        bounds
+      );
 
-      let nextX = THREE.MathUtils.clamp(this.group.position.x + nx, bounds.minX, bounds.maxX);
-      let nextZ = THREE.MathUtils.clamp(this.group.position.z + nz, bounds.minZ, bounds.maxZ);
-
-      for (const box of colliders) {
-        if (
-          nextX + r > box.minX &&
-          nextX - r < box.maxX &&
-          nextZ + r > box.minZ &&
-          nextZ - r < box.maxZ
-        ) {
-          // Thử trượt theo X hoặc Z
-          const prevX = this.group.position.x;
-          const prevZ = this.group.position.z;
-          const hitX =
-            nextX + r > box.minX &&
-            nextX - r < box.maxX &&
-            prevZ + r > box.minZ &&
-            prevZ - r < box.maxZ;
-          if (hitX) nextX = prevX;
-          const hitZ =
-            nextX + r > box.minX &&
-            nextX - r < box.maxX &&
-            nextZ + r > box.minZ &&
-            nextZ - r < box.maxZ;
-          if (hitZ) nextZ = prevZ;
-        }
-      }
-
-      // Nếu kẹt quá lâu, đổi waypoint
-      if (
-        Math.abs(nextX - this.group.position.x) < 0.002 &&
-        Math.abs(nextZ - this.group.position.z) < 0.002 &&
-        !this.hasLineOfSight
-      ) {
-        this.pickNextWaypoint();
-      }
-
-      this.group.position.x = nextX;
-      this.group.position.z = nextZ;
+      this.group.position.x = resolved.x;
+      this.group.position.z = resolved.z;
 
       this.walkCycle += dt * 11;
       const swing = Math.sin(this.walkCycle) * 0.55;
@@ -799,6 +1040,56 @@ export class CombatBot {
     } else {
       this.leftLegPivot.rotation.x *= 0.85;
       this.rightLegPivot.rotation.x *= 0.85;
+    }
+
+    // Kiểm tra chống kẹt tường (anti-stuck failsafe)
+    if (canShoot && wantsToMove && !isStoppedToShoot && !this.wantsCrouch) {
+      this.stuckCheckTimer -= dt;
+      if (this.stuckCheckTimer <= 0) {
+        this.stuckCheckTimer = 0.45;
+        const moved = Math.hypot(
+          this.group.position.x - this.lastProgressPos.x,
+          this.group.position.z - this.lastProgressPos.z
+        );
+        this.lastProgressPos.copy(this.group.position);
+
+        if (moved < 0.32) {
+          this.stuckCount += 1;
+          this.strafeDir *= -1;
+          // Đẩy nhẹ về ô walkable gần nhất và tính lại đường A* ngay lập tức
+          const safe = navGrid.snapToWalkable(this.group.position.x, this.group.position.z);
+          const toSafeX = safe.x - this.group.position.x;
+          const toSafeZ = safe.z - this.group.position.z;
+          const toSafeLen = Math.hypot(toSafeX, toSafeZ);
+          if (toSafeLen > 0.15) {
+            this.unstuckDirX = toSafeX / toSafeLen;
+            this.unstuckDirZ = toSafeZ / toSafeLen;
+            this.unstuckImpulseTimer = 0.3;
+          } else {
+            const angle = Math.random() * Math.PI * 2;
+            this.unstuckDirX = Math.cos(angle);
+            this.unstuckDirZ = Math.sin(angle);
+            this.unstuckImpulseTimer = 0.25;
+          }
+          if (this.stuckCount >= 2) {
+            // Đổi sang mục tiêu săn địch khác hoặc bỏ cover hỏng
+            this.coverSpot = null;
+            this.coverPathReady = false;
+            this.huntTargetId = null;
+            this.hasReachedMidline = true;
+            this.stuckCount = 0;
+          }
+          this.navPath = [];
+          this.navPathIndex = 0;
+          this.repathTimer = 0;
+        } else {
+          this.stuckCount = 0;
+        }
+      }
+    } else {
+      this.stuckCheckTimer = 0.45;
+      this.lastProgressPos.copy(this.group.position);
+      this.stuckCount = 0;
     }
 
     // 4. Chỉ bắn khi đã dừng chân (SHOOT_STOP), không nạp đạn và còn đạn
@@ -827,10 +1118,11 @@ export class CombatBot {
         this.reloadTimer = weaponCfg.reloadSeconds;
         this.combatPhase = 'RETREAT_RELOAD';
         this.coverSpot = null;
+        this.coverPathReady = false;
       } else if (this.burstShotsRemaining <= 0) {
         // Bắn xong loạt đạn -> lập tức di chuyển ngang né đạn tiếp
         this.combatPhase = 'DODGE';
-        this.combatPhaseTimer = 0.36 + Math.random() * 0.26;
+        this.combatPhaseTimer = 0.34 + Math.random() * 0.26;
         if (Math.random() < 0.7) this.strafeDir *= -1;
       }
 

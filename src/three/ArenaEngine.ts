@@ -6,6 +6,7 @@ import { disposeGroupResources } from './character/materials';
 import { FPSViewmodel } from './character/parts/fpsViewmodel';
 import type { CharacterAppearance } from './character/types';
 import { buildFrozenMap, type BoxCollider, type LaneId, type SpawnPoint } from './maps/FrozenMap';
+import type { NavGrid } from './maps/NavGrid';
 import { DummyTarget } from './targets/DummyTarget';
 import {
   ARMOR_SHOP_OPTIONS,
@@ -87,7 +88,7 @@ export interface TelemetrySnapshot {
   lastHit: HitFeedback | null;
   lastHitTimestamp: number;
   viewMode: CameraViewMode;
-  // Thông số trận 10v10 (5 round x 3 phút + 30s chuẩn bị)
+  // Thông số trận 10v10 (5 round x 2 phút + 18s chuẩn bị)
   matchPhase: MatchPhase;
   roundNumber: number;
   maxRounds: number;
@@ -145,8 +146,8 @@ const DECAL_LIFETIME_SEC = 5.0;
 const DECAL_FADE_SEC = 1.6;
 
 const MAX_ROUNDS = 5;
-const BUY_DURATION_SEC = 30;
-const ROUND_DURATION_SEC = 180;
+const BUY_DURATION_SEC = 18;
+const ROUND_DURATION_SEC = 120;
 
 export class ArenaEngine {
   private container: HTMLElement;
@@ -237,6 +238,10 @@ export class ArenaEngine {
 
   // Input
   private keysPressed = new Set<string>();
+  private joystickInput = { x: 0, y: 0 };
+  private touchWalkToggled = false;
+  private touchCrouchToggled = false;
+  private cameraSensitivity = 1.0;
   private isFiring = false;
   private fireCooldown = 0;
 
@@ -249,16 +254,16 @@ export class ArenaEngine {
   private allySpawns: SpawnPoint[] = [];
   private enemySpawns: SpawnPoint[] = [];
   private buyBarrierGroup: THREE.Group | null = null;
+  private navGrid: NavGrid | null = null;
   private laneWaypoints: Record<LaneId, { ally: THREE.Vector3[]; enemy: THREE.Vector3[] }> | null = null;
   private spectateBotId: string | null = null;
 
-  // Trạng thái trận đấu 5 Round x 3 Phút (+ 30s mua đồ)
+  // Trạng thái trận đấu 5 Round x 2 Phút (+ 18s mua đồ)
   private matchPhase: MatchPhase = 'PLAYING';
   private roundNumber = 1;
   private buyTimeLeftSec = 0;
   private roundTimeLeftSec = ROUND_DURATION_SEC;
   private roundTransitionTimer = 0;
-  private laneRebalanceTimer = 2.0;
   private allyScore = 0;
   private enemyScore = 0;
   private roundWinner: 'ally' | 'enemy' | 'draw' | null = null;
@@ -581,8 +586,9 @@ export class ArenaEngine {
     this.enemySpawns = frozen.enemySpawns;
     this.buyBarrierGroup = frozen.buyBarrierGroup;
     this.buyBarrierGroup.visible = this.matchPhase === 'BUY_PHASE';
+    this.navGrid = frozen.navGrid;
     this.laneWaypoints = frozen.laneWaypoints;
-    this.scene.add(this.worldGroup);
+    this.scene.add(this.worldGroup, this.buyBarrierGroup);
 
     // 9 Bot Đồng đội Phe Ta (Blue Team) -> cùng người chơi = 10 người, khởi đầu đều $800
     for (let i = 1; i < 10; i++) {
@@ -664,6 +670,8 @@ export class ArenaEngine {
 
   private handleWindowBlur = (): void => {
     this.keysPressed.clear();
+    this.joystickInput.x = 0;
+    this.joystickInput.y = 0;
     this.isFiring = false;
   };
 
@@ -694,6 +702,8 @@ export class ArenaEngine {
       this.isFiring = false;
       this.isAiming = false;
       this.keysPressed.clear();
+      this.joystickInput.x = 0;
+      this.joystickInput.y = 0;
       this.applyViewModeVisibility();
     }
   }
@@ -704,8 +714,48 @@ export class ArenaEngine {
       this.isFiring = false;
       this.isAiming = false;
       this.keysPressed.clear();
+      this.joystickInput.x = 0;
+      this.joystickInput.y = 0;
       this.applyViewModeVisibility();
     }
+  }
+
+  public setJoystickInput(x: number, y: number): void {
+    this.joystickInput.x = THREE.MathUtils.clamp(x, -1, 1);
+    this.joystickInput.y = THREE.MathUtils.clamp(y, -1, 1);
+  }
+
+  public setTouchWalk(active: boolean): void {
+    this.touchWalkToggled = active;
+    if (active) this.touchCrouchToggled = false;
+    this.emitTelemetryNow();
+  }
+
+  public toggleTouchWalk(): void {
+    this.setTouchWalk(!this.touchWalkToggled);
+  }
+
+  public setTouchCrouch(active: boolean): void {
+    this.touchCrouchToggled = active;
+    if (active) this.touchWalkToggled = false;
+    this.emitTelemetryNow();
+  }
+
+  public toggleTouchCrouch(): void {
+    this.setTouchCrouch(!this.touchCrouchToggled);
+  }
+
+  public resetTouchInputs(): void {
+    this.joystickInput.x = 0;
+    this.joystickInput.y = 0;
+    this.touchWalkToggled = false;
+    this.touchCrouchToggled = false;
+    this.isFiring = false;
+    this.emitTelemetryNow();
+  }
+
+  public setCameraSensitivity(sensitivity: number): void {
+    this.cameraSensitivity = THREE.MathUtils.clamp(sensitivity, 0.4, 2.2);
   }
 
   public equipSlot(slot: WeaponSlot): void {
@@ -764,7 +814,6 @@ export class ArenaEngine {
     if (this.matchPhase !== 'BUY_PHASE') return;
     this.matchPhase = 'PLAYING';
     this.buyTimeLeftSec = 0;
-    this.laneRebalanceTimer = 1.5;
     if (this.buyBarrierGroup) {
       this.buyBarrierGroup.visible = false;
     }
@@ -774,7 +823,7 @@ export class ArenaEngine {
 
   public buyWeapon(weaponId: WeaponId): { ok: boolean; reason?: string } {
     if (!this.canOpenShop()) {
-      return { ok: false, reason: 'Hết 30s mua đồ (chờ round sau)' };
+      return { ok: false, reason: 'Hết 18s mua đồ (chờ round sau)' };
     }
     const cfg = WEAPON_CONFIGS[weaponId];
     if (!cfg || cfg.isMelee) return { ok: false, reason: 'Không hợp lệ' };
@@ -823,7 +872,7 @@ export class ArenaEngine {
 
   public refundWeaponSlot(slot: 'primary' | 'sidearm'): { ok: boolean; reason?: string } {
     if (!this.canOpenShop()) {
-      return { ok: false, reason: 'Chỉ hoàn tiền được trong 30s chuẩn bị' };
+      return { ok: false, reason: 'Chỉ hoàn tiền được trong 18s chuẩn bị' };
     }
     if (slot === 'primary') {
       if (this.paidThisRoundPrimary <= 0 || !this.primaryWeapon) {
@@ -865,7 +914,7 @@ export class ArenaEngine {
 
   public buyArmor(tier: Exclude<ArmorTier, 'none'>): { ok: boolean; reason?: string } {
     if (!this.canOpenShop()) {
-      return { ok: false, reason: 'Hết 30s mua đồ (chờ round sau)' };
+      return { ok: false, reason: 'Hết 18s mua đồ (chờ round sau)' };
     }
     const opt = ARMOR_SHOP_OPTIONS.find((a) => a.tier === tier);
     if (!opt) return { ok: false };
@@ -891,7 +940,7 @@ export class ArenaEngine {
 
   public refundArmor(): { ok: boolean; reason?: string } {
     if (!this.canOpenShop()) {
-      return { ok: false, reason: 'Chỉ hoàn tiền được trong 30s chuẩn bị' };
+      return { ok: false, reason: 'Chỉ hoàn tiền được trong 18s chuẩn bị' };
     }
     if (this.paidThisRoundArmor <= 0) {
       return { ok: false, reason: 'Không thể hoàn tiền giáp từ round trước' };
@@ -1362,7 +1411,7 @@ export class ArenaEngine {
         return;
       }
       const dmgResult = calculateValorantDamage(this.weapon, zone, hitInfo.distance);
-      const applyRes = bot.applyDamage(dmgResult.rawDamage, zone);
+      const applyRes = bot.applyDamage(dmgResult.rawDamage, zone, this.character.root.position);
       this.recordHitFeedback(
         zone,
         dmgResult.rangeLabel,
@@ -1535,10 +1584,12 @@ export class ArenaEngine {
   }
 
   public rotateCameraByDelta(deltaX: number, deltaY: number): void {
-    if (this.shopOpen || !this.playerAlive) return;
+    if (this.isUiBlocked() || !this.playerAlive) return;
     const adsSensFactor = this.isAiming ? (this.weapon.hasSniperScope ? 0.52 : 0.65) : 1.0;
-    const yawSensitivity = (this.viewMode === 'fps' ? 0.0032 : 0.0040) * adsSensFactor;
-    const pitchSensitivity = (this.viewMode === 'fps' ? 0.0028 : 0.0034) * adsSensFactor;
+    const yawSensitivity =
+      (this.viewMode === 'fps' ? 0.0032 : 0.0040) * adsSensFactor * this.cameraSensitivity;
+    const pitchSensitivity =
+      (this.viewMode === 'fps' ? 0.0028 : 0.0034) * adsSensFactor * this.cameraSensitivity;
     const minPitch = this.viewMode === 'fps' ? -1.22 : -0.38;
     const maxPitch = this.viewMode === 'fps' ? 1.22 : 0.68;
 
@@ -1551,7 +1602,7 @@ export class ArenaEngine {
   }
 
   public adjustZoom(delta: number): void {
-    if (this.shopOpen || !this.playerAlive) return;
+    if (this.isUiBlocked() || !this.playerAlive) return;
     if (this.viewMode === 'fps') {
       this.baseFpsFov = THREE.MathUtils.clamp(this.baseFpsFov + delta * 0.02, 56, 78);
     } else {
@@ -1576,8 +1627,8 @@ export class ArenaEngine {
     if (this.keysPressed.has('KeyA') || this.keysPressed.has('ArrowLeft')) keyStrafe -= 1;
 
     return {
-      strafe: THREE.MathUtils.clamp(keyStrafe, -1, 1),
-      forward: THREE.MathUtils.clamp(keyForward, -1, 1)
+      strafe: THREE.MathUtils.clamp(keyStrafe + this.joystickInput.x, -1, 1),
+      forward: THREE.MathUtils.clamp(keyForward + this.joystickInput.y, -1, 1)
     };
   }
 
@@ -1840,6 +1891,8 @@ export class ArenaEngine {
     this.spinUpTimer = 0;
     this.isAiming = false;
     this.isFiring = false;
+    this.touchCrouchToggled = false;
+    this.touchWalkToggled = false;
     this.sprayShotIndex = 0;
     this.recoilPitchRad = 0;
     this.recoilYawRad = 0;
@@ -2024,12 +2077,15 @@ export class ArenaEngine {
 
     const shiftHeld =
       !this.isUiBlocked() &&
-      (this.keysPressed.has('ShiftLeft') || this.keysPressed.has('ShiftRight'));
+      (this.keysPressed.has('ShiftLeft') ||
+        this.keysPressed.has('ShiftRight') ||
+        this.touchWalkToggled);
     const ctrlOrCHeld =
       !this.isUiBlocked() &&
       (this.keysPressed.has('ControlLeft') ||
         this.keysPressed.has('ControlRight') ||
-        this.keysPressed.has('KeyC'));
+        this.keysPressed.has('KeyC') ||
+        this.touchCrouchToggled);
 
     this.isWalkingActive = shiftHeld;
     this.isCrouchingActive = ctrlOrCHeld;
@@ -2319,6 +2375,9 @@ export class ArenaEngine {
   }
 
   private stepMatchSimulation(dt: number): void {
+    const navGrid = this.navGrid;
+    if (!navGrid) return;
+
     if (this.matchPhase === 'BUY_PHASE') {
       this.buyTimeLeftSec = Math.max(0, this.buyTimeLeftSec - dt);
       const buyColliders = [...this.boxColliders, ...this.barrierColliders];
@@ -2328,8 +2387,7 @@ export class ArenaEngine {
           [],
           buyColliders,
           this.worldBounds,
-          this.worldGroup,
-          this.raycaster,
+          navGrid,
           false
         );
       }
@@ -2343,7 +2401,7 @@ export class ArenaEngine {
       this.roundTransitionTimer -= dt;
       for (const bot of this.combatBots) {
         if (bot.state === 'DEAD') {
-          bot.update(dt, [], this.boxColliders, this.worldBounds, this.worldGroup, this.raycaster);
+          bot.update(dt, [], this.boxColliders, this.worldBounds, navGrid);
         }
       }
       if (this.roundTransitionTimer <= 0) {
@@ -2361,11 +2419,6 @@ export class ArenaEngine {
     if (this.matchPhase !== 'PLAYING') return;
 
     this.roundTimeLeftSec = Math.max(0, this.roundTimeLeftSec - dt);
-    this.laneRebalanceTimer -= dt;
-    if (this.laneRebalanceTimer <= 0) {
-      this.laneRebalanceTimer = 2.5;
-      this.rebalanceBotLanes();
-    }
 
     const actors: CombatActorView[] = [
       {
@@ -2395,8 +2448,7 @@ export class ArenaEngine {
         actors,
         this.boxColliders,
         this.worldBounds,
-        this.worldGroup,
-        this.raycaster
+        navGrid
       );
       if (!shot) continue;
 
@@ -2410,7 +2462,11 @@ export class ArenaEngine {
         } else {
           const targetBot = botById.get(shot.hitTargetId);
           if (targetBot && targetBot.state === 'ALIVE') {
-            const hitRes = targetBot.applyDamage(shot.rawDamage, shot.hitZone ?? 'chest');
+            const hitRes = targetBot.applyDamage(
+              shot.rawDamage,
+              shot.hitZone ?? 'chest',
+              bot.group.position
+            );
             if (hitRes.killed) {
               bot.awardCreds(300);
             }
@@ -2463,6 +2519,9 @@ export class ArenaEngine {
     this.practiceDummies.forEach((d) => d.dispose());
     this.combatBots.forEach((b) => b.dispose());
     disposeGroupResources(this.worldGroup);
+    if (this.buyBarrierGroup) {
+      disposeGroupResources(this.buyBarrierGroup);
+    }
     disposeGroupResources(this.targetsGroup);
     disposeGroupResources(this.fxGroup);
     this.clearBulletDecals();

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { NavGrid } from './NavGrid';
 
 export type LaneId = 'left' | 'mid' | 'right';
 
@@ -21,6 +22,7 @@ export interface FrozenMapBuild {
   buyBarrierGroup: THREE.Group;
   colliders: BoxCollider[];
   barrierColliders: BoxCollider[];
+  navGrid: NavGrid;
   allySpawns: SpawnPoint[];
   enemySpawns: SpawnPoint[];
   laneWaypoints: Record<LaneId, { ally: THREE.Vector3[]; enemy: THREE.Vector3[] }>;
@@ -192,7 +194,7 @@ export function buildFrozenMap(): FrozenMapBuild {
     addBlock(cx, cz, 2.0, 1.6, 2.0, crateMat, true);
   }
 
-  // Hàng rào năng lượng 30 giây đầu Round (chặn cả 3 cổng cho tới khi hết BUY_PHASE)
+  // Hàng rào năng lượng 18 giây đầu Round (chặn cả 3 cổng cho tới khi hết BUY_PHASE)
   const allyBarrierMat = new THREE.MeshBasicMaterial({
     color: 0x38bdf8,
     transparent: true,
@@ -227,7 +229,7 @@ export function buildFrozenMap(): FrozenMapBuild {
   enemyTopBeam.position.set(0, 3.75, -31.5);
 
   buyBarrierGroup.add(allyBarrier, allyTopBeam, enemyBarrier, enemyTopBeam);
-  group.add(buyBarrierGroup);
+  // Lưu ý: KHÔNG add buyBarrierGroup vào group (worldGroup) để tia đạn & raycast không bị chắn bởi hàng rào tàng hình khi hết BUY_PHASE.
 
   const barrierColliders: BoxCollider[] = [
     { minX: minX, maxX: maxX, minZ: 31.0, maxZ: 32.0, maxY: 4.5 },
@@ -262,66 +264,78 @@ export function buildFrozenMap(): FrozenMapBuild {
     { x: 29.0, z: -35.5, rotY: Math.PI }
   ];
 
-  // Waypoint theo 3 đường rõ ràng (Trái / Giữa / Phải) để bot tự chia đường
+  // Waypoint theo 3 đường rõ ràng (Trái / Giữa / Phải), đặt ở hành lang thoáng không xuyên tường
   const laneWaypoints: Record<LaneId, { ally: THREE.Vector3[]; enemy: THREE.Vector3[] }> = {
     left: {
       ally: [
-        new THREE.Vector3(-23.5, 0, 26),
-        new THREE.Vector3(-23.5, 0, 14),
-        new THREE.Vector3(-24.0, 0, 0),
-        new THREE.Vector3(-23.5, 0, -14),
-        new THREE.Vector3(-23.5, 0, -26)
+        new THREE.Vector3(-26.5, 0, 27.0),
+        new THREE.Vector3(-27.5, 0, 19.5),
+        new THREE.Vector3(-23.0, 0, 13.5),
+        new THREE.Vector3(-20.0, 0, 0),
+        new THREE.Vector3(-23.0, 0, -13.5),
+        new THREE.Vector3(-27.5, 0, -19.5),
+        new THREE.Vector3(-26.5, 0, -27.0)
       ],
       enemy: [
-        new THREE.Vector3(-23.5, 0, -26),
-        new THREE.Vector3(-23.5, 0, -14),
-        new THREE.Vector3(-24.0, 0, 0),
-        new THREE.Vector3(-23.5, 0, 14),
-        new THREE.Vector3(-23.5, 0, 26)
+        new THREE.Vector3(-26.5, 0, -27.0),
+        new THREE.Vector3(-27.5, 0, -19.5),
+        new THREE.Vector3(-23.0, 0, -13.5),
+        new THREE.Vector3(-20.0, 0, 0),
+        new THREE.Vector3(-23.0, 0, 13.5),
+        new THREE.Vector3(-27.5, 0, 19.5),
+        new THREE.Vector3(-26.5, 0, 27.0)
       ]
     },
     mid: {
       ally: [
-        new THREE.Vector3(0, 0, 28),
-        new THREE.Vector3(0, 0, 16),
-        new THREE.Vector3(0, 0, 2),
-        new THREE.Vector3(0, 0, -14),
-        new THREE.Vector3(0, 0, -28)
+        new THREE.Vector3(0, 0, 27.0),
+        new THREE.Vector3(0, 0, 14.0),
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, 0, -14.0),
+        new THREE.Vector3(0, 0, -27.0)
       ],
       enemy: [
-        new THREE.Vector3(0, 0, -28),
-        new THREE.Vector3(0, 0, -16),
-        new THREE.Vector3(0, 0, -2),
-        new THREE.Vector3(0, 0, 14),
-        new THREE.Vector3(0, 0, 28)
+        new THREE.Vector3(0, 0, -27.0),
+        new THREE.Vector3(0, 0, -14.0),
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, 0, 14.0),
+        new THREE.Vector3(0, 0, 27.0)
       ]
     },
     right: {
       ally: [
-        new THREE.Vector3(23.5, 0, 26),
-        new THREE.Vector3(23.5, 0, 14),
-        new THREE.Vector3(24.0, 0, 0),
-        new THREE.Vector3(23.5, 0, -14),
-        new THREE.Vector3(23.5, 0, -26)
+        new THREE.Vector3(26.5, 0, 27.0),
+        new THREE.Vector3(27.5, 0, 19.5),
+        new THREE.Vector3(23.0, 0, 13.5),
+        new THREE.Vector3(20.0, 0, 0),
+        new THREE.Vector3(23.0, 0, -13.5),
+        new THREE.Vector3(27.5, 0, -19.5),
+        new THREE.Vector3(26.5, 0, -27.0)
       ],
       enemy: [
-        new THREE.Vector3(23.5, 0, -26),
-        new THREE.Vector3(23.5, 0, -14),
-        new THREE.Vector3(24.0, 0, 0),
-        new THREE.Vector3(23.5, 0, 14),
-        new THREE.Vector3(23.5, 0, 26)
+        new THREE.Vector3(26.5, 0, -27.0),
+        new THREE.Vector3(27.5, 0, -19.5),
+        new THREE.Vector3(23.0, 0, -13.5),
+        new THREE.Vector3(20.0, 0, 0),
+        new THREE.Vector3(23.0, 0, 13.5),
+        new THREE.Vector3(27.5, 0, 19.5),
+        new THREE.Vector3(26.5, 0, 27.0)
       ]
     }
   };
+
+  const bounds = { minX: minX + 0.8, maxX: maxX - 0.8, minZ: minZ + 0.8, maxZ: maxZ - 0.8 };
+  const navGrid = new NavGrid(colliders, bounds, 1.0, 0.68);
 
   return {
     group,
     buyBarrierGroup,
     colliders,
     barrierColliders,
+    navGrid,
     allySpawns,
     enemySpawns,
     laneWaypoints,
-    bounds: { minX: minX + 0.8, maxX: maxX - 0.8, minZ: minZ + 0.8, maxZ: maxZ - 0.8 }
+    bounds
   };
 }
