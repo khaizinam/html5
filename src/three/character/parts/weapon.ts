@@ -335,6 +335,61 @@ export function buildWeaponPart(weaponId: WeaponId): WeaponBuild {
       magGroup,
       muzzlePoint
     );
+  } else if (weaponId === 'scout') {
+    // SCOUT (SSG-08): Súng ngắm nhẹ thân xám xanh thanh mảnh, nòng mảnh dài, ống ngắm gọn
+    const scoutChassis = createClothMaterial('#334155', { roughness: 0.52, metalness: 0.28 });
+    const body = makeBoxMesh(0.088, 0.11, 0.56, scoutChassis);
+    body.position.set(0, 0.04, -0.05);
+
+    const stock = makeBoxMesh(0.076, 0.12, 0.34, darkPolymer);
+    stock.position.set(0, 0.015, 0.36);
+
+    const grip = makeBoxMesh(0.068, 0.18, 0.08, darkPolymer);
+    grip.position.set(0, -0.09, 0.08);
+    grip.rotation.x = -0.25;
+
+    const slimBarrel = makeBoxMesh(0.042, 0.042, 0.74, chromeMetal);
+    slimBarrel.position.set(0, 0.06, -0.68);
+
+    const flashHider = makeBoxMesh(0.058, 0.058, 0.09, darkMetal);
+    flashHider.position.set(0, 0.06, -1.07);
+
+    const boltHandle = makeBoxMesh(0.076, 0.024, 0.024, chromeMetal);
+    boltHandle.position.set(0.06, 0.075, 0.02);
+    actionGroup.add(boltHandle);
+
+    const scopeMountF = makeBoxMesh(0.034, 0.045, 0.036, darkPolymer);
+    scopeMountF.position.set(0, 0.115, -0.15);
+    const scopeMountB = makeBoxMesh(0.034, 0.045, 0.036, darkPolymer);
+    scopeMountB.position.set(0, 0.115, 0.04);
+
+    const scopeTube = makeBoxMesh(0.058, 0.058, 0.36, midMetal);
+    scopeTube.position.set(0, 0.16, -0.06);
+    const scopeBell = makeBoxMesh(0.078, 0.078, 0.10, darkMetal);
+    scopeBell.position.set(0, 0.16, -0.26);
+    const scopeLens = makeBoxMesh(0.062, 0.062, 0.02, lensMat);
+    scopeLens.position.set(0, 0.16, -0.315);
+
+    const mag = makeBoxMesh(0.062, 0.16, 0.11, darkMetal);
+    mag.position.set(0, -0.085, -0.14);
+    magGroup.add(mag);
+
+    muzzlePoint.position.set(0, 0.06, -1.14);
+    group.add(
+      body,
+      stock,
+      grip,
+      slimBarrel,
+      flashHider,
+      actionGroup,
+      scopeMountF,
+      scopeMountB,
+      scopeTube,
+      scopeBell,
+      scopeLens,
+      magGroup,
+      muzzlePoint
+    );
   } else if (weaponId === 'operator') {
     const body = makeBoxMesh(0.11, 0.14, 0.62, createClothMaterial('#14532d', { roughness: 0.58 }));
     body.position.set(0, 0.04, -0.06);

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ArenaPage } from './pages/ArenaPage';
 import { MenuPage } from './pages/MenuPage';
@@ -27,6 +27,72 @@ export const App: React.FC = () => {
     saveControlSettings(next);
   };
 
+  // Chặn phím tắt trình duyệt nguy hiểm (Ctrl+S/W/R/P/D/F/G/Q...) trên toàn bộ ứng dụng,
+  // vẫn giữ F12 & Ctrl+Shift+I/J/C để mở DevTools debug.
+  useEffect(() => {
+    const blockedKeys = new Set([
+      'w',
+      's',
+      'a',
+      'd',
+      'r',
+      'f',
+      'g',
+      'q',
+      'e',
+      'b',
+      't',
+      'n',
+      'p',
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      '6'
+    ]);
+    const blockedCodes = new Set([
+      'KeyW',
+      'KeyS',
+      'KeyA',
+      'KeyD',
+      'KeyR',
+      'KeyF',
+      'KeyG',
+      'KeyQ',
+      'KeyE',
+      'KeyB',
+      'KeyT',
+      'KeyN',
+      'KeyP',
+      'Digit1',
+      'Digit2',
+      'Digit3',
+      'Digit4',
+      'Digit5',
+      'Digit6'
+    ]);
+
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey || e.altKey)) return;
+      const isDevTools =
+        e.ctrlKey && e.shiftKey && (e.code === 'KeyI' || e.code === 'KeyJ' || e.code === 'KeyC');
+      if (isDevTools) return;
+
+      const k = (e.key || '').toLowerCase();
+      if (blockedCodes.has(e.code) || blockedKeys.has(k)) {
+        e.preventDefault();
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalKeyDown, { capture: true });
+    document.addEventListener('keydown', handleGlobalKeyDown, { capture: true });
+    return () => {
+      window.removeEventListener('keydown', handleGlobalKeyDown, { capture: true });
+      document.removeEventListener('keydown', handleGlobalKeyDown, { capture: true });
+    };
+  }, []);
+
   return (
     <HashRouter>
       <Routes>
@@ -40,11 +106,32 @@ export const App: React.FC = () => {
           }
         />
         <Route
+          path="/play/map/:mapId"
+          element={
+            <ArenaPage
+              appearance={appearance}
+              controlSettings={controlSettings}
+              onChangeControlSettings={handleControlSettingsChange}
+            />
+          }
+        />
+        <Route
+          path="/play/custom"
+          element={
+            <ArenaPage
+              appearance={appearance}
+              defaultMapId="custom"
+              controlSettings={controlSettings}
+              onChangeControlSettings={handleControlSettingsChange}
+            />
+          }
+        />
+        <Route
           path="/play/practice"
           element={
             <ArenaPage
               appearance={appearance}
-              mode="practice"
+              defaultMapId="tr_practice"
               controlSettings={controlSettings}
               onChangeControlSettings={handleControlSettingsChange}
             />
@@ -55,7 +142,18 @@ export const App: React.FC = () => {
           element={
             <ArenaPage
               appearance={appearance}
-              mode="match"
+              defaultMapId="de_frozen"
+              controlSettings={controlSettings}
+              onChangeControlSettings={handleControlSettingsChange}
+            />
+          }
+        />
+        <Route
+          path="/play/gungame"
+          element={
+            <ArenaPage
+              appearance={appearance}
+              defaultMapId="gg_gungame"
               controlSettings={controlSettings}
               onChangeControlSettings={handleControlSettingsChange}
             />

@@ -14,7 +14,10 @@ export class FPSViewmodel {
 
   private walkTime = 0;
   private recoilOffset = 0;
-  private meleeSwingTimer = 0;
+  private meleeAnimType: 'none' | 'slash_l' | 'slash_r' | 'heavy_stab' = 'none';
+  private meleeAnimTimer = 0;
+  private meleeAnimDuration = 0.36;
+  private meleeSlashComboSide = 0;
   private adsBlend = 0;
   private odinBraceBlend = 0;
 
@@ -46,6 +49,8 @@ export class FPSViewmodel {
         ? 0.56
         : weaponId === 'operator'
         ? 0.58
+        : weaponId === 'scout'
+        ? 0.60
         : 0.62;
     build.group.scale.setScalar(scale);
     build.group.traverse((obj) => {
@@ -89,7 +94,8 @@ export class FPSViewmodel {
     this.weaponBuild = this.createWeaponMesh(weaponId);
     this.weaponMount.add(this.weaponBuild.group);
     this.recoilOffset = 0;
-    this.meleeSwingTimer = 0;
+    this.meleeAnimType = 'none';
+    this.meleeAnimTimer = 0;
     this.adsBlend = 0;
     this.odinBraceBlend = 0;
     this.applyWeaponLayout();
@@ -132,8 +138,23 @@ export class FPSViewmodel {
     this.recoilOffset = Math.min(0.11, this.recoilOffset + 0.052 * recoilScale);
   }
 
+  /** Chém liên tục (giữ chuột trái): luân phiên chém chéo phải->trái và trái->phải */
+  public triggerMeleeSlash(): void {
+    this.meleeSlashComboSide = (this.meleeSlashComboSide + 1) % 2;
+    this.meleeAnimType = this.meleeSlashComboSide === 0 ? 'slash_l' : 'slash_r';
+    this.meleeAnimDuration = 0.36;
+    this.meleeAnimTimer = this.meleeAnimDuration;
+  }
+
+  /** Cú vung/đâm mạnh (chuột phải): lấy đà, đâm sâu vào tâm rồi có khoảng dừng lớn thu dao về */
+  public triggerMeleeHeavyStab(): void {
+    this.meleeAnimType = 'heavy_stab';
+    this.meleeAnimDuration = 1.05;
+    this.meleeAnimTimer = this.meleeAnimDuration;
+  }
+
   public triggerMeleeSwing(): void {
-    this.meleeSwingTimer = 0.26;
+    this.triggerMeleeSlash();
   }
 
   public getMuzzleWorldPosition(target: THREE.Vector3): THREE.Vector3 {
@@ -149,17 +170,24 @@ export class FPSViewmodel {
     reloadProgress = 0,
     isAirborne = false,
     boltCycleProgress = 0,
-    isOdinBracing = false
+    isOdinBracing = false,
+    equipProgress = 1
   ): void {
     this.recoilOffset = Math.max(0, this.recoilOffset - dt * 0.54);
-    if (this.meleeSwingTimer > 0) {
-      this.meleeSwingTimer = Math.max(0, this.meleeSwingTimer - dt);
+    if (this.meleeAnimTimer > 0) {
+      this.meleeAnimTimer = Math.max(0, this.meleeAnimTimer - dt);
+      if (this.meleeAnimTimer <= 0) {
+        this.meleeAnimType = 'none';
+      }
     }
 
+    const isEquipping = equipProgress >= 0 && equipProgress < 1;
     const isReloading = reloadProgress > 0 && reloadProgress < 1;
     const isBoltCycling = boltCycleProgress > 0 && boltCycleProgress < 1;
     const targetAds =
-      isAiming && !isReloading && !isBoltCycling && this.weaponId !== 'knife' ? 1 : 0;
+      isAiming && !isEquipping && !isReloading && !isBoltCycling && this.weaponId !== 'knife'
+        ? 1
+        : 0;
     this.adsBlend += (targetAds - this.adsBlend) * Math.min(16 * dt, 1);
 
     const targetBrace = isOdinBracing && !isReloading ? 1 : 0;
@@ -182,22 +210,119 @@ export class FPSViewmodel {
     const curY = THREE.MathUtils.lerp(this.hipPos.y, this.adsPos.y, this.adsBlend);
     const curZ = THREE.MathUtils.lerp(this.hipPos.z, this.adsPos.z, this.adsBlend);
 
-    // Chém dao cận chiến
+    // Hoạt ảnh rút vũ khí & kéo cò / khóa nòng 0.4s khi đổi súng
+    let equipDropY = 0;
+    let equipKickZ = 0;
+    let equipRotX = 0;
+    let equipRotZ = 0;
+    let equipRotY = 0;
+    if (isEquipping) {
+      const p = THREE.MathUtils.clamp(equipProgress, 0, 1);
+      if (this.weaponId === 'knife') {
+        // Xoay cổ tay rút dao lên gọn gàng
+        const rise = 1 - Math.sin(Math.min(1, p / 0.65) * Math.PI * 0.5);
+        equipDropY = -0.26 * rise;
+        equipRotX = -0.75 * rise;
+        equipRotZ = Math.sin(p * Math.PI) * 1.15;
+        equipRotY = (1 - p) * 0.65;
+      } else {
+        // Nâng súng lên (0..0.5) rồi kéo quy-lát/kéo cò (0.5..1.0)
+        if (p < 0.52) {
+          const t = p / 0.52;
+          const rem = 1 - Math.sin(t * Math.PI * 0.5);
+          equipDropY = -0.25 * rem;
+          equipRotX = -0.45 * rem;
+          equipRotZ = 0.25 * rem;
+        } else {
+          const t = (p - 0.52) / 0.48;
+          const cock = Math.sin(t * Math.PI);
+          equipKickZ = 0.055 * cock;
+          equipRotZ = 0.16 * cock;
+          equipRotX = 0.1 * cock;
+        }
+      }
+    }
+
+    // Hoạt ảnh dùng dao mới: chém liên tục 2 chiều (slash_l / slash_r) & đâm mạnh thu dao chậm (heavy_stab)
     let swingX = 0;
     let swingY = 0;
     let swingZ = 0;
     let swingRotX = 0;
     let swingRotY = 0;
     let swingRotZ = 0;
-    if (this.meleeSwingTimer > 0) {
-      const p = 1 - this.meleeSwingTimer / 0.26;
-      const arc = Math.sin(p * Math.PI);
-      swingX = -0.24 * arc;
-      swingY = -0.08 * arc;
-      swingZ = -0.18 * arc;
-      swingRotX = -0.75 * arc;
-      swingRotY = 0.95 * arc;
-      swingRotZ = 0.65 * arc;
+    if (this.meleeAnimTimer > 0 && this.meleeAnimType !== 'none') {
+      const p = 1 - this.meleeAnimTimer / this.meleeAnimDuration;
+      if (this.meleeAnimType === 'slash_l' || this.meleeAnimType === 'slash_r') {
+        const dir = this.meleeAnimType === 'slash_l' ? 1 : -1;
+        if (p < 0.18) {
+          // Lấy đà ngắn
+          const t = p / 0.18;
+          swingX = 0.09 * dir * t;
+          swingY = 0.06 * t;
+          swingZ = 0.06 * t;
+          swingRotY = -0.35 * dir * t;
+          swingRotZ = -0.38 * dir * t;
+        } else if (p < 0.58) {
+          // Chém vòng cung sắc qua tâm
+          const t = (p - 0.18) / 0.4;
+          const arc = Math.sin(t * Math.PI * 0.5);
+          swingX = THREE.MathUtils.lerp(0.09 * dir, -0.34 * dir, arc);
+          swingY = THREE.MathUtils.lerp(0.06, -0.1, arc);
+          swingZ = -0.22 * Math.sin(t * Math.PI);
+          swingRotX = -0.82 * Math.sin(t * Math.PI);
+          swingRotY = THREE.MathUtils.lerp(-0.35 * dir, 1.15 * dir, arc);
+          swingRotZ = THREE.MathUtils.lerp(-0.38 * dir, 0.85 * dir, arc);
+        } else {
+          // Thu tay về nhịp nhàng
+          const t = (p - 0.58) / 0.42;
+          const rem = 1 - t;
+          swingX = -0.34 * dir * rem;
+          swingY = -0.1 * rem;
+          swingRotY = 1.15 * dir * rem;
+          swingRotZ = 0.85 * dir * rem;
+        }
+      } else if (this.meleeAnimType === 'heavy_stab') {
+        if (p < 0.16) {
+          // Pha 1: Kéo tay lấy đà thật sâu + chĩa mũi dao thẳng về trước
+          const t = p / 0.16;
+          const ease = Math.sin(t * Math.PI * 0.5);
+          swingX = 0.12 * ease;
+          swingY = 0.11 * ease;
+          swingZ = 0.14 * ease;
+          swingRotX = 0.42 * ease;
+          swingRotY = -0.28 * ease;
+          swingRotZ = -0.55 * ease;
+        } else if (p < 0.30) {
+          // Pha 2: Vung đâm cực mạnh xuyên thẳng vào tâm ngắm
+          const t = (p - 0.16) / 0.14;
+          const thrust = Math.sin(t * Math.PI * 0.5);
+          swingX = THREE.MathUtils.lerp(0.12, -0.24, thrust);
+          swingY = THREE.MathUtils.lerp(0.11, -0.04, thrust);
+          swingZ = THREE.MathUtils.lerp(0.14, -0.36, thrust);
+          swingRotX = THREE.MathUtils.lerp(0.42, -1.05, thrust);
+          swingRotY = THREE.MathUtils.lerp(-0.28, 0.55, thrust);
+          swingRotZ = THREE.MathUtils.lerp(-0.55, 0.72, thrust);
+        } else if (p < 0.52) {
+          // Pha 3: Khoảng dừng nặng giữ mũi dao sau cú đâm mạnh
+          const t = (p - 0.30) / 0.22;
+          swingX = -0.24;
+          swingY = -0.04 - 0.03 * t;
+          swingZ = -0.36 + 0.04 * t;
+          swingRotX = -1.05;
+          swingRotY = 0.55;
+          swingRotZ = 0.72;
+        } else {
+          // Pha 4: Thu dao chậm và nặng về vị trí thủ
+          const t = (p - 0.52) / 0.48;
+          const rem = 1 - t * t * (3 - 2 * t);
+          swingX = -0.24 * rem;
+          swingY = -0.07 * rem;
+          swingZ = -0.32 * rem;
+          swingRotX = -1.05 * rem;
+          swingRotY = 0.55 * rem;
+          swingRotZ = 0.72 * rem;
+        }
+      }
     }
 
     // Hiệu ứng nạp đạn 3 pha
@@ -301,13 +426,17 @@ export class FPSViewmodel {
 
     this.group.position.set(
       curX + bobX + swingX + spinVibration,
-      curY - bobY + reloadDropY + swingY,
-      curZ + this.recoilOffset + reloadKickZ + swingZ + boltKickZ
+      curY - bobY + reloadDropY + equipDropY + swingY,
+      curZ + this.recoilOffset + reloadKickZ + equipKickZ + swingZ + boltKickZ
     );
-    this.group.rotation.y = THREE.MathUtils.lerp(0.05, 0.015, this.adsBlend) + swingRotY;
+    this.group.rotation.y = THREE.MathUtils.lerp(0.05, 0.015, this.adsBlend) + swingRotY + equipRotY;
     this.group.rotation.x =
-      this.recoilOffset * (isAiming ? 0.55 : 0.85) + reloadTiltX + swingRotX + boltTiltX;
-    this.group.rotation.z = reloadTiltZ + swingRotZ + boltTiltZ;
+      this.recoilOffset * (isAiming ? 0.55 : 0.85) +
+      reloadTiltX +
+      equipRotX +
+      swingRotX +
+      boltTiltX;
+    this.group.rotation.z = reloadTiltZ + equipRotZ + swingRotZ + boltTiltZ;
   }
 
   public dispose(): void {

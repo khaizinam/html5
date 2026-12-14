@@ -1,10 +1,14 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   clampSensitivity,
+  type BotDifficulty,
   type ControlMode,
   type ControlSettings
 } from '../state/controlSettingsStore';
+import { setCustomMapDefinition } from '../state/customMapStore';
+import { fetchMapManifest, loadMapFromLocalFile } from '../three/maps/MapLoader';
+import type { MapManifestEntry } from '../three/maps/MapSchema';
 
 interface MenuPageProps {
   controlSettings: ControlSettings;
@@ -15,11 +19,48 @@ export const MenuPage: React.FC<MenuPageProps> = ({
   controlSettings,
   onChangeControlSettings
 }) => {
+  const navigate = useNavigate();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [maps, setMaps] = useState<MapManifestEntry[]>([]);
+  const [loadingManifest, setLoadingManifest] = useState(true);
+  const [manifestError, setManifestError] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+
   const isTouchMode = controlSettings.controlMode === 'touch_joystick';
+  const isHardBot = controlSettings.botDifficulty === 'hard';
+
+  useEffect(() => {
+    let active = true;
+    setLoadingManifest(true);
+    setManifestError(null);
+
+    fetchMapManifest()
+      .then((manifest) => {
+        if (!active) return;
+        setMaps(manifest.maps);
+        setLoadingManifest(false);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setManifestError(
+          err instanceof Error ? err.message : 'Không thể đọc danh mục map (maps/manifest.json).'
+        );
+        setLoadingManifest(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const setControlMode = (mode: ControlMode) => {
     if (mode === controlSettings.controlMode) return;
     onChangeControlSettings({ ...controlSettings, controlMode: mode });
+  };
+
+  const setBotDifficulty = (difficulty: BotDifficulty) => {
+    if (difficulty === controlSettings.botDifficulty) return;
+    onChangeControlSettings({ ...controlSettings, botDifficulty: difficulty });
   };
 
   const setSensitivity = (val: number) => {
@@ -29,12 +70,26 @@ export const MenuPage: React.FC<MenuPageProps> = ({
     });
   };
 
+  const handleImportMapFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImportError(null);
+    try {
+      const parsed = await loadMapFromLocalFile(file);
+      setCustomMapDefinition(parsed);
+      navigate('/play/custom');
+    } catch (err: unknown) {
+      setImportError(err instanceof Error ? err.message : 'Không thể nạp file map đã chọn.');
+    }
+  };
+
   return (
     <div className="menu-screen">
       <div className="menu-container">
         <div className="menu-header">
-          <div className="menu-badge">VOXEL TACTICAL SHOOTER</div>
-          <h1 className="menu-title">CHỌN CHẾ ĐỘ CHƠI</h1>
+          <div className="menu-badge">VOXEL TACTICAL SHOOTER • EXTERNAL MAP LOADER</div>
+          <h1 className="menu-title">CHỌN MAP &amp; CHẾ ĐỘ CHƠI</h1>
           <p className="menu-subtitle">
             {isTouchMode ? (
               <>
@@ -43,8 +98,8 @@ export const MenuPage: React.FC<MenuPageProps> = ({
               </>
             ) : (
               <>
-                Bấm <b>B</b> mở Shop trong trận • <b>Chuột phải</b> ẩn chuột / nhắm • <b>Shift</b> đi
-                nhẹ • <b>Ctrl/C</b> ngồi • <b>Space</b> nhảy
+                Bấm <b>B</b> Shop • <b>1-6</b> Ô vũ khí • <b>Q</b> đổi nhanh • <b>G</b> vứt súng •{' '}
+                <b>E</b> nhặt súng • <b>TAB</b> bảng điểm K/D/A • <b>C/Ctrl</b> ngồi
               </>
             )}
           </p>
@@ -95,29 +150,103 @@ export const MenuPage: React.FC<MenuPageProps> = ({
               className="control-sens-slider"
             />
           </div>
+
+          <div
+            className="control-settings-header"
+            style={{
+              marginTop: 12,
+              paddingTop: 12,
+              borderTop: '1px solid rgba(148, 163, 184, 0.18)'
+            }}
+          >
+            <div>
+              <div className="control-settings-label">ĐỘ KHÓ BOT (100% SÁT THƯƠNG THẬT • 10v10 &amp; TĂNG CẤP)</div>
+              <div className="control-settings-desc">
+                {isHardBot
+                  ? 'Khó: Bot phản xạ rất nhanh, độ chuẩn cao, tỉ lệ Headshot 30% (Vandal/OP 1 viên gục).'
+                  : 'Trung bình: Bot phản xạ cân bằng, độ chuẩn vừa, tỉ lệ Headshot 18% (100% sát thương thật).'}
+              </div>
+            </div>
+            <div className="control-mode-switch" role="group" aria-label="Độ khó Bot">
+              <button
+                type="button"
+                className={`control-mode-btn ${!isHardBot ? 'active' : ''}`}
+                onClick={() => setBotDifficulty('medium')}
+              >
+                <span>⚔️</span>
+                <span>Trung bình</span>
+              </button>
+              <button
+                type="button"
+                className={`control-mode-btn ${isHardBot ? 'active' : ''}`}
+                onClick={() => setBotDifficulty('hard')}
+              >
+                <span>🔥</span>
+                <span>Khó</span>
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div className="menu-cards">
-          <Link to="/play/practice" className="menu-mode-card practice">
-            <div className="menu-mode-tag">CHẾ ĐỘ 1</div>
-            <div className="menu-mode-name">🎯 Trường Tập Bắn</div>
-            <p className="menu-mode-desc">
-              Map tập luyện hiện tại: test độ giật 8 loại vũ khí, cự ly sát thương, tường vết đạn và 6 bot di chuyển ngang.
-            </p>
-            <div className="menu-mode-meta">Tiền khởi đầu: $9,000 • Tự do thử súng</div>
-          </Link>
+        {/* Danh sách map nạp động từ thư mục maps/manifest.json */}
+        {loadingManifest && (
+          <div className="map-status-box">Đang đọc danh mục map từ thư mục maps/...</div>
+        )}
 
-          <Link to="/play/match" className="menu-mode-card match">
-            <div className="menu-mode-tag">CHẾ ĐỘ 2 • 10v10</div>
-            <div className="menu-mode-name">❄️ Đấu Đội Map Frozen</div>
-            <p className="menu-mode-desc">
-              Map tuyết chữ thập 3 đường rộng lớn với 19 Bot tự chia đường (10v10). 18s chuẩn bị mua súng hoàn tiền theo ô, 5 Round × 2 phút.
-            </p>
-            <div className="menu-mode-meta">Khởi đầu: $800 • Hạ địch +$300 • Thắng +$3,000</div>
-          </Link>
-        </div>
+        {manifestError && (
+          <div className="map-status-box error">
+            <div>{manifestError}</div>
+            <div style={{ fontSize: 12, opacity: 0.8, marginTop: 4 }}>
+              Hãy chạy game qua web server (ví dụ <code>npm run preview</code> hoặc server tĩnh) hoặc dùng nút
+              &ldquo;Nạp File Map (.map.json)&rdquo; bên dưới.
+            </div>
+          </div>
+        )}
 
-        <div style={{ marginTop: 22, display: 'flex', justifyContent: 'center' }}>
+        {!loadingManifest && maps.length > 0 && (
+          <div className="menu-cards">
+            {maps.map((m) => (
+              <Link
+                key={m.id}
+                to={`/play/map/${encodeURIComponent(m.id)}`}
+                className={`menu-mode-card ${m.mode}`}
+              >
+                <div className="menu-mode-top">
+                  <span className="menu-mode-tag" style={{ color: m.accentColor }}>
+                    {m.tag}
+                  </span>
+                  <span className="menu-map-file-pill">
+                    {m.file} • {m.sizeLabel}
+                  </span>
+                </div>
+                <div className="menu-mode-name">{m.name}</div>
+                <p className="menu-mode-desc">{m.description}</p>
+                <div className="menu-mode-meta">{m.meta}</div>
+              </Link>
+            ))}
+          </div>
+        )}
+
+        {importError && <div className="map-status-box error" style={{ marginTop: 14 }}>{importError}</div>}
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".json,.map.json,application/json"
+          style={{ display: 'none' }}
+          onChange={handleImportMapFile}
+        />
+
+        <div className="menu-footer-actions">
+          <button
+            type="button"
+            className="btn-pill btn-primary"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <span>📂</span>
+            <span>Nạp File Map Ngoài (.map.json)</span>
+          </button>
+
           <Link to="/wardrobe" className="btn-pill btn-secondary">
             <span>👕</span>
             <span>Tủ Đồ Nhân Vật (Tóc / Áo / Quần)</span>

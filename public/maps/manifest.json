@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "maps": [
+    {
+      "id": "de_frozen",
+      "name": "❄️ Frozen",
+      "mode": "match",
+      "file": "de_frozen.map.json",
+      "tag": "BẢN ĐỒ TUYẾT 3× • MỌI CHẾ ĐỘ",
+      "description": "Map tuyết mở rộng (120m × 144m): đường giữa hẹp đọ súng tầm xa & nhiều lối vòng, góc núp chiến thuật hai cánh.",
+      "meta": "Hỗ trợ đủ 3 chế độ: Sinh Tử • Tăng Tiến • Đấu Súng Nhắm AWP",
+      "accentColor": "#38bdf8",
+      "sizeLabel": "120m × 144m"
+    },
+    {
+      "id": "de_construction",
+      "name": "🏗️ Construction",
+      "mode": "gungame",
+      "file": "de_construction.map.json",
+      "tag": "CÔNG TRƯỜNG MÊ CUNG • MỌI CHẾ ĐỘ",
+      "description": "Đấu trường công trường xám tối (88m × 96m): trung tâm rộng cho AWP/súng trường kê góc & 4 góc là 4 mê cung nhỏ cận chiến.",
+      "meta": "Hỗ trợ đủ 3 chế độ: Sinh Tử • Tăng Tiến • Đấu Súng Nhắm AWP",
+      "accentColor": "#f59e0b",
+      "sizeLabel": "88m × 96m"
+    },
+    {
+      "id": "tr_practice",
+      "name": "🎯 Trường Tập Bắn",
+      "mode": "practice",
+      "file": "tr_practice.map.json",
+      "tag": "LUYỆN TẬP",
+      "description": "Sân tập bắn tự do: test độ giật toàn bộ vũ khí (kể cả Scout & AWP xuyên giáp), cự ly sát thương và 6 bot mục tiêu.",
+      "meta": "Tiền khởi đầu: $9,000 • Tự do thử súng",
+      "accentColor": "#22c55e",
+      "sizeLabel": "26m × 46m"
+    }
+  ]
+}

@@ -15,7 +15,7 @@ interface ShopModalProps {
   playerArmor: number;
   armorTier: ArmorTier;
   primaryWeapon: WeaponId | null;
-  sidearmWeapon: WeaponId;
+  sidearmWeapon: WeaponId | null;
   paidThisRoundPrimary: number;
   paidThisRoundSidearm: number;
   paidThisRoundArmor: number;
@@ -48,8 +48,8 @@ export const ShopModal: React.FC<ShopModalProps> = ({
 }) => {
   const sidearms = SHOP_WEAPONS.filter((w) => w.category === 'sidearm');
   const smgs = SHOP_WEAPONS.filter((w) => w.category === 'smg');
-  const rifles = SHOP_WEAPONS.filter((w) => w.category === 'rifle' || w.category === 'sniper');
-  const heavies = SHOP_WEAPONS.filter((w) => w.category === 'heavy');
+  const rifles = SHOP_WEAPONS.filter((w) => w.category === 'rifle');
+  const snipers = SHOP_WEAPONS.filter((w) => w.category === 'sniper');
 
   const renderWeaponCard = (w: WeaponConfig) => {
     const equipped =
@@ -189,21 +189,21 @@ export const ShopModal: React.FC<ShopModalProps> = ({
           <div className="shop-col">
             <div className="shop-col-title">Súng Ngắn (Ô 2)</div>
             {sidearms.map(renderWeaponCard)}
-          </div>
-
-          <div className="shop-col">
-            <div className="shop-col-title">Tiểu Liên / SMG (Ô 1)</div>
-            {smgs.map(renderWeaponCard)}
 
             <div className="shop-col-title" style={{ marginTop: 8 }}>
-              Súng Máy Nặng 100 Viên (Ô 1)
+              Súng SMG (Ô 3)
             </div>
-            {heavies.map(renderWeaponCard)}
+            {smgs.map(renderWeaponCard)}
           </div>
 
           <div className="shop-col">
-            <div className="shop-col-title">Súng Trường &amp; Súng Nhắm (Ô 1)</div>
+            <div className="shop-col-title">Súng Trường (Ô 3)</div>
             {rifles.map(renderWeaponCard)}
+
+            <div className="shop-col-title" style={{ marginTop: 8 }}>
+              Súng Ngắm (Ô 3 • 5 Băng)
+            </div>
+            {snipers.map(renderWeaponCard)}
           </div>
 
           <div className="shop-col">
@@ -287,11 +287,11 @@ export const ShopModal: React.FC<ShopModalProps> = ({
               <div style={{ fontWeight: 800, color: '#e2e8f0', marginBottom: 3 }}>
                 Đặc tính nổi bật
               </div>
-              <div>• <b>Khối lượng:</b> Súng nặng chạy chậm &amp; bước chân trầm hơn</div>
-              <div>• <b>Classic:</b> Chuột phải bắn 4 viên Shotgun</div>
-              <div>• <b>Lục Quay R8:</b> 6 viên, mỗi phát kéo búa nạp</div>
-              <div>• <b>Odin:</b> Súng máy nặng 100 viên áp đảo tầm trung</div>
-              <div>• <b>OP:</b> Quick-scope flick nhanh, bắn xong hủy nhắm</div>
+              <div>• <b>Súng ngắn:</b> Classic (12v), Glock-18 (20v), Súng Lục R8 (6v)</div>
+              <div>• <b>Súng SMG:</b> UMP-45 (30v) &amp; M249 (100v)</div>
+              <div>• <b>Súng trường:</b> M4A1 (24v) &amp; AK-47 (25v) dmg đều mọi cự ly</div>
+              <div>• <b>Scout ($1,900):</b> 9v×5 băng • Đầu 180 (150 xa), Thân 100, Tay/Chân 90</div>
+              <div>• <b>AWP ($4,500):</b> 5v×5 băng • 180 dmg xuyên giáp mọi vùng • Zoom 1.8×</div>
             </div>
           </div>
         </div>

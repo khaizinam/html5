@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "id": "tr_practice",
+  "name": "Trường Tập Bắn",
+  "mode": "practice",
+  "description": "Khu tập bắn kiểm tra độ giật, sát thương cự ly và tường vết đạn.",
+  "theme": {
+    "skyColor": "#dbeafe",
+    "fogColor": "#dbeafe",
+    "fogNear": 30,
+    "fogFar": 80
+  },
+  "bounds": {
+    "minX": -11.2,
+    "maxX": 11.2,
+    "minZ": 8.5,
+    "maxZ": 18.8
+  },
+  "floor": {
+    "minX": -13,
+    "maxX": 13,
+    "minZ": -25,
+    "maxZ": 21,
+    "foundationColor": "#1e293b",
+    "baseColors": ["#334155", "#475569"],
+    "zones": [
+      {
+        "kind": "rect",
+        "minX": -13,
+        "maxX": 13,
+        "minZ": 7,
+        "maxZ": 21,
+        "colors": ["#e2e8f0", "#cbd5e1"]
+      },
+      {
+        "kind": "lineZ",
+        "zValues": [2, -3, -8, -15, -20],
+        "color": "#0284c7"
+      }
+    ]
+  },
+  "objects": [
+    {
+      "type": "counter",
+      "x": 0,
+      "z": 7.5,
+      "w": 24.4,
+      "h": 0.96,
+      "d": 0.8,
+      "material": "counter_body",
+      "collider": false
+    },
+    {
+      "type": "wall",
+      "x": -12.8,
+      "z": -2,
+      "w": 0.8,
+      "h": 5.2,
+      "d": 46,
+      "material": "slate_wall",
+      "collider": false
+    },
+    {
+      "type": "wall",
+      "x": 12.8,
+      "z": -2,
+      "w": 0.8,
+      "h": 5.2,
+      "d": 46,
+      "material": "slate_wall",
+      "collider": false
+    },
+    {
+      "type": "wall",
+      "x": 0,
+      "z": -24.5,
+      "w": 26,
+      "h": 6.0,
+      "d": 1.0,
+      "material": "backstop_dark",
+      "collider": false
+    },
+    {
+      "type": "wall",
+      "x": 0,
+      "z": 20.6,
+      "w": 26,
+      "h": 3.8,
+      "d": 0.8,
+      "material": "slate_wall",
+      "collider": false
+    },
+    {
+      "type": "spray_wall",
+      "x": -8.6,
+      "z": 4.2,
+      "w": 4.4,
+      "h": 4.2,
+      "d": 0.35,
+      "rotY": 0.34,
+      "material": "spray_board",
+      "collider": false
+    },
+    {
+      "type": "platform",
+      "x": -6.0,
+      "z": -11.5,
+      "w": 6.0,
+      "h": 0.85,
+      "d": 2.6,
+      "material": "steel_dark",
+      "collider": false
+    },
+    {
+      "type": "box",
+      "x": 4.5,
+      "z": -6.5,
+      "w": 1.5,
+      "h": 2.8,
+      "d": 1.2,
+      "material": "cover_cyan",
+      "collider": false
+    },
+    {
+      "type": "crate",
+      "x": 7.6,
+      "z": 10.6,
+      "w": 1.3,
+      "h": 1.25,
+      "d": 1.3,
+      "material": "crate_amber",
+      "collider": true
+    },
+    {
+      "type": "crate",
+      "x": -7.8,
+      "z": 13.0,
+      "w": 1.3,
+      "h": 1.25,
+      "d": 1.3,
+      "material": "crate_amber",
+      "collider": true
+    }
+  ],
+  "playerSpawn": { "x": 0, "z": 13.5, "rotY": 0 },
+  "practiceDummies": [
+    { "x": 0, "z": 2.5, "strafeAmplitude": 3.6, "strafeSpeed": 1.55, "phaseOffset": 0.2, "weaponId": "phantom" },
+    { "x": 0, "z": -2.5, "strafeAmplitude": 4.8, "strafeSpeed": 1.85, "phaseOffset": 1.4, "weaponId": "vandal" },
+    { "x": 1.5, "z": -8.0, "strafeAmplitude": 5.0, "strafeSpeed": 1.45, "phaseOffset": 2.6, "weaponId": "phantom" },
+    { "x": -6.0, "y": 0.85, "z": -11.5, "strafeAmplitude": 2.1, "strafeSpeed": 1.25, "phaseOffset": 0.8, "weaponId": "vandal" },
+    { "x": 0, "z": -15.0, "strafeAmplitude": 5.5, "strafeSpeed": 1.7, "phaseOffset": 3.9, "weaponId": "phantom" },
+    { "x": 0, "z": -20.0, "strafeAmplitude": 4.5, "strafeSpeed": 2.0, "phaseOffset": 5.1, "weaponId": "vandal" }
+  ]
+}

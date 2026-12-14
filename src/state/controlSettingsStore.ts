@@ -1,8 +1,10 @@
 export type ControlMode = 'keyboard_mouse' | 'touch_joystick';
+export type BotDifficulty = 'medium' | 'hard';
 
 export interface ControlSettings {
   controlMode: ControlMode;
   cameraSensitivity: number;
+  botDifficulty: BotDifficulty;
 }
 
 const STORAGE_KEY = 'blocky_tps_control_settings_v1';
@@ -33,7 +35,8 @@ export function clampSensitivity(value: number): number {
 export function loadControlSettings(): ControlSettings {
   const fallback: ControlSettings = {
     controlMode: detectDefaultControlMode(),
-    cameraSensitivity: 1.0
+    cameraSensitivity: 1.0,
+    botDifficulty: 'medium'
   };
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -47,7 +50,11 @@ export function loadControlSettings(): ControlSettings {
       typeof parsed.cameraSensitivity === 'number'
         ? clampSensitivity(parsed.cameraSensitivity)
         : fallback.cameraSensitivity;
-    return { controlMode, cameraSensitivity };
+    const botDifficulty: BotDifficulty =
+      parsed.botDifficulty === 'medium' || parsed.botDifficulty === 'hard'
+        ? parsed.botDifficulty
+        : fallback.botDifficulty;
+    return { controlMode, cameraSensitivity, botDifficulty };
   } catch {
     return fallback;
   }
@@ -59,7 +66,8 @@ export function saveControlSettings(settings: ControlSettings): void {
       STORAGE_KEY,
       JSON.stringify({
         controlMode: settings.controlMode,
-        cameraSensitivity: clampSensitivity(settings.cameraSensitivity)
+        cameraSensitivity: clampSensitivity(settings.cameraSensitivity),
+        botDifficulty: settings.botDifficulty
       })
     );
   } catch {

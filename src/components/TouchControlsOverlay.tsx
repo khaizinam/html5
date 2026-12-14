@@ -14,6 +14,8 @@ interface TouchControlsOverlayProps {
   onToggleCrouch: () => void;
   onToggleWalk: () => void;
   onEquipSlot: (slot: WeaponSlot) => void;
+  onDropWeapon: () => void;
+  onPickupWeapon: () => void;
   onToggleViewMode: () => void;
 }
 
@@ -28,6 +30,8 @@ export const TouchControlsOverlay: React.FC<TouchControlsOverlayProps> = ({
   onToggleCrouch,
   onToggleWalk,
   onEquipSlot,
+  onDropWeapon,
+  onPickupWeapon,
   onToggleViewMode
 }) => {
   const firePointerId = useRef<number | null>(null);
@@ -47,17 +51,19 @@ export const TouchControlsOverlay: React.FC<TouchControlsOverlayProps> = ({
 
   const weaponCfg = WEAPON_CONFIGS[telemetry.weaponId];
   const altBurstCount = weaponCfg.altFireBurstCount ?? 0;
-  const hasSecondaryAction = telemetry.canAim || altBurstCount > 0;
+  const hasSecondaryAction = telemetry.canAim || altBurstCount > 0 || telemetry.isMelee;
   const canReload =
     !telemetry.isMelee &&
     !telemetry.isReloading &&
     telemetry.ammoInMag < telemetry.magazineSize &&
-    telemetry.reserveAmmo > 0;
+    (telemetry.isInfiniteAmmo || telemetry.reserveAmmo > 0);
 
   const ammoText = telemetry.isMelee
     ? 'DAO'
     : telemetry.isReloading
     ? 'NẠP...'
+    : telemetry.isInfiniteAmmo
+    ? `${telemetry.ammoInMag}/∞`
     : `${telemetry.ammoInMag}/${telemetry.reserveAmmo}`;
 
   const handleFirePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -167,11 +173,31 @@ export const TouchControlsOverlay: React.FC<TouchControlsOverlayProps> = ({
           </span>
           <span style={{ opacity: 0.35 }}>|</span>
           <span style={{ color: '#fde047', fontWeight: 800 }}>
-            ${telemetry.creds.toLocaleString()}
+            {telemetry.mode === 'gungame'
+              ? `★${telemetry.gunGamePlayerPoints}đ · LV${telemetry.gunGameLevel}/${telemetry.gunGameMaxLevel}`
+              : `$${telemetry.creds.toLocaleString()}`}
           </span>
         </div>
 
         <div className="touch-weapon-bar">
+          <button
+            type="button"
+            className={`touch-slot-btn ${telemetry.activeSlot === 'melee' ? 'active' : ''}`}
+            onPointerDown={(e) => triggerInstantAction(e, () => onEquipSlot('melee'))}
+          >
+            1 · Dao
+          </button>
+          <button
+            type="button"
+            disabled={!telemetry.sidearmWeapon}
+            className={`touch-slot-btn ${telemetry.activeSlot === 'sidearm' ? 'active' : ''}`}
+            onPointerDown={(e) => {
+              if (!telemetry.sidearmWeapon) return;
+              triggerInstantAction(e, () => onEquipSlot('sidearm'));
+            }}
+          >
+            2 · {telemetry.sidearmWeapon ? WEAPON_CONFIGS[telemetry.sidearmWeapon].name : 'Trống'}
+          </button>
           <button
             type="button"
             disabled={!telemetry.primaryWeapon}
@@ -181,22 +207,26 @@ export const TouchControlsOverlay: React.FC<TouchControlsOverlayProps> = ({
               triggerInstantAction(e, () => onEquipSlot('primary'));
             }}
           >
-            1 · {telemetry.primaryWeapon ? WEAPON_CONFIGS[telemetry.primaryWeapon].name : 'Trống'}
+            3 · {telemetry.primaryWeapon ? WEAPON_CONFIGS[telemetry.primaryWeapon].name : 'Trống'}
           </button>
-          <button
-            type="button"
-            className={`touch-slot-btn ${telemetry.activeSlot === 'sidearm' ? 'active' : ''}`}
-            onPointerDown={(e) => triggerInstantAction(e, () => onEquipSlot('sidearm'))}
-          >
-            2 · {WEAPON_CONFIGS[telemetry.sidearmWeapon].name}
-          </button>
-          <button
-            type="button"
-            className={`touch-slot-btn ${telemetry.activeSlot === 'melee' ? 'active' : ''}`}
-            onPointerDown={(e) => triggerInstantAction(e, () => onEquipSlot('melee'))}
-          >
-            3 · Dao
-          </button>
+          {telemetry.canDropActiveWeapon && (
+            <button
+              type="button"
+              className="touch-slot-btn"
+              onPointerDown={(e) => triggerInstantAction(e, onDropWeapon)}
+            >
+              G · Vứt
+            </button>
+          )}
+          {telemetry.nearbyPickup && (
+            <button
+              type="button"
+              className="touch-slot-btn active"
+              onPointerDown={(e) => triggerInstantAction(e, onPickupWeapon)}
+            >
+              E · {telemetry.nearbyPickup.willSwap ? 'Đổi' : 'Nhặt'} {telemetry.nearbyPickup.weaponName}
+            </button>
+          )}
         </div>
       </div>
 
@@ -232,7 +262,13 @@ export const TouchControlsOverlay: React.FC<TouchControlsOverlayProps> = ({
               className={`tactical-btn touch-action-btn ${telemetry.isAiming ? 'active' : ''}`}
               onPointerDown={(e) => triggerInstantAction(e, onSecondaryAction)}
             >
-              {altBurstCount > 0 ? `Chùm ${altBurstCount}` : telemetry.isAiming ? 'Đang nhắm' : 'Nhắm'}
+              {telemetry.isMelee
+                ? 'Đâm 150'
+                : altBurstCount > 0
+                ? `Chùm ${altBurstCount}`
+                : telemetry.isAiming
+                ? 'Đang nhắm'
+                : 'Nhắm'}
             </button>
           ) : (
             <div />

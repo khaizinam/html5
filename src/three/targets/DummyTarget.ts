@@ -30,6 +30,7 @@ export interface BotPatrolConfig {
  */
 export class DummyTarget {
   public readonly group = new THREE.Group();
+  public readonly weaponId: WeaponId;
   public readonly maxHp = 100;
   public readonly maxArmor = 50;
   public hp = 100;
@@ -50,6 +51,7 @@ export class DummyTarget {
   };
   private respawnTimer = 0;
   private fallProgress = 0;
+  private hitTagTimer = 0;
 
   private baseX: number;
   private baseY: number;
@@ -63,6 +65,7 @@ export class DummyTarget {
     this.strafeAmplitude = config.strafeAmplitude ?? 0;
     this.strafeSpeed = config.strafeSpeed ?? 1.4;
     this.patrolTime = config.phaseOffset ?? 0;
+    this.weaponId = config.weaponId ?? 'vandal';
 
     this.group.position.set(config.x, this.baseY, config.z);
     this.group.rotation.y = config.rotY ?? 0;
@@ -174,11 +177,13 @@ export class DummyTarget {
 
     this.hp = Math.max(0, this.hp - hpDamage);
     this.flashTimers[zone] = 0.14;
+    this.hitTagTimer = 0.26;
 
     if (this.hp <= 0) {
       this.state = 'DOWN';
-      this.respawnTimer = 1.6;
+      this.respawnTimer = 2.6;
       this.fallProgress = 0;
+      this.weaponBuild.group.visible = false;
       return {
         killed: true,
         hpRemaining: 0,
@@ -211,9 +216,14 @@ export class DummyTarget {
       }
     });
 
+    if (this.hitTagTimer > 0) {
+      this.hitTagTimer = Math.max(0, this.hitTagTimer - dt);
+    }
+
     if (this.state === 'ALIVE') {
       if (this.strafeAmplitude > 0) {
-        this.patrolTime += dt * this.strafeSpeed;
+        const tagSpeedFactor = this.hitTagTimer > 0 ? 0.35 : 1.0;
+        this.patrolTime += dt * this.strafeSpeed * tagSpeedFactor;
         const offsetX = Math.sin(this.patrolTime) * this.strafeAmplitude;
         const speedNorm = Math.abs(Math.cos(this.patrolTime));
         this.group.position.x = this.baseX + offsetX;
@@ -228,13 +238,21 @@ export class DummyTarget {
 
     this.fallProgress = Math.min(1, this.fallProgress + dt * 6.0);
     this.group.rotation.x = -(Math.PI / 2) * this.fallProgress;
-    this.group.position.y = this.baseY + 0.22 * this.fallProgress;
-
     this.respawnTimer -= dt;
+
+    // Sau 2 giây kể từ lúc gục (respawnTimer <= 0.6), ẩn xác rồi hồi sinh lại
+    if (this.respawnTimer <= 0.6 && this.respawnTimer > 0) {
+      this.group.visible = false;
+    } else {
+      this.group.position.y = this.baseY + 0.22 * this.fallProgress;
+    }
+
     if (this.respawnTimer <= 0) {
       this.state = 'ALIVE';
       this.hp = this.maxHp;
       this.armor = this.maxArmor;
+      this.group.visible = true;
+      this.weaponBuild.group.visible = true;
       this.group.rotation.x = 0;
       this.group.position.y = this.baseY;
     }

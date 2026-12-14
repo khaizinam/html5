@@ -1,0 +1,931 @@
+{
+  "version": 1,
+  "id": "de_construction",
+  "name": "Construction",
+  "mode": "gungame",
+  "description": "Đấu trường công trường (88m × 96m): trung tâm rộng cho OP/Vandal kê góc và 4 góc là 4 mê cung nhỏ cận chiến.",
+  "theme": {
+    "skyColor": "#94a3b8",
+    "fogColor": "#64748b",
+    "fogNear": 42,
+    "fogFar": 150,
+    "ambientIntensity": 0.54,
+    "hemiSkyColor": "#cbd5e1",
+    "hemiGroundColor": "#1e293b",
+    "hemiIntensity": 0.56,
+    "sunColor": "#e2e8f0",
+    "sunIntensity": 0.76
+  },
+  "bounds": {
+    "minX": -43,
+    "maxX": 43,
+    "minZ": -47,
+    "maxZ": 47
+  },
+  "floor": {
+    "minX": -44,
+    "maxX": 44,
+    "minZ": -48,
+    "maxZ": 48,
+    "tileSize": 2,
+    "foundationColor": "#0f172a",
+    "baseColors": [
+      "#475569",
+      "#3f4c5e"
+    ],
+    "zones": [
+      {
+        "kind": "rect",
+        "minX": -19,
+        "maxX": 19,
+        "minZ": -21,
+        "maxZ": 21,
+        "colors": [
+          "#334155",
+          "#2b3648"
+        ]
+      },
+      {
+        "kind": "rect",
+        "minX": -44,
+        "maxX": -19,
+        "minZ": -48,
+        "maxZ": -21,
+        "colors": [
+          "#404d5f",
+          "#374455"
+        ]
+      },
+      {
+        "kind": "rect",
+        "minX": 19,
+        "maxX": 44,
+        "minZ": 21,
+        "maxZ": 48,
+        "colors": [
+          "#404d5f",
+          "#374455"
+        ]
+      }
+    ]
+  },
+  "objects": [
+    {
+      "type": "wall",
+      "x": 0,
+      "z": -48.5,
+      "w": 90,
+      "h": 5.8,
+      "d": 1,
+      "material": "backstop_dark",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": 0,
+      "z": 48.5,
+      "w": 90,
+      "h": 5.8,
+      "d": 1,
+      "material": "backstop_dark",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": -44.5,
+      "z": 0,
+      "w": 1,
+      "h": 5.8,
+      "d": 96,
+      "material": "backstop_dark",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": 44.5,
+      "z": 0,
+      "w": 1,
+      "h": 5.8,
+      "d": 96,
+      "material": "backstop_dark",
+      "topCap": "none"
+    },
+    {
+      "type": "pillar",
+      "x": 0,
+      "z": 0,
+      "w": 4.4,
+      "h": 4.2,
+      "d": 4.4,
+      "material": "backstop_dark",
+      "topCap": "none"
+    },
+    {
+      "type": "bunker",
+      "x": -10.5,
+      "z": -11.5,
+      "w": 4.6,
+      "h": 2.3,
+      "d": 1.8,
+      "material": "bunker_concrete",
+      "topCap": "none"
+    },
+    {
+      "type": "bunker",
+      "x": 10.5,
+      "z": -11.5,
+      "w": 4.6,
+      "h": 2.3,
+      "d": 1.8,
+      "material": "bunker_concrete",
+      "topCap": "none"
+    },
+    {
+      "type": "bunker",
+      "x": -10.5,
+      "z": 11.5,
+      "w": 4.6,
+      "h": 2.3,
+      "d": 1.8,
+      "material": "bunker_concrete",
+      "topCap": "none"
+    },
+    {
+      "type": "bunker",
+      "x": 10.5,
+      "z": 11.5,
+      "w": 4.6,
+      "h": 2.3,
+      "d": 1.8,
+      "material": "bunker_concrete",
+      "topCap": "none"
+    },
+    {
+      "type": "crate",
+      "x": 0,
+      "z": -14,
+      "w": 3.4,
+      "h": 2.2,
+      "d": 2,
+      "material": "wood_crate"
+    },
+    {
+      "type": "crate",
+      "x": 0,
+      "z": 14,
+      "w": 3.4,
+      "h": 2.2,
+      "d": 2,
+      "material": "wood_crate"
+    },
+    {
+      "type": "crate",
+      "x": -13,
+      "z": 0,
+      "w": 2,
+      "h": 2.2,
+      "d": 3.4,
+      "material": "wood_crate"
+    },
+    {
+      "type": "crate",
+      "x": 13,
+      "z": 0,
+      "w": 2,
+      "h": 2.2,
+      "d": 3.4,
+      "material": "wood_crate"
+    },
+    {
+      "type": "wall",
+      "x": 0,
+      "z": -34.5,
+      "w": 12,
+      "h": 4.2,
+      "d": 2.4,
+      "material": "slate_wall",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": 0,
+      "z": 34.5,
+      "w": 12,
+      "h": 4.2,
+      "d": 2.4,
+      "material": "slate_wall",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": -31.5,
+      "z": 0,
+      "w": 2.4,
+      "h": 4.2,
+      "d": 12,
+      "material": "slate_wall",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": 31.5,
+      "z": 0,
+      "w": 2.4,
+      "h": 4.2,
+      "d": 12,
+      "material": "slate_wall",
+      "topCap": "none"
+    },
+    {
+      "type": "crate",
+      "x": 0,
+      "z": -26.5,
+      "w": 2.6,
+      "h": 2.1,
+      "d": 2,
+      "material": "wood_crate"
+    },
+    {
+      "type": "crate",
+      "x": 0,
+      "z": 26.5,
+      "w": 2.6,
+      "h": 2.1,
+      "d": 2,
+      "material": "wood_crate"
+    },
+    {
+      "type": "crate",
+      "x": -24.5,
+      "z": 0,
+      "w": 2,
+      "h": 2.1,
+      "d": 2.6,
+      "material": "wood_crate"
+    },
+    {
+      "type": "crate",
+      "x": 24.5,
+      "z": 0,
+      "w": 2,
+      "h": 2.1,
+      "d": 2.6,
+      "material": "wood_crate"
+    },
+    {
+      "type": "wall",
+      "x": -19,
+      "z": -32.5,
+      "w": 2.6,
+      "h": 4.5,
+      "d": 11,
+      "material": "bunker_concrete",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": -31,
+      "z": -21,
+      "w": 10.6,
+      "h": 4.5,
+      "d": 2.6,
+      "material": "bunker_concrete",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": -31.5,
+      "z": -34.5,
+      "w": 11.4,
+      "h": 4.3,
+      "d": 2.4,
+      "material": "slate_wall",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": -32,
+      "z": -40.5,
+      "w": 2.4,
+      "h": 4.3,
+      "d": 9.6,
+      "material": "bunker_concrete",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": -27.2,
+      "z": -27.8,
+      "w": 2.2,
+      "h": 4.2,
+      "d": 6.4,
+      "material": "slate_wall",
+      "topCap": "none"
+    },
+    {
+      "type": "crate",
+      "x": -38.2,
+      "z": -28.5,
+      "w": 3.4,
+      "h": 2.5,
+      "d": 2.2,
+      "material": "wood_crate"
+    },
+    {
+      "type": "wall",
+      "x": 19,
+      "z": -32.5,
+      "w": 2.6,
+      "h": 4.5,
+      "d": 11,
+      "material": "slate_wall",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": 31,
+      "z": -21,
+      "w": 10.6,
+      "h": 4.5,
+      "d": 2.6,
+      "material": "slate_wall",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": 31.5,
+      "z": -34.5,
+      "w": 11.4,
+      "h": 4.3,
+      "d": 2.4,
+      "material": "bunker_concrete",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": 32,
+      "z": -40.5,
+      "w": 2.4,
+      "h": 4.3,
+      "d": 9.6,
+      "material": "slate_wall",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": 27.2,
+      "z": -27.8,
+      "w": 2.2,
+      "h": 4.2,
+      "d": 6.4,
+      "material": "bunker_concrete",
+      "topCap": "none"
+    },
+    {
+      "type": "crate",
+      "x": 38.2,
+      "z": -28.5,
+      "w": 3.4,
+      "h": 2.5,
+      "d": 2.2,
+      "material": "wood_crate"
+    },
+    {
+      "type": "wall",
+      "x": -19,
+      "z": 32.5,
+      "w": 2.6,
+      "h": 4.5,
+      "d": 11,
+      "material": "slate_wall",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": -31,
+      "z": 21,
+      "w": 10.6,
+      "h": 4.5,
+      "d": 2.6,
+      "material": "slate_wall",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": -31.5,
+      "z": 34.5,
+      "w": 11.4,
+      "h": 4.3,
+      "d": 2.4,
+      "material": "bunker_concrete",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": -32,
+      "z": 40.5,
+      "w": 2.4,
+      "h": 4.3,
+      "d": 9.6,
+      "material": "slate_wall",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": -27.2,
+      "z": 27.8,
+      "w": 2.2,
+      "h": 4.2,
+      "d": 6.4,
+      "material": "bunker_concrete",
+      "topCap": "none"
+    },
+    {
+      "type": "crate",
+      "x": -38.2,
+      "z": 28.5,
+      "w": 3.4,
+      "h": 2.5,
+      "d": 2.2,
+      "material": "wood_crate"
+    },
+    {
+      "type": "wall",
+      "x": 19,
+      "z": 32.5,
+      "w": 2.6,
+      "h": 4.5,
+      "d": 11,
+      "material": "bunker_concrete",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": 31,
+      "z": 21,
+      "w": 10.6,
+      "h": 4.5,
+      "d": 2.6,
+      "material": "bunker_concrete",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": 31.5,
+      "z": 34.5,
+      "w": 11.4,
+      "h": 4.3,
+      "d": 2.4,
+      "material": "slate_wall",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": 32,
+      "z": 40.5,
+      "w": 2.4,
+      "h": 4.3,
+      "d": 9.6,
+      "material": "bunker_concrete",
+      "topCap": "none"
+    },
+    {
+      "type": "wall",
+      "x": 27.2,
+      "z": 27.8,
+      "w": 2.2,
+      "h": 4.2,
+      "d": 6.4,
+      "material": "slate_wall",
+      "topCap": "none"
+    },
+    {
+      "type": "crate",
+      "x": 38.2,
+      "z": 28.5,
+      "w": 3.4,
+      "h": 2.5,
+      "d": 2.2,
+      "material": "wood_crate"
+    }
+  ],
+  "playerSpawn": {
+    "x": 0,
+    "z": 44,
+    "rotY": 0
+  },
+  "ffaSpawns": [
+    {
+      "x": -23.2,
+      "z": -26.8,
+      "rotY": 0.71
+    },
+    {
+      "x": -39.8,
+      "z": -24.5,
+      "rotY": 1.02
+    },
+    {
+      "x": -24.2,
+      "z": -42.5,
+      "rotY": 0.52
+    },
+    {
+      "x": -39.5,
+      "z": -42.5,
+      "rotY": 0.75
+    },
+    {
+      "x": 23.2,
+      "z": -26.8,
+      "rotY": -0.71
+    },
+    {
+      "x": 39.8,
+      "z": -24.5,
+      "rotY": -1.02
+    },
+    {
+      "x": 24.2,
+      "z": -42.5,
+      "rotY": -0.52
+    },
+    {
+      "x": 39.5,
+      "z": -42.5,
+      "rotY": -0.75
+    },
+    {
+      "x": -23.2,
+      "z": 26.8,
+      "rotY": 2.43
+    },
+    {
+      "x": -39.8,
+      "z": 24.5,
+      "rotY": 2.12
+    },
+    {
+      "x": -24.2,
+      "z": 42.5,
+      "rotY": 2.62
+    },
+    {
+      "x": -39.5,
+      "z": 42.5,
+      "rotY": 2.39
+    },
+    {
+      "x": 23.2,
+      "z": 26.8,
+      "rotY": -2.43
+    },
+    {
+      "x": 39.8,
+      "z": 24.5,
+      "rotY": -2.12
+    },
+    {
+      "x": 24.2,
+      "z": 42.5,
+      "rotY": -2.62
+    },
+    {
+      "x": 39.5,
+      "z": 42.5,
+      "rotY": -2.39
+    },
+    {
+      "x": 0,
+      "z": -42.5,
+      "rotY": 0
+    },
+    {
+      "x": 0,
+      "z": 42.5,
+      "rotY": -3.14
+    },
+    {
+      "x": -38.5,
+      "z": 0,
+      "rotY": 1.57
+    },
+    {
+      "x": 38.5,
+      "z": 0,
+      "rotY": -1.57
+    }
+  ],
+  "laneWaypoints": {
+    "left": {
+      "ally": [
+        [
+          -39.5,
+          42.5
+        ],
+        [
+          -24.2,
+          42.5
+        ],
+        [
+          -23.2,
+          26.8
+        ],
+        [
+          -38.5,
+          0
+        ],
+        [
+          -23.2,
+          -26.8
+        ],
+        [
+          -24.2,
+          -42.5
+        ],
+        [
+          -39.5,
+          -42.5
+        ]
+      ],
+      "enemy": [
+        [
+          -39.5,
+          -42.5
+        ],
+        [
+          -24.2,
+          -42.5
+        ],
+        [
+          -23.2,
+          -26.8
+        ],
+        [
+          -38.5,
+          0
+        ],
+        [
+          -23.2,
+          26.8
+        ],
+        [
+          -24.2,
+          42.5
+        ],
+        [
+          -39.5,
+          42.5
+        ]
+      ]
+    },
+    "mid": {
+      "ally": [
+        [
+          0,
+          42.5
+        ],
+        [
+          -10.5,
+          17
+        ],
+        [
+          -6.5,
+          6.5
+        ],
+        [
+          6.5,
+          -6.5
+        ],
+        [
+          10.5,
+          -17
+        ],
+        [
+          0,
+          -42.5
+        ]
+      ],
+      "enemy": [
+        [
+          0,
+          -42.5
+        ],
+        [
+          10.5,
+          -17
+        ],
+        [
+          6.5,
+          -6.5
+        ],
+        [
+          -6.5,
+          6.5
+        ],
+        [
+          -10.5,
+          17
+        ],
+        [
+          0,
+          42.5
+        ]
+      ]
+    },
+    "right": {
+      "ally": [
+        [
+          39.5,
+          42.5
+        ],
+        [
+          24.2,
+          42.5
+        ],
+        [
+          23.2,
+          26.8
+        ],
+        [
+          38.5,
+          0
+        ],
+        [
+          23.2,
+          -26.8
+        ],
+        [
+          24.2,
+          -42.5
+        ],
+        [
+          39.5,
+          -42.5
+        ]
+      ],
+      "enemy": [
+        [
+          39.5,
+          -42.5
+        ],
+        [
+          24.2,
+          -42.5
+        ],
+        [
+          23.2,
+          -26.8
+        ],
+        [
+          38.5,
+          0
+        ],
+        [
+          23.2,
+          26.8
+        ],
+        [
+          24.2,
+          42.5
+        ],
+        [
+          39.5,
+          42.5
+        ]
+      ]
+    }
+  },
+  "navGridConfig": {
+    "cellSize": 1.5,
+    "agentRadius": 0.55
+  },
+  "allySpawns": [
+    {
+      "x": 0,
+      "z": 44,
+      "rotY": 0
+    },
+    {
+      "x": -5,
+      "z": 44,
+      "rotY": 0
+    },
+    {
+      "x": 5,
+      "z": 44,
+      "rotY": 0
+    },
+    {
+      "x": -10,
+      "z": 44,
+      "rotY": 0
+    },
+    {
+      "x": 10,
+      "z": 44,
+      "rotY": 0
+    },
+    {
+      "x": -15,
+      "z": 43,
+      "rotY": 0
+    },
+    {
+      "x": 15,
+      "z": 43,
+      "rotY": 0
+    },
+    {
+      "x": -24,
+      "z": 43,
+      "rotY": 0
+    },
+    {
+      "x": 24,
+      "z": 43,
+      "rotY": 0
+    },
+    {
+      "x": -39,
+      "z": 43,
+      "rotY": 0
+    }
+  ],
+  "enemySpawns": [
+    {
+      "x": 0,
+      "z": -44,
+      "rotY": 3.141592653589793
+    },
+    {
+      "x": -5,
+      "z": -44,
+      "rotY": 3.141592653589793
+    },
+    {
+      "x": 5,
+      "z": -44,
+      "rotY": 3.141592653589793
+    },
+    {
+      "x": -10,
+      "z": -44,
+      "rotY": 3.141592653589793
+    },
+    {
+      "x": 10,
+      "z": -44,
+      "rotY": 3.141592653589793
+    },
+    {
+      "x": -15,
+      "z": -43,
+      "rotY": 3.141592653589793
+    },
+    {
+      "x": 15,
+      "z": -43,
+      "rotY": 3.141592653589793
+    },
+    {
+      "x": -24,
+      "z": -43,
+      "rotY": 3.141592653589793
+    },
+    {
+      "x": 24,
+      "z": -43,
+      "rotY": 3.141592653589793
+    },
+    {
+      "x": 39,
+      "z": -43,
+      "rotY": 3.141592653589793
+    }
+  ],
+  "buyBarriers": [
+    {
+      "team": "ally",
+      "x": 0,
+      "z": 37.5,
+      "width": 88,
+      "height": 4,
+      "colliderMinX": -44,
+      "colliderMaxX": 44,
+      "colliderMinZ": 37,
+      "colliderMaxZ": 38
+    },
+    {
+      "team": "enemy",
+      "x": 0,
+      "z": -37.5,
+      "width": 88,
+      "height": 4,
+      "colliderMinX": -44,
+      "colliderMaxX": 44,
+      "colliderMinZ": -38,
+      "colliderMaxZ": -37
+    }
+  ]
+}

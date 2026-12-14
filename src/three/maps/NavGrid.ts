@@ -1,12 +1,7 @@
 import * as THREE from 'three';
-import type { BoxCollider } from './FrozenMap';
+import type { BoxCollider, MapBounds } from './MapSchema';
 
-export interface MapBounds {
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-}
+export type { MapBounds };
 
 const SQRT2 = Math.SQRT2;
 const DIRS: readonly [number, number, number][] = [
