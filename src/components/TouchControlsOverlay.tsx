@@ -175,6 +175,8 @@ export const TouchControlsOverlay: React.FC<TouchControlsOverlayProps> = ({
           <span style={{ color: '#fde047', fontWeight: 800 }}>
             {telemetry.mode === 'gungame'
               ? `★${telemetry.gunGamePlayerPoints}đ · LV${telemetry.gunGameLevel}/${telemetry.gunGameMaxLevel}`
+              : telemetry.mode === 'awp'
+              ? `🎯 ${telemetry.killsCount} mạng`
               : `$${telemetry.creds.toLocaleString()}`}
           </span>
         </div>

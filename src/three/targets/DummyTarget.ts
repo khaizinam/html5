@@ -57,14 +57,19 @@ export class DummyTarget {
   private baseY: number;
   private strafeAmplitude: number;
   private strafeSpeed: number;
-  private patrolTime: number;
+  private patrolOffset = 0;
+  private patrolDir: 1 | -1 = 1;
+  private patrolPauseTimer = 0;
+  private walkCycle = 0;
 
   constructor(config: BotPatrolConfig) {
     this.baseX = config.x;
     this.baseY = config.y ?? 0;
     this.strafeAmplitude = config.strafeAmplitude ?? 0;
     this.strafeSpeed = config.strafeSpeed ?? 1.4;
-    this.patrolTime = config.phaseOffset ?? 0;
+    const initPhase = config.phaseOffset ?? 0;
+    this.patrolOffset = Math.sin(initPhase) * this.strafeAmplitude;
+    this.patrolDir = Math.cos(initPhase) >= 0 ? 1 : -1;
     this.weaponId = config.weaponId ?? 'vandal';
 
     this.group.position.set(config.x, this.baseY, config.z);
@@ -222,16 +227,34 @@ export class DummyTarget {
 
     if (this.state === 'ALIVE') {
       if (this.strafeAmplitude > 0) {
-        const tagSpeedFactor = this.hitTagTimer > 0 ? 0.35 : 1.0;
-        this.patrolTime += dt * this.strafeSpeed * tagSpeedFactor;
-        const offsetX = Math.sin(this.patrolTime) * this.strafeAmplitude;
-        const speedNorm = Math.abs(Math.cos(this.patrolTime));
-        this.group.position.x = this.baseX + offsetX;
+        if (this.patrolPauseTimer > 0) {
+          // Dừng lại một nhịp ở đầu mút trước khi quay ngược lại để dễ tập bắn
+          this.patrolPauseTimer = Math.max(0, this.patrolPauseTimer - dt);
+          this.leftLegPivot.rotation.z *= 0.8;
+          this.rightLegPivot.rotation.z *= 0.8;
+          this.group.position.y = this.baseY;
+        } else {
+          const tagSpeedFactor = this.hitTagTimer > 0 ? 0.35 : 1.0;
+          const moveSpeed = Math.max(1.6, this.strafeAmplitude * this.strafeSpeed * 0.72);
+          this.patrolOffset += this.patrolDir * moveSpeed * tagSpeedFactor * dt;
 
-        const legSwing = Math.sin(this.patrolTime * 5.2) * 0.28 * (0.35 + speedNorm * 0.65);
-        this.leftLegPivot.rotation.z = legSwing;
-        this.rightLegPivot.rotation.z = -legSwing;
-        this.group.position.y = this.baseY + Math.abs(Math.cos(this.patrolTime * 5.2)) * 0.03;
+          if (this.patrolOffset >= this.strafeAmplitude) {
+            this.patrolOffset = this.strafeAmplitude;
+            this.patrolDir = -1;
+            this.patrolPauseTimer = 0.85 + Math.random() * 0.35;
+          } else if (this.patrolOffset <= -this.strafeAmplitude) {
+            this.patrolOffset = -this.strafeAmplitude;
+            this.patrolDir = 1;
+            this.patrolPauseTimer = 0.85 + Math.random() * 0.35;
+          }
+
+          this.group.position.x = this.baseX + this.patrolOffset;
+          this.walkCycle += dt * 7.5 * tagSpeedFactor;
+          const legSwing = Math.sin(this.walkCycle) * 0.26;
+          this.leftLegPivot.rotation.z = legSwing;
+          this.rightLegPivot.rotation.z = -legSwing;
+          this.group.position.y = this.baseY + Math.abs(Math.cos(this.walkCycle)) * 0.025;
+        }
       }
       return;
     }

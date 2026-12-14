@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { MinimapOverlay } from '../components/MinimapOverlay';
 import { ScoreboardOverlay } from '../components/ScoreboardOverlay';
 import { ShopModal } from '../components/ShopModal';
@@ -38,7 +38,16 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
 }) => {
   const navigate = useNavigate();
   const params = useParams<{ mapId?: string }>();
+  const [searchParams] = useSearchParams();
   const targetMapId = params.mapId ?? defaultMapId ?? 'tr_practice';
+  const rawModeParam = searchParams.get('mode');
+  const queryModeOverride: GameMode | null =
+    rawModeParam === 'match' ||
+    rawModeParam === 'gungame' ||
+    rawModeParam === 'awp' ||
+    rawModeParam === 'practice'
+      ? rawModeParam
+      : null;
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -50,11 +59,14 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
 
   const mode: GameMode =
     loadedMap?.mode ??
+    queryModeOverride ??
     (targetMapId === 'tr_practice'
       ? 'practice'
-      : targetMapId === 'gg_gungame'
+      : targetMapId === 'de_construction'
       ? 'gungame'
       : 'match');
+  const isTeamMode = mode === 'match';
+  const isFfaMode = mode === 'gungame' || mode === 'awp';
 
   const cameraPointerId = useRef<number | null>(null);
   const lastPointer = useRef({ x: 0, y: 0 });
@@ -121,7 +133,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
     ammoInMag: 12,
     reserveAmmo: 36,
     magazineSize: 12,
-    isInfiniteAmmo: mode === 'gungame',
+    isInfiniteAmmo: mode === 'practice' || mode === 'gungame' || mode === 'awp',
     isMelee: false,
     canAim: false,
     hideHipCrosshair: false,
@@ -203,7 +215,10 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
     loadMapById(targetMapId)
       .then((mapDef) => {
         if (cancelled) return;
-        setLoadedMap(mapDef);
+        const effectiveDef: MapDefinition = queryModeOverride
+          ? { ...mapDef, mode: queryModeOverride }
+          : mapDef;
+        setLoadedMap(effectiveDef);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -215,7 +230,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [targetMapId, reloadNonce]);
+  }, [targetMapId, queryModeOverride, reloadNonce]);
 
   // Bước 2: Khi dữ liệu map đã nạp xong, dựng vật thể lên ArenaEngine và giải phóng hoàn toàn khi rời map
   useEffect(() => {
@@ -995,6 +1010,8 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
                 ? telemetry.gunGameKillsAtLevel === 0 && telemetry.gunGameLevel > 1
                   ? 'Hạ gục! +FULL Máu & Giáp • ★ +1 ĐIỂM & Lên cấp cả phòng!'
                   : `Hạ gục (${telemetry.gunGameKillsAtLevel}/${telemetry.gunGameKillsPerLevel}) • +FULL Máu & Giáp`
+                : mode === 'awp'
+                ? `Hạ gục AWP! (${telemetry.killsCount} mạng) • +FULL Máu & Giáp`
                 : 'Hạ gục! +$300'
               : `Địch: ${lastHit.targetHp} Máu | ${lastHit.targetArmor} Giáp`}
           </div>
@@ -1015,7 +1032,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
         }}
         onPointerDown={(e) => e.stopPropagation()}
       >
-        {mode !== 'gungame' && (
+        {mode !== 'gungame' && mode !== 'awp' && (
           <button
             type="button"
             className="hud-link-btn"
@@ -1035,7 +1052,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
           className="hud-link-btn"
           onClick={() => setIsScoreboardPinned((v) => !v)}
         >
-          {mode === 'gungame' ? '[TAB] Xếp hạng' : '[TAB] Bảng điểm'}
+          {isFfaMode ? '[TAB] Xếp hạng' : '[TAB] Bảng điểm'}
         </button>
         <button type="button" className="hud-link-btn" onClick={() => navigate('/')}>
           Menu
@@ -1102,7 +1119,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
         </div>
       )}
 
-      {/* TRÊN GIỮA (Chế độ Tăng Cấp 5 người • 9 cấp đồng bộ): Đồng hồ, Cấp toàn phòng, Mạng cấp này & Điểm */}
+      {/* TRÊN GIỮA (Chế độ Tăng Tiến 5 người • 9 cấp đồng bộ — không giới hạn thời gian) */}
       {mode === 'gungame' && (
         <div
           className="hud-soft-scoreboard"
@@ -1116,12 +1133,8 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
             borderColor: 'rgba(245, 158, 11, 0.55)'
           }}
         >
-          <span style={{ color: '#fde68a', fontWeight: 900 }}>
-            ⏱ {formatTime(telemetry.roundTimeLeftSec)}
-          </span>
-          <span style={{ opacity: 0.45 }}>|</span>
           <span style={{ color: '#fbbf24', fontWeight: 900 }}>
-            CẤP {telemetry.gunGameLevel}/{telemetry.gunGameMaxLevel}
+            🔥 CẤP {telemetry.gunGameLevel}/{telemetry.gunGameMaxLevel}
           </span>
           <span style={{ fontWeight: 800, color: '#f8fafc' }}>{telemetry.weaponName}</span>
           <span style={{ fontSize: 12, fontWeight: 900, color: '#4ade80' }}>
@@ -1131,11 +1144,18 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
           <span style={{ fontSize: 12, fontWeight: 900, color: '#fde047' }}>
             ★ {telemetry.gunGamePlayerPoints} điểm
           </span>
-          {telemetry.gunGameNextWeaponName && (
+          {telemetry.gunGameNextWeaponName ? (
             <>
               <span style={{ opacity: 0.45 }}>•</span>
               <span style={{ fontSize: 12, color: '#93c5fd', fontWeight: 800 }}>
                 Tiếp: {telemetry.gunGameNextWeaponName}
+              </span>
+            </>
+          ) : (
+            <>
+              <span style={{ opacity: 0.45 }}>•</span>
+              <span style={{ fontSize: 12, color: '#4ade80', fontWeight: 800 }}>
+                Cấp cuối! Đủ 4 mạng kết thúc trận
               </span>
             </>
           )}
@@ -1169,16 +1189,54 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
           </div>
         )}
 
-      {/* TRÊN PHẢI (dưới nút cài đặt): Bảng Top 3 Điểm Trực tiếp chế độ Tăng Cấp */}
-      {mode === 'gungame' &&
+      {/* TRÊN GIỮA (Chế độ Đấu AWP 1 vs 4): Đồng hồ 1p30, mốc 30 mạng & đạn vô hạn */}
+      {mode === 'awp' && (
+        <div
+          className="hud-soft-scoreboard"
+          style={{
+            position: 'absolute',
+            top: 12,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 20,
+            pointerEvents: 'none',
+            borderColor: 'rgba(168, 85, 247, 0.6)'
+          }}
+        >
+          <span style={{ color: '#e9d5ff', fontWeight: 900 }}>
+            ⏱ {formatTime(telemetry.roundTimeLeftSec)}
+          </span>
+          <span style={{ opacity: 0.45 }}>|</span>
+          <span style={{ color: '#c084fc', fontWeight: 900 }}>🎯 ĐẤU AWP (1 VS 4)</span>
+          <span style={{ opacity: 0.45 }}>|</span>
+          <span style={{ fontWeight: 900, color: '#fde047' }}>
+            {telemetry.killsCount} / 30 mạng
+          </span>
+          <span style={{ opacity: 0.45 }}>•</span>
+          <span style={{ fontSize: 12, fontWeight: 800, color: '#93c5fd' }}>Đạn ∞</span>
+        </div>
+      )}
+
+      {/* TRÊN PHẢI (dưới nút cài đặt): Bảng Top 3 Trực tiếp chế độ Tăng Tiến & Đấu AWP */}
+      {isFfaMode &&
         loadedMap &&
         telemetry.gunGameTop3.length > 0 &&
         !isShopOpen &&
         !isPauseOpen &&
         !showScoreboard &&
         telemetry.matchPhase !== 'MATCH_END' && (
-          <div className="gg-top3-widget">
-            <div className="gg-top3-title">🏆 TOP 3 ĐIỂM CAO NHẤT</div>
+          <div
+            className="gg-top3-widget"
+            style={
+              mode === 'awp' ? { borderColor: 'rgba(168, 85, 247, 0.5)' } : undefined
+            }
+          >
+            <div
+              className="gg-top3-title"
+              style={mode === 'awp' ? { color: '#d8b4fe' } : undefined}
+            >
+              {mode === 'awp' ? '🎯 TOP 3 ĐẤU AWP' : '🏆 TOP 3 ĐIỂM CAO NHẤT'}
+            </div>
             {telemetry.gunGameTop3.map((entry, idx) => (
               <div
                 key={entry.id}
@@ -1187,15 +1245,17 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
                 <span className="gg-top3-medal">{['🥇', '🥈', '🥉'][idx]}</span>
                 <span className="gg-top3-name">{entry.name}</span>
                 <span className="gg-top3-lvl">
-                  ★ {entry.points}đ ({entry.killsAtLevel}/{entry.killsRequired})
+                  {mode === 'awp'
+                    ? `${entry.points} mạng`
+                    : `★ ${entry.points}đ (${entry.killsAtLevel}/${entry.killsRequired})`}
                 </span>
               </div>
             ))}
           </div>
         )}
 
-      {/* TRÊN GIỮA (Chế độ 10v10): Round, Đồng hồ 2 phút, Số người còn sống & Tỉ số */}
-      {mode === 'match' && (
+      {/* TRÊN GIỮA (Chế độ Sinh Tử 10v10): Round, Đồng hồ 2 phút, Số người sống & Tỉ số */}
+      {isTeamMode && (
         <div
           className="hud-soft-scoreboard"
           style={{
@@ -1212,7 +1272,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
           </span>
           <span style={{ opacity: 0.55 }}>|</span>
           <span style={{ fontWeight: 800 }}>{telemetry.allyScore}</span>
-          <span style={{ opacity: 0.75, fontSize: 12, padding: '0 6px' }}>
+          <span style={{ opacity: 0.78, fontSize: 12, padding: '0 6px' }}>
             {telemetry.matchPhase === 'BUY_PHASE'
               ? `R${telemetry.roundNumber}/${telemetry.maxRounds} • MUA ĐỒ ${telemetry.buyTimeLeftSec}s`
               : `R${telemetry.roundNumber}/${telemetry.maxRounds} • ${formatTime(telemetry.roundTimeLeftSec)}`}
@@ -1313,6 +1373,8 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
             <span style={{ fontSize: 16, fontWeight: 800, color: 'rgba(253, 224, 71, 0.88)' }}>
               {mode === 'gungame'
                 ? `★ ${telemetry.gunGamePlayerPoints}đ • LV ${telemetry.gunGameLevel}/${telemetry.gunGameMaxLevel}`
+                : mode === 'awp'
+                ? `🎯 ${telemetry.killsCount} mạng`
                 : `$${telemetry.creds.toLocaleString()}`}
             </span>
             <span
@@ -1332,7 +1394,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
             <b>{telemetry.weaponName}</b> • [Q] Đổi nhanh
             {telemetry.canDropActiveWeapon ? ' • [G] Vứt súng' : ''}
           </div>
-          {mode === 'gungame' ? (
+          {mode === 'gungame' || mode === 'awp' ? (
             <div className="hud-slots-bar">
               <span className={`hud-slot-chip ${telemetry.activeSlot === 'melee' ? 'active' : ''}`}>
                 [1] Dao
@@ -1499,8 +1561,8 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
           </div>
         )}
 
-      {/* GIAI ĐOẠN CHUẨN BỊ 18s & ĐẾM NGƯỢC CUỐI ROUND: Chữ to ở giữa màn hình, tự ẩn khi mở Shop */}
-      {mode === 'match' &&
+      {/* GIAI ĐOẠN CHUẨN BỊ 18s (Sinh Tử 10v10): Chữ to ở giữa màn hình, tự ẩn khi mở Shop */}
+      {isTeamMode &&
         telemetry.matchPhase === 'BUY_PHASE' &&
         !isShopOpen &&
         !isPauseOpen &&
@@ -1521,7 +1583,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
           </div>
         )}
 
-      {(mode === 'match' || mode === 'gungame') &&
+      {(isTeamMode || mode === 'awp') &&
         telemetry.matchPhase === 'PLAYING' &&
         telemetry.roundTimeLeftSec <= 10 &&
         telemetry.roundTimeLeftSec > 0 &&
@@ -1530,14 +1592,14 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
         !showScoreboard && (
           <div className="center-countdown-wrap danger-only">
             <div className="center-countdown-label danger">
-              {mode === 'gungame' ? 'SẮP HẾT GIỜ ĐẤU TĂNG CẤP' : 'SẮP HẾT GIỜ ROUND'}
+              {mode === 'awp' ? 'SẮP HẾT GIỜ ĐẤU AWP' : 'SẮP HẾT GIỜ ROUND'}
             </div>
             <div className="center-countdown-num danger">{telemetry.roundTimeLeftSec}</div>
           </div>
         )}
 
-      {/* ĐẾM NGƯỢC 8 GIÂY HỒI SINH TRONG CHẾ ĐỘ TĂNG CẤP */}
-      {mode === 'gungame' &&
+      {/* ĐẾM NGƯỢC 3 GIÂY HỒI SINH TRONG CHẾ ĐỘ TĂNG TIẾN & ĐẤU AWP (1 VS 4) */}
+      {isFfaMode &&
         !telemetry.playerAlive &&
         telemetry.matchPhase === 'PLAYING' &&
         !isPauseOpen &&
@@ -1546,17 +1608,23 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
             <div className="center-countdown-label">BẠN ĐÃ BỊ HẠ • HỒI SINH AN TOÀN SAU</div>
             <div className="center-countdown-num buy">{telemetry.playerRespawnSec}s</div>
             <div className="center-countdown-sub">
-              Hồi sinh cùng phòng tại{' '}
-              <b>
-                Cấp {telemetry.gunGameLevel}/{telemetry.gunGameMaxLevel}
-              </b>{' '}
-              (vị trí an toàn + 3s bất tử 🛡️)
+              {mode === 'awp' ? (
+                <>Hồi sinh vị trí an toàn + 3s bất tử 🛡️ • AWP đạn vô hạn</>
+              ) : (
+                <>
+                  Hồi sinh cùng phòng tại{' '}
+                  <b>
+                    Cấp {telemetry.gunGameLevel}/{telemetry.gunGameMaxLevel}
+                  </b>{' '}
+                  (vị trí an toàn + 3s bất tử 🛡️)
+                </>
+              )}
             </div>
           </div>
         )}
 
-      {/* THANH THEO DÕI BOT KHI CHẾT TRONG ROUND HOẶC CHỜ HỒI SINH 8S */}
-      {(mode === 'match' || mode === 'gungame') &&
+      {/* THANH THEO DÕI BOT KHI CHẾT TRONG ROUND HOẶC CHỜ HỒI SINH 3S */}
+      {(isTeamMode || isFfaMode) &&
         !telemetry.playerAlive &&
         telemetry.matchPhase === 'PLAYING' && (
         <div
@@ -1602,7 +1670,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
       )}
 
       {/* THÔNG BÁO KẾT THÚC ROUND */}
-      {mode === 'match' && telemetry.matchPhase === 'ROUND_END' && (
+      {isTeamMode && telemetry.matchPhase === 'ROUND_END' && (
         <div
           className="round-banner"
           style={{
@@ -1639,12 +1707,20 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
         </div>
       )}
 
-      {/* BẢNG XẾP HẠNG TOP 3 CHẾ ĐỘ TĂNG CẤP */}
-      {mode === 'gungame' && telemetry.matchPhase === 'MATCH_END' && (
+      {/* BẢNG XẾP HẠNG TOP 3 CHẾ ĐỘ TĂNG TIẾN & ĐẤU AWP (1 VS 4) */}
+      {isFfaMode && telemetry.matchPhase === 'MATCH_END' && (
         <div className="shop-backdrop" onPointerDown={(e) => e.stopPropagation()}>
           <div className="shop-modal" style={{ maxWidth: 560, textAlign: 'center' }}>
-            <div style={{ fontSize: 12, fontWeight: 800, color: '#fbbf24', letterSpacing: '0.08em' }}>
-              KẾT THÚC CHẾ ĐỘ TĂNG CẤP • {(telemetry.mapName || targetMapId).toUpperCase()}
+            <div
+              style={{
+                fontSize: 12,
+                fontWeight: 800,
+                color: mode === 'awp' ? '#c084fc' : '#fbbf24',
+                letterSpacing: '0.08em'
+              }}
+            >
+              {mode === 'awp' ? 'KẾT THÚC ĐẤU SÚNG NHẮM AWP' : 'KẾT THÚC CHẾ ĐỘ TĂNG TIẾN'} •{' '}
+              {(telemetry.mapName || targetMapId).toUpperCase()}
             </div>
             <div
               style={{
@@ -1672,9 +1748,13 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
                     {entry.name}
                     {entry.isPlayer ? ' (Bạn)' : ''}
                   </div>
-                  <div className="gg-podium-level">★ {entry.points} ĐIỂM</div>
+                  <div className="gg-podium-level">
+                    {mode === 'awp' ? `🎯 ${entry.points} MẠNG` : `★ ${entry.points} ĐIỂM`}
+                  </div>
                   <div className="gg-podium-weapon">
-                    Cấp cuối {entry.level}/{entry.maxLevel} • {entry.killsAtLevel}/{entry.killsRequired} mạng
+                    {mode === 'awp'
+                      ? 'AWP • 1 vs 4'
+                      : `Cấp cuối ${entry.level}/${entry.maxLevel} • ${entry.killsAtLevel}/${entry.killsRequired} mạng`}
                   </div>
                 </div>
               ))}
@@ -1690,8 +1770,15 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
                     <b style={{ color: '#f8fafc' }}>
                       #{myRankIdx + 1}/{telemetry.gunGameRankings.length}
                     </b>{' '}
-                    • <b style={{ color: '#fbbf24' }}>★ {me.points} điểm</b> ({me.killsAtLevel}/
-                    {me.killsRequired} mạng ở Cấp {me.level}/{me.maxLevel})
+                    •{' '}
+                    {mode === 'awp' ? (
+                      <b style={{ color: '#c084fc' }}>{me.points} mạng hạ gục</b>
+                    ) : (
+                      <>
+                        <b style={{ color: '#fbbf24' }}>★ {me.points} điểm</b> ({me.killsAtLevel}/
+                        {me.killsRequired} mạng ở Cấp {me.level}/{me.maxLevel})
+                      </>
+                    )}
                   </div>
                 );
               }
@@ -1704,7 +1791,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
                 className="btn-pill btn-primary"
                 onClick={() => engineRef.current?.restartMatch()}
               >
-                Chơi Lại (5 Phút)
+                {mode === 'awp' ? 'Chơi Lại (1p30 / 30 mạng)' : 'Chơi Lại (9 Cấp)'}
               </button>
               <button
                 type="button"
@@ -1718,12 +1805,12 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
         </div>
       )}
 
-      {/* BẢNG TỔNG KẾT SAU 5 ROUND */}
-      {mode === 'match' && telemetry.matchPhase === 'MATCH_END' && (
+      {/* BẢNG TỔNG KẾT SAU 5 ROUND (Sinh Tử 10v10) */}
+      {isTeamMode && telemetry.matchPhase === 'MATCH_END' && (
         <div className="shop-backdrop" onPointerDown={(e) => e.stopPropagation()}>
           <div className="shop-modal" style={{ maxWidth: 460, textAlign: 'center' }}>
             <div style={{ fontSize: 12, fontWeight: 800, color: '#38bdf8', letterSpacing: '0.08em' }}>
-              KẾT THÚC 5 ROUND • {(telemetry.mapName || targetMapId).toUpperCase()}
+              SINH TỬ • KẾT THÚC 5 ROUND • {(telemetry.mapName || targetMapId).toUpperCase()}
             </div>
             <div
               style={{
@@ -1936,8 +2023,8 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
         />
       )}
 
-      {/* Menu Shop (B) — Không dùng trong chế độ Tăng Cấp */}
-      {isShopOpen && mode !== 'gungame' && (
+      {/* Menu Shop (B) — Chỉ dùng trong chế độ Tập luyện & Sinh Tử */}
+      {isShopOpen && (mode === 'practice' || mode === 'match') && (
         <ShopModal
           mode={mode}
           creds={telemetry.creds}

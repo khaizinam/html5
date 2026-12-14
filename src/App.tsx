@@ -153,7 +153,7 @@ export const App: React.FC = () => {
           element={
             <ArenaPage
               appearance={appearance}
-              defaultMapId="gg_gungame"
+              defaultMapId="de_construction"
               controlSettings={controlSettings}
               onChangeControlSettings={handleControlSettingsChange}
             />

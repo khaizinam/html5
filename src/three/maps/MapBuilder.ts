@@ -221,9 +221,9 @@ export function buildMapFromDefinition(definition: MapDefinition): BuiltMapRunti
     };
   }
 
-  // 6. Khởi tạo NavGrid cho cả map đấu đội (match) và Tăng Cấp (gungame)
+  // 6. Khởi tạo NavGrid cho các chế độ chiến đấu (Sinh Tử, Tăng Tiến, Đấu AWP)
   const navGrid =
-    definition.mode === 'match' || definition.mode === 'gungame'
+    definition.mode === 'match' || definition.mode === 'gungame' || definition.mode === 'awp'
       ? new NavGrid(
           colliders,
           definition.bounds,

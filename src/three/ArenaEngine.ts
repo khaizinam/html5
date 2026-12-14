@@ -25,7 +25,7 @@ import {
 } from './weapons/weaponConfigs';
 
 export type CameraViewMode = 'fps' | 'tps';
-export type GameMode = 'practice' | 'match' | 'gungame';
+export type GameMode = 'practice' | 'match' | 'gungame' | 'awp';
 export type MatchPhase = 'BUY_PHASE' | 'PLAYING' | 'ROUND_END' | 'MATCH_END';
 
 export const GUN_GAME_LADDER: WeaponId[] = [
@@ -273,7 +273,8 @@ const KILL_FEED_LIFETIME_MS = 6500;
 const EQUIP_DRAW_SECONDS = 0.4;
 const HEAVY_KNIFE_DAMAGE = 150;
 const HEAVY_KNIFE_RECOVERY_SEC = 1.15;
-const GUN_GAME_DURATION_SEC = 300;
+const AWP_DURATION_SEC = 90;
+const AWP_KILL_LIMIT = 30;
 const GUN_GAME_RESPAWN_SEC = 3;
 const GUN_GAME_INVULN_SEC = 3;
 const GUN_GAME_BOT_COUNT = 4;
@@ -645,6 +646,48 @@ export class ArenaEngine {
     this.laneWaypoints = null;
   }
 
+  private isTeamMode(): boolean {
+    return this.mode === 'match';
+  }
+
+  private isFfaMode(): boolean {
+    return this.mode === 'gungame' || this.mode === 'awp';
+  }
+
+  private hasInfiniteReserveAmmo(): boolean {
+    return this.mode === 'practice' || this.isFfaMode();
+  }
+
+  private applyAwpOnlyLoadoutToPlayer(withDrawDelay = false): void {
+    const opCfg = WEAPON_CONFIGS.operator;
+    this.primaryWeapon = 'operator';
+    this.sidearmWeapon = null;
+    this.activeSlot = 'primary';
+    this.previousSlot = 'melee';
+    this.weapon = opCfg;
+    this.ammoMap = { operator: opCfg.magazineSize };
+    this.reserveMap = { operator: 999 };
+    this.ammoInMag = opCfg.magazineSize;
+    this.reserveAmmo = 999;
+    this.playerHp = this.playerMaxHp;
+    this.playerMaxArmor = 50;
+    this.playerArmor = 50;
+    this.armorTier = 'heavy';
+    this.isReloading = false;
+    this.reloadTimer = 0;
+    this.boltCycleTimer = 0;
+    this.spinUpTimer = 0;
+    this.spinSoundPlayed = false;
+    this.isAiming = false;
+    this.sprayShotIndex = 0;
+    this.recoilPitchRad = 0;
+    this.recoilYawRad = 0;
+    this.equipTimer = withDrawDelay ? EQUIP_DRAW_SECONDS : 0;
+    this.fpsViewmodel.setWeapon('operator');
+    this.character.setWeapon('operator');
+    this.applyViewModeVisibility();
+  }
+
   /**
    * Nạp một MapDefinition đã tải ngoài vào lõi game và dựng toàn bộ vật thể + thực thể của map đó.
    */
@@ -697,14 +740,14 @@ export class ArenaEngine {
     this.activeSlot = 'sidearm';
     this.previousSlot = null;
     this.weapon = WEAPON_CONFIGS.classic;
+    const initClassicReserve = this.hasInfiniteReserveAmmo()
+      ? 999
+      : Math.max(0, WEAPON_CONFIGS.classic.totalMagazines - 1) *
+        WEAPON_CONFIGS.classic.magazineSize;
     this.ammoMap = { classic: WEAPON_CONFIGS.classic.magazineSize };
-    this.reserveMap = {
-      classic:
-        Math.max(0, WEAPON_CONFIGS.classic.totalMagazines - 1) *
-        WEAPON_CONFIGS.classic.magazineSize
-    };
+    this.reserveMap = { classic: initClassicReserve };
     this.ammoInMag = WEAPON_CONFIGS.classic.magazineSize;
-    this.reserveAmmo = this.reserveMap.classic ?? 36;
+    this.reserveAmmo = initClassicReserve;
     this.isReloading = false;
     this.reloadTimer = 0;
     this.equipTimer = 0;
@@ -738,7 +781,11 @@ export class ArenaEngine {
     this.roundEndReason = '';
     this.roundRewardCreds = 0;
     this.roundTimeLeftSec =
-      this.mode === 'gungame' ? GUN_GAME_DURATION_SEC : ROUND_DURATION_SEC;
+      this.mode === 'awp'
+        ? AWP_DURATION_SEC
+        : this.mode === 'gungame'
+        ? 0
+        : ROUND_DURATION_SEC;
     this.gunGameGlobalLevel = 1;
     this.gunGameProgress.clear();
     this.gunGameBannerText = '';
@@ -750,7 +797,7 @@ export class ArenaEngine {
 
     let initialPlayerSpawn: SpawnPoint = built.playerSpawn;
 
-    if (this.mode === 'match') {
+    if (this.isTeamMode()) {
       this.matchPhase = 'BUY_PHASE';
       this.buyTimeLeftSec = BUY_DURATION_SEC;
       this.buyBarrierGroup.visible = true;
@@ -801,12 +848,12 @@ export class ArenaEngine {
         // Phân bổ 4 Mid (ưu tiên súng bắn xa ngon nhất) - 3 Trái - 3 Phải ngay đầu Round 1
         this.assignLanesByWeaponPriority(false);
       }
-    } else if (this.mode === 'gungame') {
+    } else if (this.isFfaMode()) {
       this.matchPhase = 'PLAYING';
       this.buyTimeLeftSec = 0;
       this.buyBarrierGroup.visible = false;
 
-      // Xáo trộn các điểm hồi sinh FFA để 10 người (Bạn + 9 Bot) rải đều an toàn trên toàn bản đồ
+      // Xáo trộn các điểm hồi sinh FFA để 5 người (Bạn + 4 Bot) rải đều an toàn trên toàn bản đồ
       const pool = [...this.ffaSpawns];
       for (let i = pool.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -827,7 +874,13 @@ export class ArenaEngine {
         reachedAtMs: nowMs
       });
       this.playerInvulnTimer = GUN_GAME_INVULN_SEC;
-      this.applyGunGameWeaponToPlayer(1, true, false);
+
+      const startWeaponId: WeaponId = this.mode === 'awp' ? 'operator' : GUN_GAME_LADDER[0];
+      if (this.mode === 'awp') {
+        this.applyAwpOnlyLoadoutToPlayer(false);
+      } else {
+        this.applyGunGameWeaponToPlayer(1, true, false);
+      }
 
       const lanes: LaneId[] = ['left', 'mid', 'right'];
       if (built.laneWaypoints) {
@@ -848,7 +901,10 @@ export class ArenaEngine {
             i + 1,
             this.botDifficulty
           );
-          bot.respawnForGunGame(sp.x, sp.z, sp.rotY, GUN_GAME_LADDER[0], lane);
+          if (this.mode === 'awp') {
+            bot.awpOnlyMode = true;
+          }
+          bot.respawnForGunGame(sp.x, sp.z, sp.rotY, startWeaponId, lane);
           this.combatBots.push(bot);
           this.targetsGroup.add(bot.group);
           this.gunGameProgress.set(botId, {
@@ -962,7 +1018,7 @@ export class ArenaEngine {
       }
     ];
 
-    if (this.mode === 'match') {
+    if (this.isTeamMode()) {
       for (const bot of this.combatBots) {
         const st = this.ensureActorStats(bot.id);
         entries.push({
@@ -1038,7 +1094,7 @@ export class ArenaEngine {
   ): void {
     for (const bot of this.combatBots) {
       if (bot.state !== 'ALIVE') continue;
-      if (this.mode === 'gungame') {
+      if (this.isFfaMode()) {
         if (shooterId && bot.id === shooterId) continue;
       } else if (bot.team === shooterTeam) {
         continue;
@@ -1166,37 +1222,46 @@ export class ArenaEngine {
     this.targetPitch = 0;
     this.cameraPitch = 0;
 
-    this.applyGunGameWeaponToPlayer(this.gunGameGlobalLevel, true, true);
+    if (this.mode === 'awp') {
+      this.applyAwpOnlyLoadoutToPlayer(true);
+    } else {
+      this.applyGunGameWeaponToPlayer(this.gunGameGlobalLevel, true, true);
+    }
     this.sound.playWeaponDraw(false);
     this.emitTelemetryNow();
   }
 
   private buildGunGameRankings(): GunGameRankEntry[] {
-    if (this.mode !== 'gungame') return [];
+    if (!this.isFfaMode()) return [];
 
-    const maxLevel = GUN_GAME_LADDER.length;
-    const sharedWeaponId = this.getGunGameWeaponForLevel(this.gunGameGlobalLevel);
+    const maxLevel = this.mode === 'awp' ? 1 : GUN_GAME_LADDER.length;
+    const sharedWeaponId =
+      this.mode === 'awp'
+        ? 'operator'
+        : this.getGunGameWeaponForLevel(this.gunGameGlobalLevel);
     const sharedWeaponName = WEAPON_CONFIGS[sharedWeaponId]?.name ?? sharedWeaponId;
-    const entries: Array<GunGameRankEntry & { totalKills: number }> = [];
+    const entries: Array<GunGameRankEntry & { totalKills: number; deaths: number }> = [];
 
     const pProg = this.gunGameProgress.get('player') ?? {
       points: 0,
       killsAtLevel: 0,
       reachedAtMs: 0
     };
+    const pStats = this.ensureActorStats('player');
     entries.push({
       id: 'player',
       name: 'Bạn',
       isPlayer: true,
       alive: this.playerAlive,
-      points: pProg.points,
+      points: this.mode === 'awp' ? pStats.kills : pProg.points,
       killsAtLevel: pProg.killsAtLevel,
       killsRequired: GUN_GAME_KILLS_PER_LEVEL,
-      level: this.gunGameGlobalLevel,
+      level: this.mode === 'awp' ? 1 : this.gunGameGlobalLevel,
       maxLevel,
       weaponName: sharedWeaponName,
       reachedAtMs: pProg.reachedAtMs,
-      totalKills: this.ensureActorStats('player').kills
+      totalKills: pStats.kills,
+      deaths: pStats.deaths
     });
 
     for (const bot of this.combatBots) {
@@ -1205,31 +1270,36 @@ export class ArenaEngine {
         killsAtLevel: 0,
         reachedAtMs: 0
       };
+      const bStats = this.ensureActorStats(bot.id);
       entries.push({
         id: bot.id,
         name: bot.name,
         isPlayer: false,
         alive: bot.state === 'ALIVE',
-        points: bProg.points,
+        points: this.mode === 'awp' ? bStats.kills : bProg.points,
         killsAtLevel: bProg.killsAtLevel,
         killsRequired: GUN_GAME_KILLS_PER_LEVEL,
-        level: this.gunGameGlobalLevel,
+        level: this.mode === 'awp' ? 1 : this.gunGameGlobalLevel,
         maxLevel,
         weaponName: sharedWeaponName,
         reachedAtMs: bProg.reachedAtMs,
-        totalKills: this.ensureActorStats(bot.id).kills
+        totalKills: bStats.kills,
+        deaths: bStats.deaths
       });
     }
 
-    // Xếp hạng theo Điểm mốc cao nhất -> Tiến độ cấp hiện tại -> Tổng mạng -> Thời điểm ghi điểm sớm hơn
     entries.sort((a, b) => {
       if (b.points !== a.points) return b.points - a.points;
+      if (this.mode === 'awp') {
+        if (a.deaths !== b.deaths) return a.deaths - b.deaths;
+        return a.reachedAtMs - b.reachedAtMs;
+      }
       if (b.killsAtLevel !== a.killsAtLevel) return b.killsAtLevel - a.killsAtLevel;
       if (b.totalKills !== a.totalKills) return b.totalKills - a.totalKills;
       return a.reachedAtMs - b.reachedAtMs;
     });
 
-    return entries.map(({ totalKills: _totalKills, ...rest }) => rest);
+    return entries.map(({ totalKills: _totalKills, deaths: _deaths, ...rest }) => rest);
   }
 
   private finishGunGameMatch(winnerName: string, reason: string): void {
@@ -1247,7 +1317,7 @@ export class ArenaEngine {
     victimId: string,
     _killedWithWeaponId: WeaponId
   ): void {
-    if (this.mode !== 'gungame' || this.matchPhase !== 'PLAYING') return;
+    if (!this.isFfaMode() || this.matchPhase !== 'PLAYING') return;
 
     if (victimId === 'player') {
       this.playerRespawnTimer = GUN_GAME_RESPAWN_SEC;
@@ -1272,6 +1342,24 @@ export class ArenaEngine {
       this.armorTier = 'heavy';
     } else if (killerBot && killerBot.state === 'ALIVE') {
       killerBot.healFullForGunGame();
+    }
+
+    // Chế độ Đấu AWP (1 vs 4): kết thúc ngay khi có người đạt mốc 30 mạng trước (hoặc hết 1p30)
+    if (this.mode === 'awp') {
+      let awpProg = this.gunGameProgress.get(killerId);
+      if (!awpProg) {
+        awpProg = { points: 0, killsAtLevel: 0, reachedAtMs: nowMs };
+        this.gunGameProgress.set(killerId, awpProg);
+      }
+      awpProg.reachedAtMs = nowMs;
+      const killerKills = this.ensureActorStats(killerId).kills;
+      if (killerKills >= AWP_KILL_LIMIT) {
+        this.finishGunGameMatch(
+          killerName,
+          `${killerName} đã đạt mốc ${AWP_KILL_LIMIT} mạng hạ gục đầu tiên!`
+        );
+      }
+      return;
     }
 
     // 2. Cộng tiến độ mạng ở cấp hiện tại; ai đạt đủ 4 mạng đầu tiên ghi +1 Điểm & nâng cấp toàn phòng!
@@ -1326,7 +1414,7 @@ export class ArenaEngine {
   }
 
   private updateHoveredAlly(dt: number): void {
-    if (!this.playerAlive || this.mode !== 'match' || this.isUiBlocked()) {
+    if (!this.playerAlive || !this.isTeamMode() || this.isUiBlocked()) {
       this.hoveredAlly = null;
       return;
     }
@@ -1638,6 +1726,8 @@ export class ArenaEngine {
       : (this.ammoMap[targetWeapon] ?? this.weapon.magazineSize);
     this.reserveAmmo = this.weapon.isMelee
       ? 0
+      : this.hasInfiniteReserveAmmo()
+      ? 999
       : (this.reserveMap[targetWeapon] ??
           Math.max(0, this.weapon.totalMagazines - 1) * this.weapon.magazineSize);
 
@@ -1740,7 +1830,7 @@ export class ArenaEngine {
   }
 
   private spawnDroppedWeaponFromBot(bot: CombatBot): void {
-    if (this.mode === 'gungame') return;
+    if (this.mode === 'gungame' || this.mode === 'awp') return;
     const info = bot.getDropWeaponInfo();
     if (!info) return;
     const angle = Math.random() * Math.PI * 2;
@@ -1756,24 +1846,6 @@ export class ArenaEngine {
       2.3,
       Math.sin(angle) * speed,
       0.25
-    );
-  }
-
-  private spawnDroppedWeaponFromDummy(dummy: DummyTarget): void {
-    const cfg = WEAPON_CONFIGS[dummy.weaponId];
-    if (!cfg || cfg.isMelee) return;
-    const angle = Math.random() * Math.PI * 2;
-    this.spawnDroppedWeapon(
-      dummy.weaponId,
-      dummy.group.position.x,
-      dummy.group.position.y + 1.1,
-      dummy.group.position.z,
-      cfg.magazineSize,
-      Math.max(0, cfg.totalMagazines - 1) * cfg.magazineSize,
-      Math.cos(angle) * 0.9,
-      2.0,
-      Math.sin(angle) * 0.9,
-      0.2
     );
   }
 
@@ -1827,7 +1899,7 @@ export class ArenaEngine {
 
   /** Phím G: vứt khẩu súng đang cầm (Ô 2 Súng ngắn hoặc Ô 3 Súng dài; không thể vứt Ô 1 Dao) */
   public dropActiveWeapon(): void {
-    if (this.mode === 'gungame') return;
+    if (this.mode === 'gungame' || this.mode === 'awp') return;
     if (!this.playerAlive || this.isUiBlocked()) return;
     if (this.activeSlot !== 'primary' && this.activeSlot !== 'sidearm') return;
 
@@ -1850,7 +1922,7 @@ export class ArenaEngine {
   }
 
   private dropPlayerWeaponOnDeath(): void {
-    if (this.mode === 'gungame') return;
+    if (this.mode === 'gungame' || this.mode === 'awp') return;
     // Khi người chơi chết: ưu tiên rơi súng đang cầm (nếu là súng), ngược lại rơi súng dài rồi tới súng ngắn
     if (this.activeSlot === 'primary' && this.primaryWeapon) {
       this.dropPlayerWeaponSlotInternal('primary', 1.8, 0.3);
@@ -2062,13 +2134,13 @@ export class ArenaEngine {
   }
 
   public canOpenShop(): boolean {
-    if (this.mode === 'gungame') return false;
+    if (this.mode === 'gungame' || this.mode === 'awp') return false;
     if (this.mode === 'practice') return true;
     return this.playerAlive && this.matchPhase === 'BUY_PHASE';
   }
 
   public skipBuyPhase(): void {
-    if (this.mode !== 'match' || this.matchPhase !== 'BUY_PHASE') return;
+    if (!this.isTeamMode() || this.matchPhase !== 'BUY_PHASE') return;
     this.beginCombatPhase();
   }
 
@@ -2094,7 +2166,9 @@ export class ArenaEngine {
       (cfg.slot === 'primary' && this.primaryWeapon === weaponId) ||
       (cfg.slot === 'sidearm' && this.sidearmWeapon === weaponId);
 
-    const maxReserve = Math.max(0, cfg.totalMagazines - 1) * cfg.magazineSize;
+    const maxReserve = this.hasInfiniteReserveAmmo()
+      ? 999
+      : Math.max(0, cfg.totalMagazines - 1) * cfg.magazineSize;
     const curMag = this.ammoMap[weaponId] ?? cfg.magazineSize;
     const curReserve = this.reserveMap[weaponId] ?? maxReserve;
 
@@ -2159,8 +2233,9 @@ export class ArenaEngine {
     this.sidearmWeapon = 'classic';
     const classicCfg = WEAPON_CONFIGS.classic;
     this.ammoMap.classic = classicCfg.magazineSize;
-    this.reserveMap.classic =
-      Math.max(0, classicCfg.totalMagazines - 1) * classicCfg.magazineSize;
+    this.reserveMap.classic = this.hasInfiniteReserveAmmo()
+      ? 999
+      : Math.max(0, classicCfg.totalMagazines - 1) * classicCfg.magazineSize;
     if (this.activeSlot === 'sidearm') {
       this.weapon = classicCfg;
       this.ammoInMag = classicCfg.magazineSize;
@@ -2224,13 +2299,13 @@ export class ArenaEngine {
   }
 
   public restartMatch(): void {
-    if (this.mode === 'gungame') {
+    if (this.isFfaMode()) {
       if (this.currentMap) {
         this.loadMap(this.currentMap.definition);
       }
       return;
     }
-    if (this.mode !== 'match') return;
+    if (!this.isTeamMode()) return;
     this.roundNumber = 1;
     this.allyScore = 0;
     this.enemyScore = 0;
@@ -2251,7 +2326,7 @@ export class ArenaEngine {
 
   public cycleSpectateTarget(dir: 1 | -1 = 1): void {
     const alivePool =
-      this.mode === 'gungame'
+      this.isFfaMode()
         ? this.combatBots.filter((b) => b.state === 'ALIVE')
         : this.combatBots.filter((b) => b.team === 'ally' && b.state === 'ALIVE');
     if (alivePool.length === 0) {
@@ -2383,7 +2458,7 @@ export class ArenaEngine {
 
   public reloadWeapon(): void {
     if (!this.playerAlive || this.weapon.isMelee || this.equipTimer > 0) return;
-    const hasReserve = this.mode === 'gungame' || this.reserveAmmo > 0;
+    const hasReserve = this.hasInfiniteReserveAmmo() || this.reserveAmmo > 0;
     if (this.isReloading || this.ammoInMag >= this.weapon.magazineSize || !hasReserve) {
       return;
     }
@@ -2430,7 +2505,12 @@ export class ArenaEngine {
       this.equipTimer <= 0 &&
       this.fireCooldown <= 0
     ) {
-      if (!this.weapon.isMelee && this.ammoInMag <= 0 && this.reserveAmmo <= 0) {
+      if (
+        !this.weapon.isMelee &&
+        this.ammoInMag <= 0 &&
+        !this.hasInfiniteReserveAmmo() &&
+        this.reserveAmmo <= 0
+      ) {
         this.sound.playEmptyClick();
         this.fireCooldown = 0.2;
         return;
@@ -2536,7 +2616,7 @@ export class ArenaEngine {
     }
 
     if (this.ammoInMag <= 0) {
-      if (this.reserveAmmo > 0) {
+      if (this.hasInfiniteReserveAmmo() || this.reserveAmmo > 0) {
         this.reloadWeapon();
       } else {
         this.sound.playEmptyClick();
@@ -2589,7 +2669,7 @@ export class ArenaEngine {
         this.isAiming = false;
         this.applyViewModeVisibility();
       }
-      if (this.reserveAmmo > 0) {
+      if (this.hasInfiniteReserveAmmo() || this.reserveAmmo > 0) {
         this.reloadWeapon();
       } else {
         this.isFiring = false;
@@ -2659,7 +2739,7 @@ export class ArenaEngine {
       return;
     }
     if (this.ammoInMag <= 0) {
-      if (this.reserveAmmo > 0) {
+      if (this.hasInfiniteReserveAmmo() || this.reserveAmmo > 0) {
         this.reloadWeapon();
       } else {
         this.sound.playEmptyClick();
@@ -2703,7 +2783,7 @@ export class ArenaEngine {
       this.character.triggerRecoil();
     }
 
-    if (this.ammoInMag === 0 && this.reserveAmmo > 0) {
+    if (this.ammoInMag === 0 && (this.hasInfiniteReserveAmmo() || this.reserveAmmo > 0)) {
       this.reloadWeapon();
     } else {
       this.emitTelemetryNow();
@@ -2868,7 +2948,6 @@ export class ArenaEngine {
         this.recordActorDamage('player', dummyId, applyRes.hpDamage + applyRes.armorDamage);
         if (applyRes.killed) {
           this.recordActorKill('player', dummyId);
-          this.spawnDroppedWeaponFromDummy(dummy);
           this.pushKillFeed({
             killerName: 'Bạn',
             killerTeam: 'ally',
@@ -2905,7 +2984,7 @@ export class ArenaEngine {
 
       if (bot) {
         if (bot.state !== 'ALIVE' || !zone) continue;
-        if (this.mode !== 'gungame' && bot.team === 'ally') {
+        if (!this.isFfaMode() && bot.team === 'ally') {
           // Không gây sát thương đồng đội, cho tia đạn đi tiếp
           continue;
         }
@@ -2945,7 +3024,7 @@ export class ArenaEngine {
             isHeadshot: dmgResult.isHeadshot,
             wallbang: didWallbang
           });
-          if (this.mode === 'gungame') {
+          if (this.isFfaMode()) {
             this.handleGunGameKill('player', bot.id, shotWeapon.id);
           }
         }
@@ -3061,7 +3140,6 @@ export class ArenaEngine {
       this.recordActorDamage('player', dummyId, applyRes.hpDamage + applyRes.armorDamage);
       if (applyRes.killed) {
         this.recordActorKill('player', dummyId);
-        this.spawnDroppedWeaponFromDummy(dummy);
         this.pushKillFeed({
           killerName: 'Bạn',
           killerTeam: 'ally',
@@ -3093,7 +3171,7 @@ export class ArenaEngine {
     }
 
     if (bot && zone && bot.state === 'ALIVE') {
-      if (this.mode !== 'gungame' && bot.team === 'ally') {
+      if (!this.isFfaMode() && bot.team === 'ally') {
         this.spawnImpactSparks(hitInfo.point, false);
         return;
       }
@@ -3125,7 +3203,7 @@ export class ArenaEngine {
           isHeadshot: dmgResult.isHeadshot,
           wallbang: false
         });
-        if (this.mode === 'gungame') {
+        if (this.isFfaMode()) {
           this.handleGunGameKill('player', bot.id, strikeWeapon.id);
         }
       }
@@ -3372,12 +3450,12 @@ export class ArenaEngine {
 
   private updateCameraTransform(dt: number, moveFactor: number): void {
     // Nếu người chơi đã chết -> camera chuyển sang góc quay theo dõi bot còn sống!
-    if (!this.playerAlive && (this.mode === 'match' || this.mode === 'gungame')) {
+    if (!this.playerAlive && (this.isTeamMode() || this.isFfaMode())) {
       let targetBot = this.combatBots.find(
         (b) =>
           b.id === this.spectateBotId &&
           b.state === 'ALIVE' &&
-          (this.mode === 'gungame' || b.team === 'ally')
+          (this.isFfaMode() || b.team === 'ally')
       );
       if (!targetBot) {
         this.cycleSpectateTarget(1);
@@ -3385,7 +3463,7 @@ export class ArenaEngine {
           (b) =>
             b.id === this.spectateBotId &&
             b.state === 'ALIVE' &&
-            (this.mode === 'gungame' || b.team === 'ally')
+            (this.isFfaMode() || b.team === 'ally')
         );
       }
 
@@ -3591,7 +3669,7 @@ export class ArenaEngine {
       if (aliveBots.length === 0) return;
 
       const playerLane: LaneId | null =
-        includePlayerLane && team === 'ally' && this.playerAlive && this.mode === 'match'
+        includePlayerLane && team === 'ally' && this.playerAlive && this.isTeamMode()
           ? this.getPlayerCurrentLane()
           : null;
 
@@ -3669,7 +3747,9 @@ export class ArenaEngine {
     this.recoilYawRad = 0;
     this.spectateBotId = null;
 
-    if (!survivedLastRound) {
+    if (this.mode === 'awp') {
+      this.applyAwpOnlyLoadoutToPlayer();
+    } else if (!survivedLastRound) {
       // Nếu chết ở round trước -> mất giáp & súng chính, bắt đầu lại bằng Classic + Dao
       this.playerArmor = 0;
       this.playerMaxArmor = 0;
@@ -3769,9 +3849,9 @@ export class ArenaEngine {
     else if (this.isWalkingActive) effectiveSpeed *= WALK_SPEED_MULTIPLIER;
 
     const counts =
-      this.mode === 'match'
+      this.isTeamMode()
         ? this.getTeamCounts()
-        : this.mode === 'gungame'
+        : this.isFfaMode()
         ? {
             allyAlive: this.playerAlive ? 1 : 0,
             enemyAlive: this.combatBots.filter((b) => b.state === 'ALIVE').length
@@ -3823,6 +3903,7 @@ export class ArenaEngine {
       c4Item: this.c4Item,
       canDropActiveWeapon:
         this.mode !== 'gungame' &&
+        this.mode !== 'awp' &&
         this.playerAlive &&
         ((this.activeSlot === 'primary' && this.primaryWeapon !== null) ||
           (this.activeSlot === 'sidearm' && this.sidearmWeapon !== null)),
@@ -3841,7 +3922,7 @@ export class ArenaEngine {
       ammoInMag: this.ammoInMag,
       reserveAmmo: this.reserveAmmo,
       magazineSize: this.weapon.magazineSize,
-      isInfiniteAmmo: this.mode === 'gungame',
+      isInfiniteAmmo: this.hasInfiniteReserveAmmo(),
       isMelee: Boolean(this.weapon.isMelee),
       canAim: this.weapon.canAim,
       hideHipCrosshair: Boolean(this.weapon.hideHipCrosshair),
@@ -4054,7 +4135,7 @@ export class ArenaEngine {
         }
         if (this.reloadTimer <= 0) {
           this.isReloading = false;
-          if (this.mode === 'gungame') {
+          if (this.hasInfiniteReserveAmmo()) {
             this.ammoInMag = this.weapon.magazineSize;
             this.reserveAmmo = 999;
           } else {
@@ -4165,12 +4246,12 @@ export class ArenaEngine {
     this.updateHoveredAlly(dt);
     this.pruneKillFeed();
 
-    // Cập nhật bots tập luyện, chế độ Tăng Cấp (1 vs 9) hoặc 19 bots đấu đội 10v10
+    // Cập nhật bots tập luyện, chế độ FFA 1 vs 4 (Tăng Tiến / Đấu AWP) hoặc 19 bots Sinh Tử 10v10
     if (this.mode === 'practice') {
       for (const dummy of this.practiceDummies) {
         dummy.update(dt);
       }
-    } else if (this.mode === 'gungame') {
+    } else if (this.isFfaMode()) {
       this.stepGunGameSimulation(dt);
     } else {
       this.stepMatchSimulation(dt);
@@ -4237,7 +4318,10 @@ export class ArenaEngine {
     const navGrid = this.navGrid;
     if (!navGrid || this.matchPhase !== 'PLAYING') return;
 
-    this.roundTimeLeftSec = Math.max(0, this.roundTimeLeftSec - dt);
+    // Tăng Tiến không giới hạn thời gian; Đấu AWP đếm ngược 1p30 (90s)
+    if (this.mode === 'awp') {
+      this.roundTimeLeftSec = Math.max(0, this.roundTimeLeftSec - dt);
+    }
 
     if (this.gunGameBannerTimer > 0) {
       this.gunGameBannerTimer = Math.max(0, this.gunGameBannerTimer - dt);
@@ -4295,7 +4379,10 @@ export class ArenaEngine {
 
       if (bot.state === 'DEAD' && bot.readyToRespawn) {
         const sp = this.pickSafeRandomSpawn(bot.id);
-        const weaponId = this.getGunGameWeaponForLevel(this.gunGameGlobalLevel);
+        const weaponId: WeaponId =
+          this.mode === 'awp'
+            ? 'operator'
+            : this.getGunGameWeaponForLevel(this.gunGameGlobalLevel);
         const lane = lanes[Math.floor(Math.random() * lanes.length)];
         bot.respawnForGunGame(sp.x, sp.z, sp.rotY, weaponId, lane);
         continue;
@@ -4387,14 +4474,14 @@ export class ArenaEngine {
       }
     }
 
-    if (this.roundTimeLeftSec <= 0) {
+    if (this.mode === 'awp' && this.roundTimeLeftSec <= 0) {
       const rankings = this.buildGunGameRankings();
       const top1 = rankings[0];
       const winnerName = top1 ? top1.name : 'Bạn';
       const winnerPts = top1 ? top1.points : 0;
       this.finishGunGameMatch(
         winnerName,
-        `Hết 5 phút • ${winnerName} dẫn đầu bảng điểm với ${winnerPts} điểm!`
+        `Hết 1p30 Đấu AWP • ${winnerName} dẫn đầu với ${winnerPts} mạng hạ gục!`
       );
     }
   }

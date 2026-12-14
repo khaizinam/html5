@@ -67,6 +67,7 @@ export class CombatBot {
   public armor = 0;
   public state: 'ALIVE' | 'DEAD' = 'ALIVE';
   public ffaMode = false;
+  public awpOnlyMode = false;
   public infiniteAmmo = false;
   public invulnTimer = 0;
   public respawnTimer = 0;
@@ -303,6 +304,16 @@ export class CombatBot {
    * Bot tự mua trang bị đầu mỗi round dựa trên số tiền thực có ($800 ở Round 1).
    */
   public buyForRound(): void {
+    if (this.awpOnlyMode) {
+      this.primaryWeapon = 'operator';
+      this.maxArmor = 50;
+      this.armor = 50;
+      this.setWeapon('operator');
+      const opCfg = WEAPON_CONFIGS.operator;
+      this.ammoInMag = opCfg.magazineSize;
+      this.reserveAmmo = Math.max(0, opCfg.totalMagazines - 1) * opCfg.magazineSize;
+      return;
+    }
     if (!this.primaryWeapon) {
       if (this.creds >= WEAPON_CONFIGS.operator.price && Math.random() < 0.22) {
         this.creds -= WEAPON_CONFIGS.operator.price;
@@ -884,7 +895,7 @@ export class CombatBot {
     slot: 'sidearm' | 'primary',
     droppedTotalAmmo: number
   ): boolean {
-    if (this.ffaMode || this.state !== 'ALIVE' || droppedTotalAmmo < 4) return false;
+    if (this.ffaMode || this.awpOnlyMode || this.state !== 'ALIVE' || droppedTotalAmmo < 4) return false;
     const droppedScore = CombatBot.getWeaponValueScore(weaponId);
 
     if (slot === 'primary') {
@@ -1108,6 +1119,7 @@ export class CombatBot {
     if (
       canShoot &&
       !this.infiniteAmmo &&
+      !this.awpOnlyMode &&
       this.ammoInMag <= 0 &&
       this.reserveAmmo <= 0 &&
       this.weaponId === this.primaryWeapon

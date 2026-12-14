@@ -29,9 +29,14 @@ export function validateMapDefinition(raw: unknown): MapDefinition {
   if (typeof raw.name !== 'string' || !raw.name.trim()) {
     throw new Error('File map thiếu trường "name".');
   }
-  if (raw.mode !== 'practice' && raw.mode !== 'match' && raw.mode !== 'gungame') {
+  if (
+    raw.mode !== 'practice' &&
+    raw.mode !== 'match' &&
+    raw.mode !== 'gungame' &&
+    raw.mode !== 'awp'
+  ) {
     throw new Error(
-      'File map có trường "mode" không hợp lệ (chỉ nhận "practice", "match" hoặc "gungame").'
+      'File map có trường "mode" không hợp lệ (chỉ nhận "practice", "match", "gungame" hoặc "awp").'
     );
   }
 
@@ -81,7 +86,7 @@ export function validateMapDefinition(raw: unknown): MapDefinition {
     }
   }
 
-  if (raw.mode === 'gungame') {
+  if (raw.mode === 'gungame' || raw.mode === 'awp') {
     const hasFfa = Array.isArray(raw.ffaSpawns) && raw.ffaSpawns.length >= 10;
     const hasTeamSpawns =
       Array.isArray(raw.allySpawns) &&

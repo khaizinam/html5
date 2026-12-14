@@ -113,31 +113,31 @@ export const HITBOX_LABELS: Record<HitboxZone, string> = {
 };
 
 const AK_VANDAL_PATTERN: SprayStep[] = [
-  { pitchDeg: 0.62, yawDeg: -0.05 },
-  { pitchDeg: 0.95, yawDeg: 0.08 },
-  { pitchDeg: 1.30, yawDeg: -0.10 },
-  { pitchDeg: 1.65, yawDeg: 0.20 },
-  { pitchDeg: 1.85, yawDeg: -0.28 },
-  { pitchDeg: 1.90, yawDeg: -0.38 },
-  { pitchDeg: 1.72, yawDeg: 0.30 },
-  { pitchDeg: 1.42, yawDeg: -0.62 },
-  { pitchDeg: 1.12, yawDeg: -1.05 },
-  { pitchDeg: 0.72, yawDeg: -1.38 },
-  { pitchDeg: 0.44, yawDeg: -1.58 },
-  { pitchDeg: 0.28, yawDeg: -1.22 },
-  { pitchDeg: 0.20, yawDeg: -0.50 },
-  { pitchDeg: 0.16, yawDeg: 0.82 },
-  { pitchDeg: 0.18, yawDeg: 1.50 },
-  { pitchDeg: 0.20, yawDeg: 1.68 },
-  { pitchDeg: 0.18, yawDeg: 1.45 },
-  { pitchDeg: 0.14, yawDeg: 1.00 },
-  { pitchDeg: 0.10, yawDeg: 0.40 },
-  { pitchDeg: 0.12, yawDeg: -0.92 },
-  { pitchDeg: 0.14, yawDeg: -1.48 },
-  { pitchDeg: 0.14, yawDeg: -1.45 },
-  { pitchDeg: 0.10, yawDeg: -0.95 },
-  { pitchDeg: 0.12, yawDeg: 0.45 },
-  { pitchDeg: 0.14, yawDeg: 1.22 }
+  { pitchDeg: 0.45, yawDeg: -0.04 },
+  { pitchDeg: 0.68, yawDeg: 0.06 },
+  { pitchDeg: 0.92, yawDeg: -0.07 },
+  { pitchDeg: 1.12, yawDeg: 0.14 },
+  { pitchDeg: 1.24, yawDeg: -0.18 },
+  { pitchDeg: 1.22, yawDeg: -0.24 },
+  { pitchDeg: 1.06, yawDeg: 0.20 },
+  { pitchDeg: 0.88, yawDeg: -0.40 },
+  { pitchDeg: 0.68, yawDeg: -0.68 },
+  { pitchDeg: 0.44, yawDeg: -0.88 },
+  { pitchDeg: 0.28, yawDeg: -0.98 },
+  { pitchDeg: 0.18, yawDeg: -0.78 },
+  { pitchDeg: 0.12, yawDeg: -0.32 },
+  { pitchDeg: 0.10, yawDeg: 0.54 },
+  { pitchDeg: 0.10, yawDeg: 0.94 },
+  { pitchDeg: 0.12, yawDeg: 1.04 },
+  { pitchDeg: 0.10, yawDeg: 0.90 },
+  { pitchDeg: 0.08, yawDeg: 0.62 },
+  { pitchDeg: 0.06, yawDeg: 0.26 },
+  { pitchDeg: 0.08, yawDeg: -0.58 },
+  { pitchDeg: 0.08, yawDeg: -0.92 },
+  { pitchDeg: 0.08, yawDeg: -0.90 },
+  { pitchDeg: 0.06, yawDeg: -0.58 },
+  { pitchDeg: 0.08, yawDeg: 0.28 },
+  { pitchDeg: 0.08, yawDeg: 0.76 }
 ];
 
 const PHANTOM_PATTERN: SprayStep[] = [
@@ -181,9 +181,9 @@ const SPECTRE_PATTERN: SprayStep[] = Array.from({ length: 30 }, (_, i) => {
 });
 
 const ODIN_PATTERN: SprayStep[] = Array.from({ length: 100 }, (_, i) => {
-  if (i < 8) return { pitchDeg: 0.68, yawDeg: (i % 2 === 0 ? 1 : -1) * 0.14 };
-  if (i < 22) return { pitchDeg: 0.40, yawDeg: Math.sin(i * 0.45) * 0.85 };
-  return { pitchDeg: 0.15, yawDeg: Math.sin(i * 0.38) * 1.15 };
+  if (i < 6) return { pitchDeg: 0.28, yawDeg: (i % 2 === 0 ? 1 : -1) * 0.06 };
+  if (i < 14) return { pitchDeg: 0.11, yawDeg: Math.sin(i * 0.45) * 0.22 };
+  return { pitchDeg: 0.02, yawDeg: Math.sin(i * 0.38) * 0.26 };
 });
 
 export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
@@ -428,16 +428,16 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     zoomMultiplier: 1.25,
     moveSpeedMultiplier: 0.87,
     baseInaccuracyDeg: 0.10,
-    runInaccuracyDeg: 4.9,
-    walkInaccuracyDeg: 1.6,
-    horizontalMoveBias: 2.35,
-    sprayInaccuracyDeg: 1.15,
-    crouchRecoilMultiplier: 0.65,
-    crouchSpreadMultiplier: 0.45,
-    adsRecoilMultiplier: 0.72,
-    adsSpreadMultiplier: 0.55,
+    runInaccuracyDeg: 3.9,
+    walkInaccuracyDeg: 1.25,
+    horizontalMoveBias: 2.05,
+    sprayInaccuracyDeg: 0.82,
+    crouchRecoilMultiplier: 0.56,
+    crouchSpreadMultiplier: 0.44,
+    adsRecoilMultiplier: 0.62,
+    adsSpreadMultiplier: 0.52,
     adsFov: 54,
-    recoverySpeedDeg: 15,
+    recoverySpeedDeg: 19,
     damageTiers: [
       { label: 'Mọi cự ly', maxDistMeters: 999, head: 160, body: 40, leg: 34 }
     ],
@@ -460,17 +460,17 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     zoomMultiplier: 1.25,
     spinUpSeconds: 0.2,
     moveSpeedMultiplier: 0.68,
-    baseInaccuracyDeg: 0.28,
-    runInaccuracyDeg: 5.8,
-    walkInaccuracyDeg: 2.1,
-    horizontalMoveBias: 2.5,
-    sprayInaccuracyDeg: 1.12,
-    crouchRecoilMultiplier: 0.6,
-    crouchSpreadMultiplier: 0.42,
-    adsRecoilMultiplier: 0.65,
-    adsSpreadMultiplier: 0.48,
+    baseInaccuracyDeg: 0.18,
+    runInaccuracyDeg: 3.4,
+    walkInaccuracyDeg: 1.15,
+    horizontalMoveBias: 1.7,
+    sprayInaccuracyDeg: 0.55,
+    crouchRecoilMultiplier: 0.42,
+    crouchSpreadMultiplier: 0.38,
+    adsRecoilMultiplier: 0.48,
+    adsSpreadMultiplier: 0.44,
     adsFov: 54,
-    recoverySpeedDeg: 14,
+    recoverySpeedDeg: 22,
     damageTiers: [
       { label: '0-7m', maxDistMeters: 7, head: 104, body: 40, leg: 34 },
       { label: '7-12m', maxDistMeters: 12, head: 96, body: 38, leg: 32 },

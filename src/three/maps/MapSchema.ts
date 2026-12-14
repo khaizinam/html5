@@ -1,7 +1,7 @@
 import type { BotPatrolConfig } from '../targets/DummyTarget';
 
 export type LaneId = 'left' | 'mid' | 'right';
-export type MapGameMode = 'practice' | 'match' | 'gungame';
+export type MapGameMode = 'practice' | 'match' | 'gungame' | 'awp';
 
 export interface BoxCollider {
   minX: number;

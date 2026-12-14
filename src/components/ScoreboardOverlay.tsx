@@ -38,7 +38,8 @@ export const ScoreboardOverlay: React.FC<ScoreboardOverlayProps> = ({
   isPinnedByClick,
   onClose
 }) => {
-  if (mode === 'gungame') {
+  if (mode === 'gungame' || mode === 'awp') {
+    const isAwp = mode === 'awp';
     const medals = ['🥇', '🥈', '🥉'];
     return (
       <div
@@ -48,16 +49,40 @@ export const ScoreboardOverlay: React.FC<ScoreboardOverlayProps> = ({
         <div className="scoreboard-modal" style={{ maxWidth: 680 }}>
           <div className="scoreboard-header">
             <div>
-              <div className="scoreboard-kicker" style={{ color: '#fbbf24' }}>
-                XẾP HẠNG TĂNG CẤP • 5 NGƯỜI (1 VS 4) • CÒN {formatClock(roundTimeLeftSec)}
+              <div
+                className="scoreboard-kicker"
+                style={{ color: isAwp ? '#c084fc' : '#fbbf24' }}
+              >
+                {isAwp
+                  ? `ĐẤU SÚNG NHẮM AWP • 1 VS 4 • MỐC 30 MẠNG • CÒN ${formatClock(roundTimeLeftSec)}`
+                  : 'XẾP HẠNG TĂNG TIẾN • 5 NGƯỜI (1 VS 4) • KHÔNG GIỚI HẠN GIỜ'}
               </div>
               <div className="scoreboard-title">{mapName}</div>
             </div>
 
             <div className="scoreboard-legend">
-              <span>Cấp chung: <b>{gunGameRankings[0] ? `LV ${gunGameRankings[0].level}/${gunGameRankings[0].maxLevel} (${gunGameRankings[0].weaponName})` : 'LV 1/9'}</b></span>
-              <span>•</span>
-              <span>Đạt <b>4 mạng</b> trước = <b>+1 Điểm</b> &amp; lên cấp cả phòng</span>
+              {isAwp ? (
+                <>
+                  <span>Chỉ <b>AWP &amp; Dao</b></span>
+                  <span>•</span>
+                  <span>Hồi sinh <b>3s</b> + <b>3s bất tử</b> • Đạn <b>∞</b></span>
+                </>
+              ) : (
+                <>
+                  <span>
+                    Cấp chung:{' '}
+                    <b>
+                      {gunGameRankings[0]
+                        ? `LV ${gunGameRankings[0].level}/${gunGameRankings[0].maxLevel} (${gunGameRankings[0].weaponName})`
+                        : 'LV 1/9'}
+                    </b>
+                  </span>
+                  <span>•</span>
+                  <span>
+                    Đạt <b>4 mạng</b> trước = <b>+1 Điểm</b> &amp; lên cấp cả phòng
+                  </span>
+                </>
+              )}
               {isPinnedByClick && onClose && (
                 <button type="button" className="hud-link-btn" onClick={onClose}>
                   Đóng ✕
@@ -66,14 +91,19 @@ export const ScoreboardOverlay: React.FC<ScoreboardOverlayProps> = ({
             </div>
           </div>
 
-          <div className="sb-team-panel" style={{ borderColor: 'rgba(245, 158, 11, 0.45)' }}>
+          <div
+            className="sb-team-panel"
+            style={{
+              borderColor: isAwp ? 'rgba(168, 85, 247, 0.5)' : 'rgba(245, 158, 11, 0.45)'
+            }}
+          >
             <table className="sb-table">
               <thead>
                 <tr>
                   <th style={{ width: 64 }}>Hạng</th>
                   <th style={{ textAlign: 'left' }}>Người chơi</th>
-                  <th style={{ width: 130 }}>Mạng cấp này</th>
-                  <th style={{ width: 110 }}>Điểm</th>
+                  {!isAwp && <th style={{ width: 130 }}>Mạng cấp này</th>}
+                  <th style={{ width: 120 }}>{isAwp ? 'Mạng AWP' : 'Điểm'}</th>
                 </tr>
               </thead>
               <tbody>
@@ -90,12 +120,14 @@ export const ScoreboardOverlay: React.FC<ScoreboardOverlayProps> = ({
                       <span>{row.name}</span>
                       {row.isPlayer && <span className="sb-you-badge">BẠN</span>}
                     </td>
-                    <td className="sb-col-num" style={{ fontWeight: 800, color: '#86efac' }}>
-                      {row.killsAtLevel} / {row.killsRequired}
-                    </td>
+                    {!isAwp && (
+                      <td className="sb-col-num" style={{ fontWeight: 800, color: '#86efac' }}>
+                        {row.killsAtLevel} / {row.killsRequired}
+                      </td>
+                    )}
                     <td className="sb-col-num">
                       <span className={`sb-gg-badge ${idx === 0 && row.points > 0 ? 'max' : ''}`}>
-                        ★ {row.points} điểm
+                        {isAwp ? `🎯 ${row.points} mạng` : `★ ${row.points} điểm`}
                       </span>
                     </td>
                   </tr>
@@ -107,7 +139,9 @@ export const ScoreboardOverlay: React.FC<ScoreboardOverlayProps> = ({
           <div className="scoreboard-footer">
             {isPinnedByClick
               ? 'Bấm [TAB] hoặc nút Đóng để ẩn bảng xếp hạng'
-              : 'Thả phím [TAB] để đóng • Hoàn tất đủ 9 cấp súng, xếp hạng Top 3 theo Điểm cao nhất'}
+              : isAwp
+              ? 'Thả phím [TAB] để đóng • Đấu AWP 1 vs 4 (1p30 hoặc chạm mốc 30 mạng trước), xếp hạng Top 3'
+              : 'Thả phím [TAB] để đóng • Không giới hạn thời gian — kết thúc khi hoàn tất đủ 9 cấp súng, tính Top 3 điểm cao nhất'}
           </div>
         </div>
       </div>
@@ -130,7 +164,9 @@ export const ScoreboardOverlay: React.FC<ScoreboardOverlayProps> = ({
           <span className="sb-team-name">{title}</span>
           <span className="sb-team-alive">Sống: {aliveCount}/{rows.length}</span>
         </div>
-        {mode === 'match' && <div className="sb-team-rounds">{teamRounds}</div>}
+          {mode === 'match' ? (
+            <div className="sb-team-rounds">{teamRounds}</div>
+          ) : null}
       </div>
 
       <table className="sb-table">
@@ -177,7 +213,7 @@ export const ScoreboardOverlay: React.FC<ScoreboardOverlayProps> = ({
           <div>
             <div className="scoreboard-kicker">
               {mode === 'match'
-                ? `BẢNG ĐIỂM 2 ĐỘI • ROUND ${roundNumber}/${maxRounds}`
+                ? `CHẾ ĐỘ SINH TỬ 10v10 • ROUND ${roundNumber}/${maxRounds}`
                 : 'BẢNG ĐIỂM LUYỆN TẬP'}
             </div>
             <div className="scoreboard-title">{mapName}</div>
