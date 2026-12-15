@@ -667,13 +667,27 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
       }
     };
 
+    const handleLockedMouseDown = (e: MouseEvent) => {
+      if (controlModeRef.current !== 'keyboard_mouse') return;
+      if (document.pointerLockElement !== viewportRef.current) return;
+      if (isShopOpenRef.current || matchPhaseRef.current === 'MATCH_END') return;
+      if (e.button === 0) {
+        engineRef.current?.setFiring(true);
+      } else if (e.button === 2) {
+        e.preventDefault();
+        engineRef.current?.triggerSecondaryAction();
+      }
+    };
+
     document.addEventListener('pointerlockchange', handlePointerLockChange);
     document.addEventListener('mousemove', handleLockedMouseMove);
+    window.addEventListener('mousedown', handleLockedMouseDown);
     window.addEventListener('mouseup', handleGlobalMouseUp);
 
     return () => {
       document.removeEventListener('pointerlockchange', handlePointerLockChange);
       document.removeEventListener('mousemove', handleLockedMouseMove);
+      window.removeEventListener('mousedown', handleLockedMouseDown);
       window.removeEventListener('mouseup', handleGlobalMouseUp);
     };
   }, []);
@@ -711,16 +725,11 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
       e.preventDefault();
       if (!isLocked) {
         requestLock();
-      } else {
-        engineRef.current?.triggerSecondaryAction();
       }
       return;
     }
 
     if (isLocked) {
-      if (e.button === 0) {
-        engineRef.current?.setFiring(true);
-      }
       return;
     }
 

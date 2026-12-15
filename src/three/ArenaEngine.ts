@@ -2727,7 +2727,7 @@ export class ArenaEngine {
       );
     }
 
-    this.raycaster.near = 0.05;
+    this.raycaster.near = 0.06;
     this.raycaster.far = rangeMeters;
     this.raycaster.set(strikeOrigin, camForward);
     const hits = this.raycaster.intersectObjects([this.targetsGroup, this.worldGroup], true);
@@ -2920,7 +2920,7 @@ export class ArenaEngine {
 
     // Đạn bay tầm xa (260m), tự tính độ dày thực tế khi sượt góc / xuyên tường mỏng
     // và xuyên tối đa 4 người trên một đường đạn (mỗi người tiếp theo giảm thêm 25%: 100% -> 75% -> 50% -> 25%)
-    this.raycaster.near = 0.05;
+    this.raycaster.near = 0.06;
     this.raycaster.far = maxBulletRange;
     this.raycaster.set(shotOrigin, rayDir);
     const hits = this.raycaster.intersectObjects([this.targetsGroup, this.worldGroup], true);

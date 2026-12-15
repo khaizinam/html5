@@ -213,7 +213,7 @@ export class WorldObjectCatalog {
 
       blockGroup.add(
         extrudePrism(outerShape, botH, 0, icePaleMat, false),
-        extrudePrism(bandShape, midH, botH, iceBandMat, true),
+        extrudePrism(bandShape, midH, botH, iceBandMat, false),
         extrudePrism(outerShape, topH, botH + midH, icePaleMat, false),
         extrudePrism(capShape, 0.16, def.h, snowCapMat, true)
       );
@@ -276,19 +276,51 @@ export class WorldObjectCatalog {
     }
 
     if (def.collider !== false) {
-      // Nếu object xoay quanh trục Y, tính bounding AABB theo cos/sin để collider khớp thực tế
-      const absCos = Math.abs(Math.cos(rotY));
-      const absSin = Math.abs(Math.sin(rotY));
-      const aabbW = def.w * absCos + def.d * absSin;
-      const aabbD = def.w * absSin + def.d * absCos;
+      if (def.type === 'ice_block' && Math.abs(rotY) < 1e-4) {
+        // Khối băng bát giác vát 4 góc: tách thành 2 hộp chữ thập + 1 hộp trung tâm để không tạo góc vuông tàng hình ở 4 mép vát
+        const bevel = Math.min(def.w / 2, def.d / 2) * 0.24;
+        const innerW = Math.max(0.2, def.w - bevel * 2);
+        const innerD = Math.max(0.2, def.d - bevel * 2);
+        const midW = Math.max(0.2, def.w - bevel);
+        const midD = Math.max(0.2, def.d - bevel);
+        colliders.push(
+          {
+            minX: def.x - innerW / 2,
+            maxX: def.x + innerW / 2,
+            minZ: def.z - def.d / 2,
+            maxZ: def.z + def.d / 2,
+            maxY: baseY + def.h
+          },
+          {
+            minX: def.x - def.w / 2,
+            maxX: def.x + def.w / 2,
+            minZ: def.z - innerD / 2,
+            maxZ: def.z + innerD / 2,
+            maxY: baseY + def.h
+          },
+          {
+            minX: def.x - midW / 2,
+            maxX: def.x + midW / 2,
+            minZ: def.z - midD / 2,
+            maxZ: def.z + midD / 2,
+            maxY: baseY + def.h
+          }
+        );
+      } else {
+        // Nếu object xoay quanh trục Y, tính bounding AABB theo cos/sin để collider khớp thực tế
+        const absCos = Math.abs(Math.cos(rotY));
+        const absSin = Math.abs(Math.sin(rotY));
+        const aabbW = def.w * absCos + def.d * absSin;
+        const aabbD = def.w * absSin + def.d * absCos;
 
-      colliders.push({
-        minX: def.x - aabbW / 2,
-        maxX: def.x + aabbW / 2,
-        minZ: def.z - aabbD / 2,
-        maxZ: def.z + aabbD / 2,
-        maxY: baseY + def.h
-      });
+        colliders.push({
+          minX: def.x - aabbW / 2,
+          maxX: def.x + aabbW / 2,
+          minZ: def.z - aabbD / 2,
+          maxZ: def.z + aabbD / 2,
+          maxY: baseY + def.h
+        });
+      }
     }
   }
 
