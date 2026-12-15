@@ -1,0 +1,120 @@
+import * as THREE from 'three';
+import type { RemotePlayerSyncState } from '../../network/onlineClient';
+import { loadSavedAppearance } from '../../state/appearanceStore';
+import { CharacterModel } from '../character/CharacterModel';
+import type { CharacterAppearance } from '../character/types';
+import type { HitboxZone, WeaponId } from '../weapons/weaponConfigs';
+
+export class RemotePlayer {
+  public readonly id: string;
+  public name: string;
+  public team: 'ally' | 'enemy';
+  public readonly model: CharacterModel;
+  public readonly group: THREE.Group;
+
+  public hp = 100;
+  public maxHp = 100;
+  public armor = 50;
+  public maxArmor = 50;
+  public alive = true;
+  public weaponId: WeaponId = 'classic';
+
+  private targetPos = new THREE.Vector3();
+  private targetYaw = 0;
+  private targetPitch = 0;
+  private targetCrouch = false;
+  private hasInitialSync = false;
+
+  constructor(
+    id: string,
+    name: string,
+    team: 'ally' | 'enemy',
+    appearance?: CharacterAppearance | null
+  ) {
+    this.id = id;
+    this.name = name;
+    this.team = team;
+    this.model = new CharacterModel(appearance ?? loadSavedAppearance());
+    this.group = this.model.root;
+    this.tagHitboxes();
+  }
+
+  private tagHitboxes(): void {
+    const tagZone = (obj: THREE.Object3D, zone: HitboxZone) => {
+      obj.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          child.userData.hitboxZone = zone;
+          child.userData.remotePlayer = this;
+        }
+      });
+    };
+
+    tagZone(this.model.upperBody, 'chest');
+    tagZone(this.model.leftArmPivot, 'arm');
+    tagZone(this.model.rightArmPivot, 'arm');
+    tagZone(this.model.leftLegPivot, 'leg');
+    tagZone(this.model.rightLegPivot, 'leg');
+    // Tag head last so it overrides upperBody chest tag on head meshes
+    tagZone(this.model.headPivot, 'head');
+  }
+
+  public applySyncState(state: RemotePlayerSyncState): void {
+    this.targetPos.set(state.x, state.y, state.z);
+    this.targetYaw = state.yaw;
+    this.targetPitch = state.pitch;
+    this.targetCrouch = state.isCrouching;
+    this.hp = state.hp;
+    this.armor = state.armor;
+    this.alive = state.alive;
+    this.team = state.team;
+
+    if (state.weaponId !== this.weaponId) {
+      this.weaponId = state.weaponId;
+      this.model.setWeapon(state.weaponId);
+      this.tagHitboxes();
+    }
+
+    if (!this.hasInitialSync) {
+      this.hasInitialSync = true;
+      this.group.position.copy(this.targetPos);
+      this.group.rotation.y = this.targetYaw;
+    }
+
+    this.group.visible = this.alive;
+  }
+
+  public update(dt: number): void {
+    if (!this.hasInitialSync || !this.alive) return;
+
+    const prevX = this.group.position.x;
+    const prevZ = this.group.position.z;
+
+    const blend = Math.min(1, dt * 16);
+    this.group.position.lerp(this.targetPos, blend);
+
+    // Shortest-angle yaw interpolation
+    let diffYaw = this.targetYaw - this.group.rotation.y;
+    while (diffYaw > Math.PI) diffYaw -= Math.PI * 2;
+    while (diffYaw < -Math.PI) diffYaw += Math.PI * 2;
+    this.group.rotation.y += diffYaw * blend;
+
+    const moveDist = Math.hypot(this.group.position.x - prevX, this.group.position.z - prevZ);
+    const speedFactor = THREE.MathUtils.clamp(moveDist / Math.max(dt * 6.5, 0.001), 0, 1);
+
+    this.model.updateAnimation({
+      dt,
+      strafeInput: 0,
+      forwardInput: speedFactor > 0.05 ? 1 : 0,
+      moveSpeedFactor: speedFactor,
+      aimPitch: this.targetPitch,
+      headYawOffset: 0,
+      isCrouching: this.targetCrouch,
+      isAirborne: this.group.position.y > 0.15,
+      reloadProgress: 0
+    });
+  }
+
+  public dispose(): void {
+    this.model.dispose();
+  }
+}

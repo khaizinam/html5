@@ -1,0 +1,39 @@
+import http from 'node:http';
+import { WebSocketServer } from 'ws';
+import { SingleRoomManager } from './server/roomManager.js';
+
+const PORT = Number(process.env.PORT || 8080);
+const roomManager = new SingleRoomManager();
+
+const httpServer = http.createServer((req, res) => {
+  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(
+    JSON.stringify({
+      ok: true,
+      service: '3d-tps-wardrobe-arena-socket',
+      room: roomManager.getPublicRoomState()
+    })
+  );
+});
+
+const wss = new WebSocketServer({ server: httpServer });
+
+wss.on('connection', (ws) => {
+  const client = roomManager.addClient(ws);
+
+  ws.on('message', (data) => {
+    roomManager.handleMessage(client, data);
+  });
+
+  ws.on('close', () => {
+    roomManager.removeClient(client.id);
+  });
+
+  ws.on('error', () => {
+    roomManager.removeClient(client.id);
+  });
+});
+
+httpServer.listen(PORT, '0.0.0.0', () => {
+  console.log(`[Socket Server] Dang chay tai ws://localhost:${PORT} (toi da 1 phong / 10 nguoi)`);
+});

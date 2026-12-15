@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { onlineClient, type OnlineGameEvent, type PublicRoomState } from '../network/onlineClient';
 import type { BotDifficulty } from '../state/controlSettingsStore';
+import { RemotePlayer } from './network/RemotePlayer';
 import { SoundFX } from './audio/SoundFX';
 import { CombatBot, type CombatActorView } from './bots/CombatBot';
 import { CharacterModel } from './character/CharacterModel';
@@ -27,6 +29,12 @@ import {
 export type CameraViewMode = 'fps' | 'tps';
 export type GameMode = 'practice' | 'match' | 'gungame' | 'awp';
 export type MatchPhase = 'BUY_PHASE' | 'PLAYING' | 'ROUND_END' | 'MATCH_END';
+
+export interface OnlineMatchConfig {
+  room: PublicRoomState;
+  clientId: string;
+  playerName: string;
+}
 
 export const GUN_GAME_LADDER: WeaponId[] = [
   'classic',
@@ -406,6 +414,15 @@ export class ArenaEngine {
   private barrierColliders: BoxCollider[] = [];
   private practiceDummies: DummyTarget[] = [];
   private combatBots: CombatBot[] = [];
+  private onlineConfig: OnlineMatchConfig | null = null;
+  private remotePlayers = new Map<string, RemotePlayer>();
+  private onlineUnsubscribe: (() => void) | null = null;
+  private onlineSyncTimer = 0;
+  private onlineBotSyncTimer = 0;
+  private myOnlineTeam: 'ally' | 'enemy' = 'ally';
+  private lastIncomingWeaponName: string | null = null;
+  private lastIncomingHeadshot = false;
+  private lastIncomingWallbang = false;
   private droppedWeapons: DroppedWeapon[] = [];
   private droppedWeaponSeq = 0;
   private botLootScanCooldown = 0;
@@ -479,13 +496,24 @@ export class ArenaEngine {
     initialAppearance: CharacterAppearance,
     mapDefinition: MapDefinition,
     onTelemetry?: (snapshot: TelemetrySnapshot) => void,
-    botDifficulty: BotDifficulty = 'medium'
+    botDifficulty: BotDifficulty = 'medium',
+    onlineConfig: OnlineMatchConfig | null = null
   ) {
     this.container = container;
     this.onTelemetry = onTelemetry;
     this.botDifficulty = botDifficulty;
+    this.onlineConfig = onlineConfig;
     this.mode = mapDefinition.mode;
     this.creds = this.mode === 'match' ? 800 : 9000;
+    if (onlineConfig) {
+      const mySlot = onlineConfig.room.slots.find(
+        (s) => s?.type === 'human' && s.clientId === onlineConfig.clientId
+      );
+      if (mySlot?.type === 'human') {
+        this.myOnlineTeam = mySlot.team;
+      }
+      this.onlineUnsubscribe = onlineClient.subscribeGameEvents((ev) => this.handleOnlineEvent(ev));
+    }
 
     const width = Math.max(container.clientWidth, 1);
     const height = Math.max(container.clientHeight, 1);
@@ -618,6 +646,11 @@ export class ArenaEngine {
       bot.dispose();
     }
     this.combatBots = [];
+    for (const rp of this.remotePlayers.values()) {
+      this.targetsGroup.remove(rp.group);
+      rp.dispose();
+    }
+    this.remotePlayers.clear();
     this.targetsGroup.clear();
 
     if (this.buyBarrierGroup && this.buyBarrierGroup.parent === this.scene) {
@@ -804,7 +837,50 @@ export class ArenaEngine {
       this.buyTimeLeftSec = BUY_DURATION_SEC;
       this.buyBarrierGroup.visible = true;
 
-      if (built.laneWaypoints && built.allySpawns.length > 0 && built.enemySpawns.length > 0) {
+      if (this.onlineConfig && built.laneWaypoints && built.allySpawns.length > 0 && built.enemySpawns.length > 0) {
+        let allySpawnIdx = 0;
+        let enemySpawnIdx = 0;
+        const myClientId = this.onlineConfig.clientId;
+        this.onlineConfig.room.slots.forEach((slot, slotIdx) => {
+          if (!slot) return;
+          if (slot.type === 'human') {
+            const isAlly = slot.team === 'ally';
+            const sp = isAlly
+              ? built.allySpawns[allySpawnIdx++ % built.allySpawns.length]
+              : built.enemySpawns[enemySpawnIdx++ % built.enemySpawns.length];
+            if (slot.clientId === myClientId) {
+              initialPlayerSpawn = sp;
+              this.myOnlineTeam = slot.team;
+            } else {
+              const rp = new RemotePlayer(slot.clientId, slot.name, slot.team, slot.appearance);
+              rp.group.position.set(sp.x, 0, sp.z);
+              this.remotePlayers.set(slot.clientId, rp);
+              this.targetsGroup.add(rp.group);
+            }
+          } else if (slot.type === 'bot') {
+            const isAlly = slot.team === 'ally';
+            const sp = isAlly
+              ? built.allySpawns[allySpawnIdx++ % built.allySpawns.length]
+              : built.enemySpawns[enemySpawnIdx++ % built.enemySpawns.length];
+            const lane = this.getInitialLaneForSpawnIndex(slot.team, slotIdx);
+            const bot = new CombatBot(
+              slot.botId,
+              slot.name,
+              slot.team,
+              sp.x,
+              sp.z,
+              isAlly ? Math.PI : 0,
+              lane,
+              built.laneWaypoints!,
+              slotIdx + 1,
+              slot.difficulty
+            );
+            this.combatBots.push(bot);
+            this.targetsGroup.add(bot.group);
+          }
+        });
+        this.assignLanesByWeaponPriority(false);
+      } else if (built.laneWaypoints && built.allySpawns.length > 0 && built.enemySpawns.length > 0) {
         // 9 Bot Đồng đội Phe Ta (Blue Team)
         const allyCount = Math.min(9, Math.max(0, built.allySpawns.length - 1));
         for (let i = 1; i <= allyCount; i++) {
@@ -885,7 +961,50 @@ export class ArenaEngine {
       }
 
       const lanes: LaneId[] = ['left', 'mid', 'right'];
-      if (built.laneWaypoints) {
+      if (this.onlineConfig && built.laneWaypoints) {
+        const myClientId = this.onlineConfig.clientId;
+        let spawnIdx = 0;
+        this.onlineConfig.room.slots.forEach((slot, slotIdx) => {
+          if (!slot) return;
+          const sp = pool[spawnIdx % Math.max(1, pool.length)] ?? { x: 0, z: 0, rotY: 0 };
+          spawnIdx++;
+          if (slot.type === 'human') {
+            if (slot.clientId === myClientId) {
+              initialPlayerSpawn = sp;
+            } else {
+              const rp = new RemotePlayer(slot.clientId, slot.name, 'enemy', slot.appearance);
+              rp.group.position.set(sp.x, 0, sp.z);
+              this.remotePlayers.set(slot.clientId, rp);
+              this.targetsGroup.add(rp.group);
+            }
+          } else if (slot.type === 'bot') {
+            const lane = lanes[slotIdx % lanes.length];
+            const bot = new CombatBot(
+              slot.botId,
+              slot.name,
+              'enemy',
+              sp.x,
+              sp.z,
+              sp.rotY,
+              lane,
+              built.laneWaypoints!,
+              slotIdx + 1,
+              slot.difficulty
+            );
+            if (this.mode === 'awp') {
+              bot.awpOnlyMode = true;
+            }
+            bot.respawnForGunGame(sp.x, sp.z, sp.rotY, startWeaponId, lane);
+            this.combatBots.push(bot);
+            this.targetsGroup.add(bot.group);
+            this.gunGameProgress.set(slot.botId, {
+              points: 0,
+              killsAtLevel: 0,
+              reachedAtMs: nowMs + slotIdx + 1
+            });
+          }
+        });
+      } else if (built.laneWaypoints) {
         for (let i = 0; i < GUN_GAME_BOT_COUNT; i++) {
           const sp = pool[i + 1] ?? pool[i % Math.max(1, pool.length)] ?? { x: 0, z: 0, rotY: 0 };
           const lane = lanes[i % lanes.length];
@@ -2824,6 +2943,8 @@ export class ArenaEngine {
         if (bot && bot.state !== 'ALIVE') continue;
         const dummy = h.object.userData.dummyTarget as DummyTarget | undefined;
         if (dummy && dummy.state !== 'ALIVE') continue;
+        const remote = h.object.userData.remotePlayer as RemotePlayer | undefined;
+        if (remote && !remote.alive) continue;
         return h;
       }
       return h;
@@ -2942,7 +3063,61 @@ export class ArenaEngine {
 
       const dummy = h.object.userData.dummyTarget as DummyTarget | undefined;
       const bot = h.object.userData.combatBot as CombatBot | undefined;
+      const remote = h.object.userData.remotePlayer as RemotePlayer | undefined;
       const zone = h.object.userData.hitboxZone as HitboxZone | undefined;
+
+      if (remote) {
+        if (!remote.alive || !zone) continue;
+        if (!this.isFfaMode() && remote.team === this.myOnlineTeam) {
+          continue;
+        }
+        if (hitActorIds.has(remote.id)) continue;
+
+        const shotWeapon = this.weapon;
+        const personFactor = Math.max(0.25, 1 - hitActorIds.size * PENETRATION_DAMAGE_STEP);
+        const totalMult = wallDamageMult * personFactor;
+        const dmgResult = calculateValorantDamage(shotWeapon, zone, h.distance);
+        const scaledRawDmg =
+          zone === 'head'
+            ? Math.max(150, Math.round(dmgResult.rawDamage * totalMult))
+            : Math.max(1, Math.round(dmgResult.rawDamage * totalMult));
+
+        onlineClient.send({
+          type: 'player_hit',
+          targetId: remote.id,
+          rawDamage: scaledRawDmg,
+          zone,
+          weaponId: shotWeapon.id,
+          isHeadshot: dmgResult.isHeadshot,
+          wallbang: didWallbang
+        });
+
+        const simArmorDmg = remote.armor > 0 ? Math.min(remote.armor, Math.round(scaledRawDmg * 0.66)) : 0;
+        const simHpDmg = Math.max(1, scaledRawDmg - simArmorDmg);
+        const simHpRem = Math.max(0, remote.hp - simHpDmg);
+        const simKilled = simHpRem <= 0;
+
+        this.recordHitFeedback(
+          zone,
+          didWallbang ? `${dmgResult.rangeLabel} • Xuyên tường` : dmgResult.rangeLabel,
+          scaledRawDmg,
+          simHpDmg,
+          simArmorDmg,
+          h.distance,
+          dmgResult.isHeadshot,
+          simKilled,
+          simHpRem,
+          remote.maxHp,
+          Math.max(0, remote.armor - simArmorDmg),
+          remote.maxArmor,
+          h.point
+        );
+
+        hitActorIds.add(remote.id);
+        finalEndPoint = h.point.clone();
+        if (hitActorIds.size >= MAX_PENETRATED_TARGETS) break;
+        continue;
+      }
 
       if (dummy) {
         if (dummy.state !== 'ALIVE' || !zone) continue;
@@ -3138,6 +3313,14 @@ export class ArenaEngine {
     this.muzzleFlashTimer = 0.045;
 
     this.spawnTracer(muzzlePos, finalEndPoint);
+    if (this.onlineConfig) {
+      onlineClient.send({
+        type: 'player_fire',
+        weaponId: this.weapon.id,
+        start: [muzzlePos.x, muzzlePos.y, muzzlePos.z],
+        end: [finalEndPoint.x, finalEndPoint.y, finalEndPoint.z]
+      });
+    }
   }
 
   private resolvePlayerHit(
@@ -3335,6 +3518,18 @@ export class ArenaEngine {
         this.recordActorKill(attackerId, 'player');
       } else {
         this.ensureActorStats('player').deaths += 1;
+      }
+      if (this.onlineConfig) {
+        onlineClient.send({
+          type: 'player_killed',
+          killerId: attackerId ?? 'unknown',
+          killerName: this.remotePlayers.get(attackerId ?? '')?.name ?? 'Người chơi',
+          killerTeam: this.remotePlayers.get(attackerId ?? '')?.team ?? 'enemy',
+          victimTeam: this.myOnlineTeam,
+          weaponName: this.lastIncomingWeaponName ?? 'Súng',
+          isHeadshot: this.lastIncomingHeadshot,
+          wallbang: this.lastIncomingWallbang
+        });
       }
       this.applyViewModeVisibility();
       this.cycleSpectateTarget(1);
@@ -4381,6 +4576,53 @@ export class ArenaEngine {
       }
     }
 
+    if (this.onlineConfig) {
+      for (const rp of this.remotePlayers.values()) {
+        rp.update(dt);
+      }
+      this.onlineSyncTimer -= dt;
+      if (this.onlineSyncTimer <= 0) {
+        this.onlineSyncTimer = 0.04;
+        onlineClient.send({
+          type: 'player_state',
+          state: {
+            x: this.character.root.position.x,
+            y: this.character.root.position.y,
+            z: this.character.root.position.z,
+            yaw: this.bodyYaw,
+            pitch: this.cameraPitch - this.recoilPitchRad,
+            isCrouching: this.isCrouchingActive,
+            weaponId: this.weapon.id,
+            hp: this.playerHp,
+            armor: this.playerArmor,
+            alive: this.playerAlive,
+            team: this.myOnlineTeam
+          }
+        });
+      }
+      const isOnlineHost = this.onlineConfig.room.hostId === this.onlineConfig.clientId;
+      if (isOnlineHost && this.combatBots.length > 0) {
+        this.onlineBotSyncTimer -= dt;
+        if (this.onlineBotSyncTimer <= 0) {
+          this.onlineBotSyncTimer = 0.065;
+          onlineClient.send({
+            type: 'bots_sync',
+            bots: this.combatBots.map((b) => ({
+              id: b.id,
+              x: b.group.position.x,
+              y: b.group.position.y,
+              z: b.group.position.z,
+              yaw: b.group.rotation.y,
+              hp: b.hp,
+              armor: b.armor,
+              alive: b.state === 'ALIVE',
+              weaponId: b.weaponId
+            }))
+          });
+        }
+      }
+    }
+
     this.telemetryCooldown -= dt;
     if (this.onTelemetry && this.telemetryCooldown <= 0) {
       this.telemetryCooldown = 0.06;
@@ -4772,6 +5014,81 @@ export class ArenaEngine {
     animate();
   }
 
+  private handleOnlineEvent(ev: OnlineGameEvent): void {
+    if (this.disposed || !this.onlineConfig) return;
+    const myId = this.onlineConfig.clientId;
+
+    if (ev.type === 'player_state') {
+      if (ev.clientId === myId) return;
+      let rp = this.remotePlayers.get(ev.clientId);
+      if (!rp) {
+        const slot = this.onlineConfig.room.slots.find(
+          (s) => s?.type === 'human' && s.clientId === ev.clientId
+        );
+        const name = slot?.type === 'human' ? slot.name : `Player-${ev.clientId.slice(0, 4)}`;
+        const app = slot?.type === 'human' ? slot.appearance : null;
+        rp = new RemotePlayer(ev.clientId, name, ev.state.team, app);
+        this.remotePlayers.set(ev.clientId, rp);
+        this.targetsGroup.add(rp.group);
+      }
+      rp.applySyncState(ev.state);
+    } else if (ev.type === 'player_fire') {
+      if (ev.clientId === myId) return;
+      const start = new THREE.Vector3(ev.start[0], ev.start[1], ev.start[2]);
+      const end = new THREE.Vector3(ev.end[0], ev.end[1], ev.end[2]);
+      this.spawnTracer(start, end);
+      const listenerPos = this.camera.position;
+      const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+      this.sound.playSpatialGunshot(
+        ev.weaponId,
+        start.x,
+        start.y,
+        start.z,
+        listenerPos.x,
+        listenerPos.y,
+        listenerPos.z,
+        camRight.x,
+        camRight.z
+      );
+    } else if (ev.type === 'player_hit') {
+      const cfg = WEAPON_CONFIGS[ev.weaponId];
+      this.lastIncomingWeaponName = cfg?.name ?? ev.weaponId;
+      this.lastIncomingHeadshot = ev.isHeadshot;
+      this.lastIncomingWallbang = ev.wallbang;
+      this.applyDamageToPlayer(ev.rawDamage, ev.attackerId, false);
+    } else if (ev.type === 'player_killed') {
+      if (ev.killerId === myId) {
+        this.recordActorKill('player', ev.victimId);
+        if (this.isFfaMode()) {
+          this.handleGunGameKill('player', ev.victimId, this.weapon.id);
+        }
+      }
+      this.pushKillFeed({
+        killerName: ev.killerId === myId ? 'Bạn' : ev.killerName,
+        killerTeam: ev.killerTeam,
+        killerIsPlayer: ev.killerId === myId,
+        victimName: ev.victimName,
+        victimTeam: ev.victimTeam,
+        victimIsPlayer: false,
+        weaponName: ev.weaponName,
+        isHeadshot: ev.isHeadshot,
+        wallbang: ev.wallbang
+      });
+    } else if (ev.type === 'bots_sync') {
+      if (this.onlineConfig.room.hostId === myId) return;
+      for (const bState of ev.bots) {
+        const bot = this.combatBots.find((b) => b.id === bState.id);
+        if (!bot) continue;
+        bot.group.position.set(bState.x, bState.y, bState.z);
+        bot.group.rotation.y = bState.yaw;
+        bot.hp = bState.hp;
+        bot.armor = bState.armor;
+        bot.state = bState.alive ? 'ALIVE' : 'DEAD';
+        bot.group.visible = bState.alive;
+      }
+    }
+  }
+
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -4782,6 +5099,10 @@ export class ArenaEngine {
     window.removeEventListener('blur', this.handleWindowBlur);
     window.removeEventListener('resize', this.handleResize);
 
+    if (this.onlineUnsubscribe) {
+      this.onlineUnsubscribe();
+      this.onlineUnsubscribe = null;
+    }
     this.sound.dispose();
     this.character.dispose();
     this.fpsViewmodel.dispose();

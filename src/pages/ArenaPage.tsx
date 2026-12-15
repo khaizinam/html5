@@ -10,8 +10,15 @@ import {
   type ControlMode,
   type ControlSettings
 } from '../state/controlSettingsStore';
+import { onlineClient } from '../network/onlineClient';
 import { getCustomMapDefinition } from '../state/customMapStore';
-import { ArenaEngine, type GameMode, type TelemetrySnapshot } from '../three/ArenaEngine';
+import { loadPlayerName } from '../state/playerProfileStore';
+import {
+  ArenaEngine,
+  type GameMode,
+  type OnlineMatchConfig,
+  type TelemetrySnapshot
+} from '../three/ArenaEngine';
 import type { CharacterAppearance } from '../three/character/types';
 import { loadMapById } from '../three/maps/MapLoader';
 import type { MapDefinition } from '../three/maps/MapSchema';
@@ -237,12 +244,24 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
     const el = containerRef.current;
     if (!el || !loadedMap) return;
 
+    const isOnline = searchParams.get('online') === '1';
+    const onlineSnap = onlineClient.getSnapshot();
+    const onlineConfig: OnlineMatchConfig | null =
+      isOnline && onlineSnap.clientId && onlineSnap.room.exists
+        ? {
+            room: onlineSnap.room,
+            clientId: onlineSnap.clientId,
+            playerName: loadPlayerName() || 'Người chơi'
+          }
+        : null;
+
     const engine = new ArenaEngine(
       el,
       appearance,
       loadedMap,
       setTelemetry,
-      controlSettings.botDifficulty
+      controlSettings.botDifficulty,
+      onlineConfig
     );
     engine.setCameraSensitivity(controlSettings.cameraSensitivity);
     engineRef.current = engine;
