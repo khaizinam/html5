@@ -4,12 +4,15 @@ export const MAX_ROOM_SLOTS = 5;
 export const GUN_GAME_MAX_LEVEL = 9;
 export const GUN_GAME_KILLS_PER_LEVEL = 4;
 export const ROUND_END_DURATION_MS = 20_000;
+export const RESPAWN_DELAY_MS = 3_000;
+export const SPAWN_INVULN_MS = 3_000;
 
 export class SingleRoomManager {
   constructor() {
     this.clients = new Map(); // clientId -> { id, ws, name, appearance }
     this.room = this.createFreshRoom();
     this.roundResetTimer = null;
+    this.respawnTimers = new Map(); // clientId -> Timeout
   }
 
   createFreshRoom() {
@@ -24,7 +27,8 @@ export class SingleRoomManager {
       winnerName: '',
       endReason: '',
       slots: Array.from({ length: MAX_ROOM_SLOTS }, () => null),
-      stats: {} // clientId -> { points, killsAtLevel, kills, deaths, reachedAtMs }
+      stats: {}, // clientId -> { points, killsAtLevel, kills, deaths, reachedAtMs }
+      vitals: {} // clientId -> { hp, armor, alive, invulnUntil }
     };
   }
 
@@ -48,6 +52,14 @@ export class SingleRoomManager {
   removeClient(clientId) {
     this.removeClientFromRoom(clientId);
     this.clients.delete(clientId);
+  }
+
+  clearRespawnTimer(clientId) {
+    const t = this.respawnTimers.get(clientId);
+    if (t) {
+      clearTimeout(t);
+      this.respawnTimers.delete(clientId);
+    }
   }
 
   handleMessage(client, rawData) {
@@ -113,6 +125,12 @@ export class SingleRoomManager {
           deaths: 0,
           reachedAtMs: Date.now()
         };
+        this.room.vitals[client.id] = {
+          hp: 100,
+          armor: 50,
+          alive: true,
+          invulnUntil: Date.now() + SPAWN_INVULN_MS
+        };
 
         this.broadcastRoomState();
         this.sendTo(client, { type: 'game_started', room: this.getPublicRoomState() });
@@ -125,11 +143,27 @@ export class SingleRoomManager {
 
       case 'player_state': {
         if (this.findHumanSlot(client.id) === -1) return;
+        const v = this.room.vitals[client.id] ?? { hp: 100, armor: 50, alive: true };
+        const s = msg.state && typeof msg.state === 'object' ? msg.state : null;
+        if (!s) return;
+        // Server ghi đè hp/armor/alive chuẩn từ server để tránh client tự hồi sinh hoặc lệch trạng thái
         this.broadcastRoom(
           {
             type: 'player_state',
             clientId: client.id,
-            state: msg.state
+            state: {
+              x: Number(s.x) || 0,
+              y: Number(s.y) || 0,
+              z: Number(s.z) || 0,
+              yaw: Number(s.yaw) || 0,
+              pitch: Number(s.pitch) || 0,
+              isCrouching: Boolean(s.isCrouching),
+              weaponId: s.weaponId || 'classic',
+              hp: v.hp,
+              armor: v.armor,
+              alive: v.alive,
+              team: 'enemy'
+            }
           },
           client.id
         );
@@ -138,6 +172,8 @@ export class SingleRoomManager {
 
       case 'player_fire': {
         if (this.findHumanSlot(client.id) === -1) return;
+        const v = this.room.vitals[client.id];
+        if (v && !v.alive) return;
         this.broadcastRoom(
           {
             type: 'player_fire',
@@ -153,75 +189,75 @@ export class SingleRoomManager {
 
       case 'player_hit': {
         if (this.room.phase !== 'PLAYING' || this.findHumanSlot(client.id) === -1) return;
-        const targetClient = this.clients.get(msg.targetId);
-        if (!targetClient) return;
+        const attackerVitals = this.room.vitals[client.id];
+        if (!attackerVitals || !attackerVitals.alive) return;
+
+        const targetId = typeof msg.targetId === 'string' ? msg.targetId : '';
+        const targetClient = this.clients.get(targetId);
+        const victimVitals = this.room.vitals[targetId];
+        if (!targetClient || !victimVitals || !victimVitals.alive) return;
+
+        const now = Date.now();
+        if (now < victimVitals.invulnUntil) {
+          // Nạn nhân đang trong 3 giây bất tử sau hồi sinh
+          return;
+        }
+
+        const isHeadshot = Boolean(msg.isHeadshot) || msg.zone === 'head';
+        const rawDamage = isHeadshot
+          ? Math.max(150, Number(msg.rawDamage) || 150)
+          : Math.max(1, Math.min(250, Number(msg.rawDamage) || 0));
+
+        let armorDamage = 0;
+        let hpDamage = rawDamage;
+        if (victimVitals.armor > 0) {
+          armorDamage = Math.min(victimVitals.armor, Math.round(rawDamage * 0.66));
+          victimVitals.armor -= armorDamage;
+          hpDamage = Math.max(1, rawDamage - armorDamage);
+        }
+        victimVitals.hp = Math.max(0, victimVitals.hp - hpDamage);
+
+        const killed = victimVitals.hp <= 0;
+
         this.sendTo(targetClient, {
-          type: 'player_hit',
+          type: 'player_damaged',
           attackerId: client.id,
           attackerName: client.name,
-          rawDamage: Number(msg.rawDamage) || 0,
-          zone: msg.zone,
+          hp: victimVitals.hp,
+          armor: victimVitals.armor,
+          hpDamage,
+          armorDamage,
+          rawDamage,
           weaponId: msg.weaponId,
-          isHeadshot: Boolean(msg.isHeadshot),
-          wallbang: Boolean(msg.wallbang)
-        });
-        break;
-      }
-
-      case 'player_killed': {
-        if (this.findHumanSlot(client.id) === -1) return;
-        const victimId = client.id;
-        const killerId = typeof msg.killerId === 'string' ? msg.killerId : '';
-
-        if (this.room.stats[victimId]) {
-          this.room.stats[victimId].deaths += 1;
-        }
-
-        let leveledUp = false;
-        let levelUpBanner = '';
-        const killerClient = this.clients.get(killerId);
-        const killerName = killerClient ? killerClient.name : (msg.killerName || 'Người chơi');
-
-        if (this.room.phase === 'PLAYING' && killerId && killerId !== victimId && this.room.stats[killerId]) {
-          const ks = this.room.stats[killerId];
-          ks.kills += 1;
-          ks.killsAtLevel += 1;
-
-          if (ks.killsAtLevel >= GUN_GAME_KILLS_PER_LEVEL) {
-            ks.points += 1;
-            ks.reachedAtMs = Date.now();
-
-            if (this.room.gunGameGlobalLevel >= GUN_GAME_MAX_LEVEL) {
-              // Hết round -> Show bảng điểm 20s rồi reset game
-              this.triggerRoundEnd(killerName, ks.points);
-            } else {
-              this.room.gunGameGlobalLevel += 1;
-              for (const st of Object.values(this.room.stats)) {
-                st.killsAtLevel = 0;
-              }
-              leveledUp = true;
-              levelUpBanner = `★ ${killerName} đạt ${GUN_GAME_KILLS_PER_LEVEL} mạng (+1 ĐIỂM) → Cả phòng lên Cấp ${this.room.gunGameGlobalLevel}/${GUN_GAME_MAX_LEVEL}!`;
-            }
-          }
-        }
-
-        this.broadcastRoom({
-          type: 'player_killed',
-          killerId,
-          killerName,
-          killerTeam: 'enemy',
-          victimId,
-          victimName: client.name,
-          victimTeam: 'enemy',
-          weaponName: msg.weaponName || 'Súng',
-          isHeadshot: Boolean(msg.isHeadshot),
+          isHeadshot,
           wallbang: Boolean(msg.wallbang),
-          gunGameGlobalLevel: this.room.gunGameGlobalLevel,
-          leveledUp,
-          levelUpBanner,
-          stats: this.room.stats
+          killed
         });
-        this.broadcastRoomState();
+
+        this.sendTo(client, {
+          type: 'hit_confirm',
+          targetId,
+          zone: msg.zone || 'chest',
+          rawDamage,
+          hpDamage,
+          armorDamage,
+          hpRemaining: victimVitals.hp,
+          armorRemaining: victimVitals.armor,
+          isHeadshot,
+          killed
+        });
+
+        if (killed) {
+          this.handleAuthoritativeKill(
+            client.id,
+            client.name,
+            targetId,
+            targetClient.name,
+            msg.weaponName || msg.weaponId || 'Súng',
+            isHeadshot,
+            Boolean(msg.wallbang)
+          );
+        }
         break;
       }
 
@@ -230,10 +266,99 @@ export class SingleRoomManager {
     }
   }
 
+  handleAuthoritativeKill(killerId, killerName, victimId, victimName, weaponName, isHeadshot, wallbang) {
+    const victimVitals = this.room.vitals[victimId];
+    if (victimVitals) {
+      victimVitals.alive = false;
+      victimVitals.hp = 0;
+      victimVitals.armor = 0;
+    }
+
+    if (this.room.stats[victimId]) {
+      this.room.stats[victimId].deaths += 1;
+    }
+
+    let leveledUp = false;
+    let levelUpBanner = '';
+
+    if (this.room.phase === 'PLAYING' && killerId && killerId !== victimId && this.room.stats[killerId]) {
+      const ks = this.room.stats[killerId];
+      ks.kills += 1;
+      ks.killsAtLevel += 1;
+
+      // Hạ 1 mạng hồi full 100 Máu + 50 Giáp cho người bắn
+      if (this.room.vitals[killerId] && this.room.vitals[killerId].alive) {
+        this.room.vitals[killerId].hp = 100;
+        this.room.vitals[killerId].armor = 50;
+      }
+
+      if (ks.killsAtLevel >= GUN_GAME_KILLS_PER_LEVEL) {
+        ks.points += 1;
+        ks.reachedAtMs = Date.now();
+
+        if (this.room.gunGameGlobalLevel >= GUN_GAME_MAX_LEVEL) {
+          this.triggerRoundEnd(killerName, ks.points);
+        } else {
+          this.room.gunGameGlobalLevel += 1;
+          for (const st of Object.values(this.room.stats)) {
+            st.killsAtLevel = 0;
+          }
+          leveledUp = true;
+          levelUpBanner = `★ ${killerName} đạt ${GUN_GAME_KILLS_PER_LEVEL} mạng (+1 ĐIỂM) → Cả phòng lên Cấp ${this.room.gunGameGlobalLevel}/${GUN_GAME_MAX_LEVEL}!`;
+        }
+      }
+    }
+
+    this.broadcastRoom({
+      type: 'player_killed',
+      killerId,
+      killerName,
+      killerTeam: 'enemy',
+      victimId,
+      victimName,
+      victimTeam: 'enemy',
+      weaponName,
+      isHeadshot,
+      wallbang,
+      gunGameGlobalLevel: this.room.gunGameGlobalLevel,
+      leveledUp,
+      levelUpBanner,
+      stats: this.room.stats,
+      respawnSec: RESPAWN_DELAY_MS / 1000
+    });
+    this.broadcastRoomState();
+
+    // Hẹn đúng 3 giây sau mới hồi sinh nạn nhân
+    this.clearRespawnTimer(victimId);
+    if (this.room.phase === 'PLAYING') {
+      const timer = setTimeout(() => {
+        this.respawnTimers.delete(victimId);
+        if (this.findHumanSlot(victimId) === -1 || this.room.phase !== 'PLAYING') return;
+        this.room.vitals[victimId] = {
+          hp: 100,
+          armor: 50,
+          alive: true,
+          invulnUntil: Date.now() + SPAWN_INVULN_MS
+        };
+        const victimClient = this.clients.get(victimId);
+        if (victimClient) {
+          this.sendTo(victimClient, {
+            type: 'player_respawn',
+            gunGameGlobalLevel: this.room.gunGameGlobalLevel
+          });
+        }
+      }, RESPAWN_DELAY_MS);
+      this.respawnTimers.set(victimId, timer);
+    }
+  }
+
   triggerRoundEnd(triggerKillerName, triggerPoints) {
     if (this.room.phase === 'ROUND_END') return;
 
-    // Tìm người điểm cao nhất
+    for (const cid of this.respawnTimers.keys()) {
+      this.clearRespawnTimer(cid);
+    }
+
     let topName = triggerKillerName;
     let topPoints = triggerPoints;
     for (const slot of this.room.slots) {
@@ -267,6 +392,10 @@ export class SingleRoomManager {
       clearTimeout(this.roundResetTimer);
       this.roundResetTimer = null;
     }
+    for (const cid of this.respawnTimers.keys()) {
+      this.clearRespawnTimer(cid);
+    }
+
     this.room.phase = 'PLAYING';
     this.room.gunGameGlobalLevel = 1;
     this.room.roundEndsAt = null;
@@ -283,6 +412,12 @@ export class SingleRoomManager {
         deaths: 0,
         reachedAtMs: now
       };
+      this.room.vitals[slot.clientId] = {
+        hp: 100,
+        armor: 50,
+        alive: true,
+        invulnUntil: now + SPAWN_INVULN_MS
+      };
     }
 
     this.broadcastRoom({
@@ -297,11 +432,13 @@ export class SingleRoomManager {
   }
 
   removeClientFromRoom(clientId) {
+    this.clearRespawnTimer(clientId);
     const idx = this.findHumanSlot(clientId);
     if (idx === -1) return;
 
     this.room.slots[idx] = null;
     delete this.room.stats[clientId];
+    delete this.room.vitals[clientId];
 
     const anyHuman = this.room.slots.some((s) => s && s.type === 'human');
     if (!anyHuman) {

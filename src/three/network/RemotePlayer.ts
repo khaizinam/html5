@@ -56,9 +56,19 @@ export class RemotePlayer {
     tagZone(this.model.rightLegPivot, 'leg');
     // Tag head last so it overrides upperBody chest tag on head meshes
     tagZone(this.model.headPivot, 'head');
+
+    // Không tính model súng đang cầm là hitbox 'arm' kẻo che mất ngực/đầu làm giảm sát thương
+    this.model.weaponMount.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        delete child.userData.hitboxZone;
+        delete child.userData.remotePlayer;
+        child.userData.isDecorativeTrim = true;
+      }
+    });
   }
 
   public applySyncState(state: RemotePlayerSyncState): void {
+    const wasAlive = this.alive;
     this.targetPos.set(state.x, state.y, state.z);
     this.targetYaw = state.yaw;
     this.targetPitch = state.pitch;
@@ -74,7 +84,8 @@ export class RemotePlayer {
       this.tagHitboxes();
     }
 
-    if (!this.hasInitialSync) {
+    // Snap vị trí ngay khi mới vào, khi hồi sinh, hoặc khi dịch chuyển quá xa (> 6m) để không bị bay/teleport dọc map
+    if (!this.hasInitialSync || (!wasAlive && state.alive) || this.group.position.distanceTo(this.targetPos) > 6) {
       this.hasInitialSync = true;
       this.group.position.copy(this.targetPos);
       this.group.rotation.y = this.targetYaw;

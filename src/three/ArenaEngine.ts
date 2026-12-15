@@ -419,9 +419,6 @@ export class ArenaEngine {
   private onlineUnsubscribe: (() => void) | null = null;
   private onlineSyncTimer = 0;
   private myOnlineTeam: 'ally' | 'enemy' = 'ally';
-  private lastIncomingWeaponName: string | null = null;
-  private lastIncomingHeadshot = false;
-  private lastIncomingWallbang = false;
   private droppedWeapons: DroppedWeapon[] = [];
   private droppedWeaponSeq = 0;
   private botLootScanCooldown = 0;
@@ -3080,30 +3077,12 @@ export class ArenaEngine {
           rawDamage: scaledRawDmg,
           zone,
           weaponId: shotWeapon.id,
+          weaponName: shotWeapon.name,
           isHeadshot: dmgResult.isHeadshot,
           wallbang: didWallbang
         });
 
-        const simArmorDmg = remote.armor > 0 ? Math.min(remote.armor, Math.round(scaledRawDmg * 0.66)) : 0;
-        const simHpDmg = Math.max(1, scaledRawDmg - simArmorDmg);
-        const simHpRem = Math.max(0, remote.hp - simHpDmg);
-        const simKilled = simHpRem <= 0;
-
-        this.recordHitFeedback(
-          zone,
-          didWallbang ? `${dmgResult.rangeLabel} • Xuyên tường` : dmgResult.rangeLabel,
-          scaledRawDmg,
-          simHpDmg,
-          simArmorDmg,
-          h.distance,
-          dmgResult.isHeadshot,
-          simKilled,
-          simHpRem,
-          remote.maxHp,
-          Math.max(0, remote.armor - simArmorDmg),
-          remote.maxArmor,
-          h.point
-        );
+        this.spawnImpactSparks(h.point, true);
 
         hitActorIds.add(remote.id);
         finalEndPoint = h.point.clone();
@@ -3500,28 +3479,21 @@ export class ArenaEngine {
     this.recoilYawRad += THREE.MathUtils.degToRad((Math.random() - 0.5) * 2.0 * punchScale);
 
     if (this.playerHp <= 0) {
-      this.dropPlayerWeaponOnDeath();
+      if (!this.isFfaMode() && !this.onlineConfig) {
+        this.dropPlayerWeaponOnDeath();
+      }
       this.playerHp = 0;
       this.playerAlive = false;
       this.isFiring = false;
       this.isAiming = false;
       this.isReloading = false;
+      if (this.isFfaMode()) {
+        this.playerRespawnTimer = GUN_GAME_RESPAWN_SEC;
+      }
       if (attackerId) {
         this.recordActorKill(attackerId, 'player');
       } else {
         this.ensureActorStats('player').deaths += 1;
-      }
-      if (this.onlineConfig) {
-        onlineClient.send({
-          type: 'player_killed',
-          killerId: attackerId ?? 'unknown',
-          killerName: this.remotePlayers.get(attackerId ?? '')?.name ?? 'Người chơi',
-          killerTeam: this.remotePlayers.get(attackerId ?? '')?.team ?? 'enemy',
-          victimTeam: this.myOnlineTeam,
-          weaponName: this.lastIncomingWeaponName ?? 'Súng',
-          isHeadshot: this.lastIncomingHeadshot,
-          wallbang: this.lastIncomingWallbang
-        });
       }
       this.applyViewModeVisibility();
       this.cycleSpectateTarget(1);
@@ -4626,7 +4598,7 @@ export class ArenaEngine {
     }
     if (!this.playerAlive) {
       this.playerRespawnTimer = Math.max(0, this.playerRespawnTimer - dt);
-      if (this.playerRespawnTimer <= 0) {
+      if (!this.onlineConfig && this.playerRespawnTimer <= 0) {
         this.respawnPlayerForGunGame();
       }
     }
@@ -5028,12 +5000,56 @@ export class ArenaEngine {
         camRight.x,
         camRight.z
       );
-    } else if (ev.type === 'player_hit') {
-      const cfg = WEAPON_CONFIGS[ev.weaponId];
-      this.lastIncomingWeaponName = cfg?.name ?? ev.weaponId;
-      this.lastIncomingHeadshot = ev.isHeadshot;
-      this.lastIncomingWallbang = ev.wallbang;
-      this.applyDamageToPlayer(ev.rawDamage, ev.attackerId, false);
+    } else if (ev.type === 'player_damaged') {
+      if (!this.playerAlive || this.matchPhase !== 'PLAYING') return;
+      this.playerHp = ev.hp;
+      this.playerArmor = ev.armor;
+      this.damageFlashTimer = 0.22;
+      this.hitTagTimer = Math.min(0.34, Math.max(this.hitTagTimer, 0.28));
+      this.hitAimPunchTimer = Math.min(0.32, Math.max(this.hitAimPunchTimer, 0.26));
+      const punchScale = this.playerArmor > 0 ? 0.58 : 1.0;
+      this.recoilPitchRad += THREE.MathUtils.degToRad((1.2 + Math.random() * 0.8) * punchScale);
+      this.recoilYawRad += THREE.MathUtils.degToRad((Math.random() - 0.5) * 2.0 * punchScale);
+
+      if (ev.killed || this.playerHp <= 0) {
+        this.playerHp = 0;
+        this.playerArmor = 0;
+        this.playerAlive = false;
+        this.playerRespawnTimer = GUN_GAME_RESPAWN_SEC;
+        this.isFiring = false;
+        this.isAiming = false;
+        this.isReloading = false;
+        this.applyViewModeVisibility();
+      }
+      this.emitTelemetryNow();
+    } else if (ev.type === 'hit_confirm') {
+      const rp = this.remotePlayers.get(ev.targetId);
+      if (rp) {
+        rp.hp = ev.hpRemaining;
+        rp.armor = ev.armorRemaining;
+        if (ev.killed) rp.alive = false;
+      }
+      this.recordHitFeedback(
+        ev.zone,
+        'Online',
+        ev.rawDamage,
+        ev.hpDamage,
+        ev.armorDamage,
+        0,
+        ev.isHeadshot,
+        ev.killed,
+        ev.hpRemaining,
+        100,
+        ev.armorRemaining,
+        50,
+        rp ? rp.group.position.clone().add(new THREE.Vector3(0, 1.5, 0)) : this.camera.position.clone()
+      );
+      this.emitTelemetryNow();
+    } else if (ev.type === 'player_respawn') {
+      this.gunGameGlobalLevel = Math.max(1, ev.gunGameGlobalLevel || 1);
+      if (this.matchPhase === 'PLAYING') {
+        this.respawnPlayerForGunGame();
+      }
     } else if (ev.type === 'player_killed') {
       this.gunGameGlobalLevel = Math.max(1, ev.gunGameGlobalLevel || 1);
       for (const [cid, st] of Object.entries(ev.stats || {})) {

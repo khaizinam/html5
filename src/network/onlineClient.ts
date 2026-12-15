@@ -80,6 +80,36 @@ export type OnlineGameEvent =
       wallbang: boolean;
     }
   | {
+      type: 'player_damaged';
+      attackerId: string;
+      attackerName: string;
+      hp: number;
+      armor: number;
+      hpDamage: number;
+      armorDamage: number;
+      rawDamage: number;
+      weaponId: WeaponId;
+      isHeadshot: boolean;
+      wallbang: boolean;
+      killed: boolean;
+    }
+  | {
+      type: 'hit_confirm';
+      targetId: string;
+      zone: HitboxZone;
+      rawDamage: number;
+      hpDamage: number;
+      armorDamage: number;
+      hpRemaining: number;
+      armorRemaining: number;
+      isHeadshot: boolean;
+      killed: boolean;
+    }
+  | {
+      type: 'player_respawn';
+      gunGameGlobalLevel: number;
+    }
+  | {
       type: 'player_killed';
       killerId: string;
       killerName: string;
@@ -215,6 +245,9 @@ class OnlineClient {
         type === 'player_state' ||
         type === 'player_fire' ||
         type === 'player_hit' ||
+        type === 'player_damaged' ||
+        type === 'hit_confirm' ||
+        type === 'player_respawn' ||
         type === 'player_killed'
       ) {
         this.emitGameEvent(msg as unknown as OnlineGameEvent);

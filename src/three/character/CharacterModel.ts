@@ -59,7 +59,7 @@ export class CharacterModel {
   private shirtBuild: ShirtBuild | null = null;
   private pantsBuild: PantsBuild | null = null;
   private weaponBuild: WeaponBuild | null = null;
-  private weaponMount = new THREE.Group();
+  public readonly weaponMount = new THREE.Group();
   private weaponId: WeaponId;
 
   private appearance: CharacterAppearance;
