@@ -11,12 +11,23 @@ import type {
 import { NavGrid } from './NavGrid';
 import { WorldObjectCatalog } from './WorldObjectCatalog';
 
+export interface JumpPadRuntime {
+  x: number;
+  z: number;
+  radius: number;
+  targetX: number;
+  targetZ: number;
+  peakHeight: number;
+  ringMesh: THREE.Mesh;
+}
+
 export interface BuiltMapRuntime {
   definition: MapDefinition;
   group: THREE.Group;
   buyBarrierGroup: THREE.Group;
   colliders: BoxCollider[];
   barrierColliders: BoxCollider[];
+  jumpPads: JumpPadRuntime[];
   navGrid: NavGrid | null;
   playerSpawn: SpawnPoint;
   allySpawns: SpawnPoint[];
@@ -200,6 +211,78 @@ export function buildMapFromDefinition(definition: MapDefinition): BuiltMapRunti
     }
   }
 
+  // 4b. Dựng các bệ lò xo nhảy (Jump Pads) nếu có
+  const jumpPads: JumpPadRuntime[] = [];
+  if (definition.jumpPads && definition.jumpPads.length > 0) {
+    for (const jp of definition.jumpPads) {
+      const radius = jp.radius ?? 1.85;
+      const peakHeight = jp.peakHeight ?? 11;
+      const accentColor = new THREE.Color(jp.color ?? '#22d3ee');
+
+      const padGroup = new THREE.Group();
+      padGroup.position.set(jp.x, 0, jp.z);
+
+      // Đế kim loại bát giác
+      const baseMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius, radius * 1.1, 0.16, 8),
+        new THREE.MeshLambertMaterial({ color: 0x1e293b })
+      );
+      baseMesh.position.y = 0.08;
+      baseMesh.receiveShadow = true;
+      padGroup.add(baseMesh);
+
+      // Lò xo xoắn ở giữa
+      const coilMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+      for (let c = 0; c < 3; c++) {
+        const coil = new THREE.Mesh(
+          new THREE.TorusGeometry(radius * 0.52, 0.065, 8, 20),
+          coilMat
+        );
+        coil.rotation.x = Math.PI / 2;
+        coil.position.y = 0.17 + c * 0.08;
+        padGroup.add(coil);
+      }
+
+      // Vòng phát sáng bật nhảy phía trên
+      const ringMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.78, radius * 0.78, 0.08, 16),
+        new THREE.MeshBasicMaterial({
+          color: accentColor,
+          transparent: true,
+          opacity: 0.88
+        })
+      );
+      ringMesh.position.y = 0.42;
+      padGroup.add(ringMesh);
+
+      // Mũi tên chỉ hướng điểm rơi về trung tâm
+      const dirYaw = Math.atan2(jp.targetX - jp.x, jp.targetZ - jp.z);
+      const arrowMesh = new THREE.Mesh(
+        new THREE.ConeGeometry(0.32, 0.65, 4),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+      );
+      arrowMesh.rotation.x = Math.PI / 2;
+      arrowMesh.rotation.z = -dirYaw;
+      arrowMesh.position.set(
+        Math.sin(dirYaw) * (radius * 0.42),
+        0.52,
+        Math.cos(dirYaw) * (radius * 0.42)
+      );
+      padGroup.add(arrowMesh);
+
+      group.add(padGroup);
+      jumpPads.push({
+        x: jp.x,
+        z: jp.z,
+        radius,
+        targetX: jp.targetX,
+        targetZ: jp.targetZ,
+        peakHeight,
+        ringMesh
+      });
+    }
+  }
+
   // 5. Chuyển đổi laneWaypoints thành Vector3
   let laneWaypoints: Record<LaneId, { ally: THREE.Vector3[]; enemy: THREE.Vector3[] }> | null =
     null;
@@ -267,6 +350,7 @@ export function buildMapFromDefinition(definition: MapDefinition): BuiltMapRunti
     buyBarrierGroup,
     colliders,
     barrierColliders,
+    jumpPads,
     navGrid,
     playerSpawn,
     allySpawns,

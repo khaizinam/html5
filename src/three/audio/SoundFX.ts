@@ -648,6 +648,24 @@ export class SoundFX {
     osc.stop(now + 0.23);
   }
 
+  public playJumpPad(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.exponentialRampToValueAtTime(620, now + 0.18);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.25);
+  }
+
   public playHitmarker(isHeadshot: boolean): void {
     const ctx = this.ensureContext();
     if (!ctx) return;

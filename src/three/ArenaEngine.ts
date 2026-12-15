@@ -13,7 +13,7 @@ import { DetachedCorpse } from './character/CorpsePhysics';
 import { disposeGroupResources } from './character/materials';
 import { FPSViewmodel } from './character/parts/fpsViewmodel';
 import type { CharacterAppearance } from './character/types';
-import { buildMapFromDefinition, type BuiltMapRuntime } from './maps/MapBuilder';
+import { buildMapFromDefinition, type BuiltMapRuntime, type JumpPadRuntime } from './maps/MapBuilder';
 import type { BoxCollider, LaneId, MapDefinition, MapThemeDef, SpawnPoint } from './maps/MapSchema';
 import type { NavGrid } from './maps/NavGrid';
 import { DummyTarget } from './targets/DummyTarget';
@@ -427,6 +427,9 @@ export class ArenaEngine {
   private playerY = 0;
   private verticalVel = 0;
   private isGrounded = true;
+  private launchVelX = 0;
+  private launchVelZ = 0;
+  private jumpPadCooldown = 0;
 
   // Input
   private keysPressed = new Set<string>();
@@ -441,6 +444,7 @@ export class ArenaEngine {
   private worldBounds = { minX: -11.2, maxX: 11.2, minZ: 8.5, maxZ: 18.8 };
   private boxColliders: BoxCollider[] = [];
   private barrierColliders: BoxCollider[] = [];
+  private jumpPads: JumpPadRuntime[] = [];
   private practiceDummies: DummyTarget[] = [];
   private combatBots: CombatBot[] = [];
   private onlineConfig: OnlineMatchConfig | null = null;
@@ -731,6 +735,7 @@ export class ArenaEngine {
 
     this.boxColliders = [];
     this.barrierColliders = [];
+    this.jumpPads = [];
     this.allySpawns = [];
     this.enemySpawns = [];
     this.ffaSpawns = [];
@@ -804,6 +809,7 @@ export class ArenaEngine {
     this.worldGroup.add(built.group);
     this.boxColliders = built.colliders;
     this.barrierColliders = built.barrierColliders;
+    this.jumpPads = built.jumpPads;
     this.worldBounds = built.bounds;
     this.allySpawns = built.allySpawns;
     this.enemySpawns = built.enemySpawns;
@@ -862,6 +868,9 @@ export class ArenaEngine {
     this.playerY = 0;
     this.verticalVel = 0;
     this.isGrounded = true;
+    this.launchVelX = 0;
+    this.launchVelZ = 0;
+    this.jumpPadCooldown = 0;
     this.shotsFired = 0;
     this.hitsCount = 0;
     this.killsCount = 0;
@@ -1418,6 +1427,9 @@ export class ArenaEngine {
     this.playerY = 0;
     this.verticalVel = 0;
     this.isGrounded = true;
+    this.launchVelX = 0;
+    this.launchVelZ = 0;
+    this.jumpPadCooldown = 0;
     this.isFiring = false;
     this.spectateBotId = null;
 
@@ -1689,7 +1701,6 @@ export class ArenaEngine {
     disposition: 'ally' | 'enemy',
     isAliveCheck: () => boolean
   ): void {
-    if (this.graphicsQuality === 'low') return;
     const colorHex = disposition === 'ally' ? 0x22c55e : 0xff2b2b;
     if (this.hoveredOutlineGroup !== group) {
       this.hoveredOutlineGroup = group;
@@ -2043,9 +2054,6 @@ export class ArenaEngine {
     this.composer.setPixelRatio(pixelRatio);
     this.camera.far = this.getCameraFarForQuality(quality);
     this.camera.updateProjectionMatrix();
-    if (quality === 'low') {
-      this.clearHoveredOutline();
-    }
     const maxDecals = this.getMaxDecalsForQuality(quality);
     while (this.decals.length > maxDecals) {
       const oldest = this.decals.shift();
@@ -3051,7 +3059,8 @@ export class ArenaEngine {
     }
 
     let movePenalty = 0;
-    if (isMoving) {
+    // Phát bắn đầu tiên (sprayShotIndex === 0) khi di chuyển không bị phạt độ lệch; bắn liên tục sẽ phạt như thường
+    if (isMoving && this.sprayShotIndex > 0) {
       const moveBase =
         this.isWalkingActive || this.isCrouchingActive
           ? this.weapon.walkInaccuracyDeg
@@ -3136,7 +3145,7 @@ export class ArenaEngine {
     const step = pattern[Math.min(this.sprayShotIndex, pattern.length - 1)];
     this.recoilPitchRad += THREE.MathUtils.degToRad(step.pitchDeg * recoilScale);
     this.recoilYawRad += THREE.MathUtils.degToRad(step.yawDeg * recoilScale);
-    this.sprayShotIndex = Math.min(pattern.length - 1, this.sprayShotIndex + 1);
+    this.sprayShotIndex = Math.min(Math.max(pattern.length - 1, 14), this.sprayShotIndex + 1);
 
     if (this.viewMode === 'fps') {
       this.fpsViewmodel.triggerRecoil(recoilScale);
@@ -4134,12 +4143,13 @@ export class ArenaEngine {
 
   private spawnImpactSparks(point: THREE.Vector3, hitTarget: boolean): void {
     const baseCount = hitTarget ? 10 : 5;
-    const count =
-      this.graphicsQuality === 'low'
+    const count = hitTarget
+      ? baseCount
+      : this.graphicsQuality === 'low'
         ? Math.max(2, Math.round(baseCount * 0.4))
         : this.graphicsQuality === 'medium'
-        ? Math.max(3, Math.round(baseCount * 0.6))
-        : baseCount;
+          ? Math.max(3, Math.round(baseCount * 0.6))
+          : baseCount;
     const color = hitTarget ? 0xf43f5e : 0xfbbf24;
 
     for (let i = 0; i < count; i++) {
@@ -4584,6 +4594,9 @@ export class ArenaEngine {
     this.playerY = 0;
     this.verticalVel = 0;
     this.isGrounded = true;
+    this.launchVelX = 0;
+    this.launchVelZ = 0;
+    this.jumpPadCooldown = 0;
     this.isReloading = false;
     this.boltCycleTimer = 0;
     this.spinUpTimer = 0;
@@ -4912,13 +4925,17 @@ export class ArenaEngine {
         const vx = fwdX * normF * speedForward + rightX * normS * speedStrafe;
         const vz = fwdZ * normF * speedForward + rightZ * normS * speedStrafe;
 
+        const hasLaunchVel = !this.isGrounded && (this.launchVelX !== 0 || this.launchVelZ !== 0);
+        const moveVx = hasLaunchVel ? this.launchVelX + vx * 0.25 : vx;
+        const moveVz = hasLaunchVel ? this.launchVelZ + vz * 0.25 : vz;
+
         let nextX = THREE.MathUtils.clamp(
-          this.character.root.position.x + vx * dt,
+          this.character.root.position.x + moveVx * dt,
           this.worldBounds.minX,
           this.worldBounds.maxX
         );
         let nextZ = THREE.MathUtils.clamp(
-          this.character.root.position.z + vz * dt,
+          this.character.root.position.z + moveVz * dt,
           this.worldBounds.minZ,
           this.worldBounds.maxZ
         );
@@ -4990,11 +5007,38 @@ export class ArenaEngine {
           this.playerY = supportY;
           this.verticalVel = 0;
           this.isGrounded = true;
+          this.launchVelX = 0;
+          this.launchVelZ = 0;
           if (!this.isWalkingActive && !this.isCrouchingActive) {
             this.sound.playFootstep(this.weapon.weightKg);
           }
         }
       }
+
+      this.jumpPadCooldown = Math.max(0, this.jumpPadCooldown - dt);
+      if (
+        this.jumpPads.length > 0 &&
+        this.matchPhase === 'PLAYING' &&
+        this.jumpPadCooldown <= 0 &&
+        this.playerY <= 0.6
+      ) {
+        const curX = this.character.root.position.x;
+        const curZ = this.character.root.position.z;
+        for (const pad of this.jumpPads) {
+          if (Math.hypot(curX - pad.x, curZ - pad.z) <= pad.radius) {
+            const vy = Math.sqrt(2 * GRAVITY * pad.peakHeight);
+            const flightTime = (2 * vy) / GRAVITY;
+            this.verticalVel = vy;
+            this.isGrounded = false;
+            this.launchVelX = (pad.targetX - curX) / flightTime;
+            this.launchVelZ = (pad.targetZ - curZ) / flightTime;
+            this.jumpPadCooldown = 0.45;
+            this.sound.playJumpPad();
+            break;
+          }
+        }
+      }
+
       this.character.root.position.y = this.playerY;
       this.shadowDisc.position.y = this.playerY + 0.015;
     } else {

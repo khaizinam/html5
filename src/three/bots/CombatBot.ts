@@ -2070,7 +2070,19 @@ export class CombatBot {
 
       if (didHit) {
         const zoneRoll = Math.random();
-        const hsChance = isHard ? 0.30 : 0.18;
+        // Tỉ lệ Headshot giảm dần theo khoảng cách (0-15m, 15-30m, 30m+)
+        const hsChance =
+          dist <= 15
+            ? isHard
+              ? 0.18
+              : 0.11
+            : dist <= 30
+              ? isHard
+                ? 0.10
+                : 0.06
+              : isHard
+                ? 0.04
+                : 0.02;
         const chestThreshold = isHard ? 0.86 : 0.84;
         const zone: HitboxZone =
           zoneRoll < hsChance ? 'head' : zoneRoll < chestThreshold ? 'chest' : 'leg';

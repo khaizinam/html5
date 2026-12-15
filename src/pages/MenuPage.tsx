@@ -382,7 +382,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
               <div className="control-settings-label">CHẤT LƯỢNG ĐỒ HỌA (TỐI ƯU FPS)</div>
               <div className="control-settings-desc">
                 {controlSettings.graphicsQuality === 'low'
-                  ? 'Thấp: Tắt viền sáng Outline, giảm tầm nhìn xa & hạt hiệu ứng để đạt FPS tối đa.'
+                  ? 'Thấp: Giữ viền sáng Outline & hiệu ứng sát thương, giảm tầm nhìn xa để đạt FPS tối đa.'
                   : controlSettings.graphicsQuality === 'medium'
                   ? 'Trung bình: Cân bằng mượt mà (giới hạn PixelRatio 1.25x, bật Outline).'
                   : 'Cao: Độ nét tối đa (PixelRatio lên tới 2x, hiệu ứng đầy đủ).'}

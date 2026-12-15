@@ -140,6 +140,17 @@ export interface BuyBarrierDef {
   colliderMaxZ: number;
 }
 
+export interface JumpPadDef {
+  x: number;
+  z: number;
+  radius?: number;
+  targetX: number;
+  targetZ: number;
+  /** Độ cao đỉnh quỹ đạo nhảy tính từ mặt sàn (m), mặc định 11m */
+  peakHeight?: number;
+  color?: string;
+}
+
 export interface MapDefinition {
   version: 1;
   id: string;
@@ -151,6 +162,7 @@ export interface MapDefinition {
   floor: MapFloorDef;
   objects: MapObjectDef[];
   buyBarriers?: BuyBarrierDef[];
+  jumpPads?: JumpPadDef[];
   playerSpawn?: SpawnPoint;
   allySpawns?: SpawnPoint[];
   enemySpawns?: SpawnPoint[];

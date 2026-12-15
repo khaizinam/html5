@@ -1587,5 +1587,25 @@
       "colliderMinZ": -38,
       "colliderMaxZ": -37
     }
+  ],
+  "jumpPads": [
+    {
+      "x": 0,
+      "z": -39.5,
+      "radius": 1.85,
+      "targetX": 0,
+      "targetZ": -4.5,
+      "peakHeight": 11,
+      "color": "#22d3ee"
+    },
+    {
+      "x": 0,
+      "z": 39.5,
+      "radius": 1.85,
+      "targetX": 0,
+      "targetZ": 4.5,
+      "peakHeight": 11,
+      "color": "#22d3ee"
+    }
   ]
 }
