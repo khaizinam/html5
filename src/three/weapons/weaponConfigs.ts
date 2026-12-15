@@ -15,9 +15,9 @@ export type WeaponId =
 export type WeaponSlot = 'melee' | 'sidearm' | 'primary' | 'grenade' | 'flash' | 'c4';
 
 export const WEAPON_SLOT_NUMBER: Record<WeaponSlot, number> = {
-  melee: 1,
+  primary: 1,
   sidearm: 2,
-  primary: 3,
+  melee: 3,
   grenade: 4,
   flash: 5,
   c4: 6

@@ -810,11 +810,6 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
     }
   };
 
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (isShopOpen || isPauseOpen) return;
-    engineRef.current?.adjustZoom(e.deltaY);
-  };
-
   const gap = Math.min(34, telemetry.crosshairSpreadPx);
 
   const isSniperScoped =
@@ -858,7 +853,6 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
       onPointerUp={handleViewportPointerEnd}
       onPointerCancel={handleViewportPointerEnd}
       onLostPointerCapture={handleViewportLostPointerCapture}
-      onWheel={handleWheel}
     >
       {/* Canvas 3D */}
       <div ref={containerRef} style={{ position: 'absolute', inset: 0 }} />
@@ -1435,9 +1429,13 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
           </div>
           {mode === 'gungame' || mode === 'awp' ? (
             <div className="hud-slots-bar">
-              <span className={`hud-slot-chip ${telemetry.activeSlot === 'melee' ? 'active' : ''}`}>
-                [1] Dao
-              </span>
+              {telemetry.primaryWeapon && (
+                <span
+                  className={`hud-slot-chip ${telemetry.activeSlot === 'primary' ? 'active' : ''}`}
+                >
+                  [1] {WEAPON_CONFIGS[telemetry.primaryWeapon].name}
+                </span>
+              )}
               {telemetry.sidearmWeapon && (
                 <span
                   className={`hud-slot-chip ${telemetry.activeSlot === 'sidearm' ? 'active' : ''}`}
@@ -1445,18 +1443,18 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
                   [2] {WEAPON_CONFIGS[telemetry.sidearmWeapon].name}
                 </span>
               )}
-              {telemetry.primaryWeapon && (
-                <span
-                  className={`hud-slot-chip ${telemetry.activeSlot === 'primary' ? 'active' : ''}`}
-                >
-                  [3] {WEAPON_CONFIGS[telemetry.primaryWeapon].name}
-                </span>
-              )}
+              <span className={`hud-slot-chip ${telemetry.activeSlot === 'melee' ? 'active' : ''}`}>
+                [3] Dao
+              </span>
             </div>
           ) : (
             <div className="hud-slots-bar">
-              <span className={`hud-slot-chip ${telemetry.activeSlot === 'melee' ? 'active' : ''}`}>
-                [1] Dao
+              <span
+                className={`hud-slot-chip ${telemetry.activeSlot === 'primary' ? 'active' : ''} ${
+                  !telemetry.primaryWeapon ? 'empty' : ''
+                }`}
+              >
+                [1] {telemetry.primaryWeapon ? WEAPON_CONFIGS[telemetry.primaryWeapon].name : 'Trống'}
               </span>
               <span
                 className={`hud-slot-chip ${telemetry.activeSlot === 'sidearm' ? 'active' : ''} ${
@@ -1465,12 +1463,8 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
               >
                 [2] {telemetry.sidearmWeapon ? WEAPON_CONFIGS[telemetry.sidearmWeapon].name : 'Trống'}
               </span>
-              <span
-                className={`hud-slot-chip ${telemetry.activeSlot === 'primary' ? 'active' : ''} ${
-                  !telemetry.primaryWeapon ? 'empty' : ''
-                }`}
-              >
-                [3] {telemetry.primaryWeapon ? WEAPON_CONFIGS[telemetry.primaryWeapon].name : 'Trống'}
+              <span className={`hud-slot-chip ${telemetry.activeSlot === 'melee' ? 'active' : ''}`}>
+                [3] Dao
               </span>
               <span className={`hud-slot-chip ${!telemetry.grenadeItem ? 'empty' : ''}`}>
                 [4] {telemetry.grenadeItem ?? 'Bom'}

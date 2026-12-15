@@ -1974,11 +1974,11 @@ export class ArenaEngine {
       e.preventDefault();
       if (!e.repeat) this.tryJump();
     } else if (code === 'Digit1' && !e.repeat) {
-      this.equipSlot('melee');
+      this.equipSlot('primary');
     } else if (code === 'Digit2' && !e.repeat) {
       this.equipSlot('sidearm');
     } else if (code === 'Digit3' && !e.repeat) {
-      this.equipSlot('primary');
+      this.equipSlot('melee');
     } else if (code === 'Digit4' && !e.repeat) {
       this.equipSlot('grenade');
     } else if (code === 'Digit5' && !e.repeat) {

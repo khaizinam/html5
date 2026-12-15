@@ -184,10 +184,14 @@ export const TouchControlsOverlay: React.FC<TouchControlsOverlayProps> = ({
         <div className="touch-weapon-bar">
           <button
             type="button"
-            className={`touch-slot-btn ${telemetry.activeSlot === 'melee' ? 'active' : ''}`}
-            onPointerDown={(e) => triggerInstantAction(e, () => onEquipSlot('melee'))}
+            disabled={!telemetry.primaryWeapon}
+            className={`touch-slot-btn ${telemetry.activeSlot === 'primary' ? 'active' : ''}`}
+            onPointerDown={(e) => {
+              if (!telemetry.primaryWeapon) return;
+              triggerInstantAction(e, () => onEquipSlot('primary'));
+            }}
           >
-            1 · Dao
+            1 · {telemetry.primaryWeapon ? WEAPON_CONFIGS[telemetry.primaryWeapon].name : 'Trống'}
           </button>
           <button
             type="button"
@@ -202,14 +206,10 @@ export const TouchControlsOverlay: React.FC<TouchControlsOverlayProps> = ({
           </button>
           <button
             type="button"
-            disabled={!telemetry.primaryWeapon}
-            className={`touch-slot-btn ${telemetry.activeSlot === 'primary' ? 'active' : ''}`}
-            onPointerDown={(e) => {
-              if (!telemetry.primaryWeapon) return;
-              triggerInstantAction(e, () => onEquipSlot('primary'));
-            }}
+            className={`touch-slot-btn ${telemetry.activeSlot === 'melee' ? 'active' : ''}`}
+            onPointerDown={(e) => triggerInstantAction(e, () => onEquipSlot('melee'))}
           >
-            3 · {telemetry.primaryWeapon ? WEAPON_CONFIGS[telemetry.primaryWeapon].name : 'Trống'}
+            3 · Dao
           </button>
           {telemetry.canDropActiveWeapon && (
             <button
