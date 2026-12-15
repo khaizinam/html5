@@ -118,17 +118,17 @@ export class DummyTarget {
     this.weaponBuild.group.rotation.y = Math.PI;
     this.weaponBuild.group.position.set(-0.24, 1.84, 0.44);
 
-    // Đầu thu nhỏ (0.46 x 0.46 x 0.46)
-    const head = this.createZoneMesh(0.46, 0.46, 0.46, 'head');
-    head.position.set(0, 2.47, 0);
+    // Đầu thu nhỏ (0.38 x 0.38 x 0.38)
+    const head = this.createZoneMesh(0.38, 0.38, 0.38, 'head');
+    head.position.set(0, 2.43, 0);
 
-    const eyeL = makeBoxMesh(0.07, 0.07, 0.03, eyeMat, false, false);
-    eyeL.position.set(-0.10, 2.49, 0.24);
+    const eyeL = makeBoxMesh(0.06, 0.06, 0.03, eyeMat, false, false);
+    eyeL.position.set(-0.085, 2.45, 0.20);
     eyeL.userData.hitboxZone = 'head';
     eyeL.userData.dummyTarget = this;
 
-    const eyeR = makeBoxMesh(0.07, 0.07, 0.03, eyeMat, false, false);
-    eyeR.position.set(0.10, 2.49, 0.24);
+    const eyeR = makeBoxMesh(0.06, 0.06, 0.03, eyeMat, false, false);
+    eyeR.position.set(0.085, 2.45, 0.20);
     eyeR.userData.hitboxZone = 'head';
     eyeR.userData.dummyTarget = this;
 

@@ -2954,7 +2954,10 @@ export class ArenaEngine {
         const personFactor = Math.max(0.25, 1 - hitActorIds.size * PENETRATION_DAMAGE_STEP);
         const totalMult = wallDamageMult * personFactor;
         const dmgResult = calculateValorantDamage(shotWeapon, zone, h.distance);
-        const scaledRawDmg = Math.max(1, Math.round(dmgResult.rawDamage * totalMult));
+        const scaledRawDmg =
+          zone === 'head'
+            ? Math.max(150, Math.round(dmgResult.rawDamage * totalMult))
+            : Math.max(1, Math.round(dmgResult.rawDamage * totalMult));
         const applyRes = dummy.applyDamage(zone, scaledRawDmg, !shotWeapon.ignoreArmor);
 
         this.recordActorDamage('player', dummyId, applyRes.hpDamage + applyRes.armorDamage);
@@ -3013,7 +3016,10 @@ export class ArenaEngine {
         const personFactor = Math.max(0.25, 1 - hitActorIds.size * PENETRATION_DAMAGE_STEP);
         const totalMult = wallDamageMult * personFactor;
         const dmgResult = calculateValorantDamage(shotWeapon, zone, h.distance);
-        const scaledRawDmg = Math.max(1, Math.round(dmgResult.rawDamage * totalMult));
+        const scaledRawDmg =
+          zone === 'head'
+            ? Math.max(150, Math.round(dmgResult.rawDamage * totalMult))
+            : Math.max(1, Math.round(dmgResult.rawDamage * totalMult));
         const applyRes = bot.applyDamage(
           scaledRawDmg,
           zone,

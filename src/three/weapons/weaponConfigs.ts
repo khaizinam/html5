@@ -603,7 +603,7 @@ export function calculateValorantDamage(
     weapon.damageTiers[weapon.damageTiers.length - 1];
 
   if (zone === 'head') {
-    return { rawDamage: tier.head, isHeadshot: true, zoneType: 'head', rangeLabel: tier.label };
+    return { rawDamage: Math.max(tier.head, 150), isHeadshot: true, zoneType: 'head', rangeLabel: tier.label };
   }
   if (zone === 'leg') {
     return { rawDamage: tier.leg, isHeadshot: false, zoneType: 'leg', rangeLabel: tier.label };

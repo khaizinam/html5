@@ -82,7 +82,7 @@ export class CharacterModel {
     this.root.add(this.upperBody);
 
     this.headPivot.position.set(0, 0.92, 0);
-    this.headPivot.scale.setScalar(0.68);
+    this.headPivot.scale.setScalar(0.58);
     this.upperBody.add(this.headPivot);
 
     this.leftArmPivot.position.set(-0.52, 0.82, 0);

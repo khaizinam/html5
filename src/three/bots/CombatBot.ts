@@ -232,16 +232,16 @@ export class CombatBot {
     this.weaponBuild = buildWeaponPart(this.weaponId);
     this.attachWeaponMesh(this.weaponBuild);
 
-    const head = this.createZoneMesh(0.46, 0.46, 0.46, 'head');
-    head.position.set(0, 2.47, 0);
+    const head = this.createZoneMesh(0.38, 0.38, 0.38, 'head');
+    head.position.set(0, 2.43, 0);
 
-    const eyeL = makeBoxMesh(0.07, 0.07, 0.03, eyeMat, false, false);
-    eyeL.position.set(-0.10, 2.49, 0.24);
+    const eyeL = makeBoxMesh(0.06, 0.06, 0.03, eyeMat, false, false);
+    eyeL.position.set(-0.085, 2.45, 0.20);
     eyeL.userData.hitboxZone = 'head';
     eyeL.userData.combatBot = this;
 
-    const eyeR = makeBoxMesh(0.07, 0.07, 0.03, eyeMat, false, false);
-    eyeR.position.set(0.10, 2.49, 0.24);
+    const eyeR = makeBoxMesh(0.06, 0.06, 0.03, eyeMat, false, false);
+    eyeR.position.set(0.085, 2.45, 0.20);
     eyeR.userData.hitboxZone = 'head';
     eyeR.userData.combatBot = this;
 
