@@ -1,5 +1,13 @@
 import * as THREE from 'three';
 import { createClothMaterial, disposeGroupResources, makeBoxMesh } from '../character/materials';
+import {
+  computeBackwardFallQuaternion,
+  CORPSE_LIFETIME_SEC,
+  createKnockbackInit,
+  setGroupOpacity,
+  stepCorpseKnockback,
+  type KnockbackInit
+} from '../character/CorpsePhysics';
 import { buildWeaponPart, type WeaponBuild } from '../character/parts/weapon';
 import type { HitboxZone, WeaponId } from '../weapons/weaponConfigs';
 
@@ -52,6 +60,10 @@ export class DummyTarget {
   private respawnTimer = 0;
   private fallProgress = 0;
   private hitTagTimer = 0;
+  private deathTimer = 0;
+  private deathYaw = 0;
+  private deathKnockback: KnockbackInit | null = null;
+  private baseRotY = 0;
 
   private baseX: number;
   private baseY: number;
@@ -73,7 +85,8 @@ export class DummyTarget {
     this.weaponId = config.weaponId ?? 'vandal';
 
     this.group.position.set(config.x, this.baseY, config.z);
-    this.group.rotation.y = config.rotY ?? 0;
+    this.baseRotY = config.rotY ?? 0;
+    this.group.rotation.y = this.baseRotY;
 
     this.zoneMaterials = {
       head: createClothMaterial('#fde047', { roughness: 0.45 }),
@@ -157,7 +170,12 @@ export class DummyTarget {
   /**
    * Hấp thụ sát thương kiểu Valorant: Giáp hấp thụ 66% sát thương cho tới khi vỡ giáp.
    */
-  public applyDamage(zone: HitboxZone, rawDamage: number, useArmor = true): DummyHitResult {
+  public applyDamage(
+    zone: HitboxZone,
+    rawDamage: number,
+    useArmor = true,
+    hitDir?: { x: number; z: number }
+  ): DummyHitResult {
     if (this.state !== 'ALIVE') {
       return {
         killed: false,
@@ -188,6 +206,9 @@ export class DummyTarget {
       this.state = 'DOWN';
       this.respawnTimer = 2.6;
       this.fallProgress = 0;
+      this.deathTimer = 0;
+      this.deathYaw = this.group.rotation.y;
+      this.deathKnockback = createKnockbackInit(hitDir?.x, hitDir?.z, this.deathYaw, zone === 'head');
       this.weaponBuild.group.visible = false;
       return {
         killed: true,
@@ -259,25 +280,46 @@ export class DummyTarget {
       return;
     }
 
-    this.fallProgress = Math.min(1, this.fallProgress + dt * 6.0);
-    this.group.rotation.x = -(Math.PI / 2) * this.fallProgress;
+    this.deathTimer += dt;
+    this.fallProgress = Math.min(1, this.fallProgress + dt * 6.5);
+    if (this.deathKnockback) {
+      stepCorpseKnockback(this.group.position, this.deathKnockback, dt, [], this.baseY + 0.22);
+      computeBackwardFallQuaternion(
+        this.deathYaw,
+        this.deathKnockback.dirX,
+        this.deathKnockback.dirZ,
+        this.fallProgress,
+        this.group.quaternion
+      );
+    } else {
+      this.group.rotation.x = -(Math.PI / 2) * this.fallProgress;
+      this.group.position.y = this.baseY + 0.22 * this.fallProgress;
+    }
     this.respawnTimer -= dt;
 
     // Sau 2 giây kể từ lúc gục (respawnTimer <= 0.6), ẩn xác rồi hồi sinh lại
     if (this.respawnTimer <= 0.6 && this.respawnTimer > 0) {
       this.group.visible = false;
-    } else {
-      this.group.position.y = this.baseY + 0.22 * this.fallProgress;
+    } else if (this.deathTimer >= 0.85) {
+      const fadeT = THREE.MathUtils.clamp(
+        (this.deathTimer - 0.85) / (CORPSE_LIFETIME_SEC - 0.85),
+        0,
+        1
+      );
+      setGroupOpacity(this.group, 1 - fadeT);
     }
 
     if (this.respawnTimer <= 0) {
       this.state = 'ALIVE';
       this.hp = this.maxHp;
       this.armor = this.maxArmor;
+      this.deathKnockback = null;
       this.group.visible = true;
       this.weaponBuild.group.visible = true;
-      this.group.rotation.x = 0;
-      this.group.position.y = this.baseY;
+      setGroupOpacity(this.group, 1);
+      this.group.quaternion.identity();
+      this.group.rotation.set(0, this.baseRotY, 0);
+      this.group.position.set(this.baseX + this.patrolOffset, this.baseY, this.group.position.z);
     }
   }
 

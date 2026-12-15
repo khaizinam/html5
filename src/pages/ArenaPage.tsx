@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { MinimapOverlay } from '../components/MinimapOverlay';
 import { ScoreboardOverlay } from '../components/ScoreboardOverlay';
 import { ShopModal } from '../components/ShopModal';
 import { TouchControlsOverlay } from '../components/TouchControlsOverlay';
@@ -160,6 +159,8 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
     isMuted: false,
     lastHit: null,
     lastHitTimestamp: 0,
+    lastDamageTakenId: 0,
+    lastDamageTakenHp: 0,
     viewMode: 'fps',
     matchPhase: mode === 'match' ? 'BUY_PHASE' : 'PLAYING',
     roundNumber: 1,
@@ -192,14 +193,13 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
     gunGameEndReason: '',
     gunGameBannerText: '',
     playerRespawnSec: 0,
-    playerInvulnSec: 0,
-    playerX: 0,
-    playerZ: 0,
-    playerYawRad: 0
+    playerInvulnSec: 0
   });
 
   const [hitFlash, setHitFlash] = useState(false);
-  const [showHitCard, setShowHitCard] = useState(false);
+  const [damageTakenPopups, setDamageTakenPopups] = useState<
+    Array<{ id: number; hpDamage: number; offsetX: number }>
+  >([]);
 
   // Bước 1: Nạp duy nhất file .map.json được chọn (giống CS 1.6 nạp map theo yêu cầu)
   useEffect(() => {
@@ -646,14 +646,25 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
   useEffect(() => {
     if (!telemetry.lastHitTimestamp) return;
     setHitFlash(true);
-    setShowHitCard(true);
     const flashTimer = window.setTimeout(() => setHitFlash(false), 120);
-    const cardTimer = window.setTimeout(() => setShowHitCard(false), 2200);
     return () => {
       window.clearTimeout(flashTimer);
-      window.clearTimeout(cardTimer);
     };
   }, [telemetry.lastHitTimestamp]);
+
+  useEffect(() => {
+    if (!telemetry.lastDamageTakenId || telemetry.lastDamageTakenHp <= 0) return;
+    const popupId = telemetry.lastDamageTakenId;
+    const hpDamage = telemetry.lastDamageTakenHp;
+    const offsetX = Math.round((Math.random() - 0.5) * 28);
+    setDamageTakenPopups((prev) => [...prev.slice(-5), { id: popupId, hpDamage, offsetX }]);
+    const timer = window.setTimeout(() => {
+      setDamageTakenPopups((prev) => prev.filter((p) => p.id !== popupId));
+    }, 850);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [telemetry.lastDamageTakenId, telemetry.lastDamageTakenHp]);
 
   useEffect(() => {
     const handlePointerLockChange = () => {
@@ -793,7 +804,6 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
   };
 
   const gap = Math.min(34, telemetry.crosshairSpreadPx);
-  const lastHit = telemetry.lastHit;
 
   const isSniperScoped =
     telemetry.playerAlive &&
@@ -1008,43 +1018,6 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
                 background: 'rgba(125, 211, 252, 0.9)'
               }}
             />
-          </div>
-        </div>
-      )}
-
-      {/* Thông báo sát thương gọn nhẹ */}
-      {showHitCard && lastHit && !isShopOpen && telemetry.playerAlive && (
-        <div
-          className="hud-soft-hit"
-          style={{
-            position: 'absolute',
-            left: '50%',
-            top: 'calc(50% + 44px)',
-            transform: 'translateX(-50%)',
-            zIndex: 18,
-            textAlign: 'center',
-            pointerEvents: 'none'
-          }}
-        >
-          <div
-            style={{
-              fontSize: 13,
-              fontWeight: 800,
-              color: lastHit.isHeadshot ? 'rgba(253, 224, 71, 0.92)' : 'rgba(252, 165, 165, 0.9)'
-            }}
-          >
-            {lastHit.zoneLabel} • -{lastHit.damage} ({lastHit.distanceMeters}m)
-          </div>
-          <div style={{ fontSize: 11, color: 'rgba(241, 245, 249, 0.72)' }}>
-            {lastHit.killed
-              ? mode === 'gungame'
-                ? telemetry.gunGameKillsAtLevel === 0 && telemetry.gunGameLevel > 1
-                  ? 'Hạ gục! +FULL Máu & Giáp • ★ +1 ĐIỂM & Lên cấp cả phòng!'
-                  : `Hạ gục (${telemetry.gunGameKillsAtLevel}/${telemetry.gunGameKillsPerLevel}) • +FULL Máu & Giáp`
-                : mode === 'awp'
-                ? `Hạ gục AWP! (${telemetry.killsCount} mạng) • +FULL Máu & Giáp`
-                : 'Hạ gục! +$300'
-              : `Địch: ${lastHit.targetHp} Máu | ${lastHit.targetArmor} Giáp`}
           </div>
         </div>
       )}
@@ -1349,6 +1322,29 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
         </div>
       )}
 
+      {/* Nhảy số máu trừ màu đỏ cho người đang điều khiển camera khi gánh chịu sát thương */}
+      {damageTakenPopups.length > 0 && (
+        <div
+          style={{
+            position: 'absolute',
+            left: 24,
+            bottom: 48,
+            zIndex: 25,
+            pointerEvents: 'none'
+          }}
+        >
+          {damageTakenPopups.map((popup) => (
+            <div
+              key={popup.id}
+              className="player-damage-popup"
+              style={{ left: popup.offsetX }}
+            >
+              -{popup.hpDamage}
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Cảnh báo ngắn khi giữ Ctrl mà trình duyệt/tab nhúng chưa khóa được Ctrl+W */}
       {showCtrlWarning && !isKeyboardLocked && !isShopOpen && !isPauseOpen && (
         <div
@@ -1501,23 +1497,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
           />
         )}
 
-      {/* MINIMAP TRÊN TRÁI (siêu nhẹ: chỉ hiện địa hình & nhân vật xanh dương đậm ở tâm) */}
-      {loadedMap &&
-        !isShopOpen &&
-        !isPauseOpen &&
-        !showScoreboard &&
-        !isSniperScoped &&
-        telemetry.matchPhase !== 'MATCH_END' && (
-          <MinimapOverlay
-            mapDef={loadedMap}
-            playerX={telemetry.playerX}
-            playerZ={telemetry.playerZ}
-            playerYawRad={telemetry.playerYawRad}
-            playerAlive={telemetry.playerAlive}
-          />
-        )}
-
-      {/* GÓC TRÁI BÊN TRÊN (bên phải Minimap): Dòng Kill Feed chạy khi có người hạ gục địch */}
+      {/* GÓC TRÁI BÊN TRÊN: Dòng Kill Feed chạy khi có người hạ gục địch */}
       {loadedMap && telemetry.killFeed.length > 0 && !isShopOpen && !isPauseOpen && (
         <div className="killfeed-container">
           {telemetry.killFeed.map((item) => (

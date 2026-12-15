@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import type { BotDifficulty } from '../../state/controlSettingsStore';
 import { createClothMaterial, disposeGroupResources, makeBoxMesh } from '../character/materials';
+import {
+  computeBackwardFallQuaternion,
+  CORPSE_LIFETIME_SEC,
+  createKnockbackInit,
+  setGroupOpacity,
+  stepCorpseKnockback,
+  type KnockbackInit
+} from '../character/CorpsePhysics';
 import { buildWeaponPart, type WeaponBuild } from '../character/parts/weapon';
 import type { BoxCollider, LaneId } from '../maps/MapSchema';
 import {
@@ -94,6 +102,8 @@ export class CombatBot {
   private fallProgress = 0;
   private deathTimer = 0;
   private corpseHidden = false;
+  private deathYaw = 0;
+  private deathKnockback: KnockbackInit | null = null;
   /** Hiệu ứng trúng đạn: chậm tốc độ di chuyển (tagging) & lệch tâm (aim punch) vài trăm ms */
   private hitTagTimer = 0;
   private hitAimPunchTimer = 0;
@@ -452,10 +462,13 @@ export class CombatBot {
     this.fallProgress = 0;
     this.deathTimer = 0;
     this.corpseHidden = false;
+    this.deathKnockback = null;
     this.hitTagTimer = 0;
     this.hitAimPunchTimer = 0;
     this.group.visible = true;
     this.weaponBuild.group.visible = true;
+    setGroupOpacity(this.group, 1);
+    this.group.quaternion.identity();
     this.group.position.set(x, 0, z);
     this.group.rotation.set(0, rotY, 0);
     this.lastProgressPos.set(x, 0, z);
@@ -586,10 +599,13 @@ export class CombatBot {
     this.fallProgress = 0;
     this.deathTimer = 0;
     this.corpseHidden = false;
+    this.deathKnockback = null;
     this.hitTagTimer = 0;
     this.hitAimPunchTimer = 0;
     this.group.visible = true;
     this.weaponBuild.group.visible = true;
+    setGroupOpacity(this.group, 1);
+    this.group.quaternion.identity();
     this.group.position.set(x, 0, z);
     this.group.rotation.set(0, rotY, 0);
     this.lastProgressPos.set(x, 0, z);
@@ -772,6 +788,10 @@ export class CombatBot {
       this.fallProgress = 0;
       this.deathTimer = 0;
       this.corpseHidden = false;
+      this.deathYaw = this.group.rotation.y;
+      const dirX = attackerPos ? this.group.position.x - attackerPos.x : undefined;
+      const dirZ = attackerPos ? this.group.position.z - attackerPos.z : undefined;
+      this.deathKnockback = createKnockbackInit(dirX, dirZ, this.deathYaw, zone === 'head');
       if (this.ffaMode) {
         this.respawnTimer = 3.0;
         this.readyToRespawn = false;
@@ -1028,18 +1048,29 @@ export class CombatBot {
           this.readyToRespawn = true;
         }
       }
-      this.fallProgress = Math.min(1, this.fallProgress + dt * 6.0);
-      this.group.rotation.x = -(Math.PI / 2) * this.fallProgress;
-      if (this.deathTimer >= 2.0) {
+      this.fallProgress = Math.min(1, this.fallProgress + dt * 6.5);
+      if (this.deathKnockback) {
+        stepCorpseKnockback(this.group.position, this.deathKnockback, dt, colliders, 0.2);
+        computeBackwardFallQuaternion(
+          this.deathYaw,
+          this.deathKnockback.dirX,
+          this.deathKnockback.dirZ,
+          this.fallProgress,
+          this.group.quaternion
+        );
+      } else {
+        this.group.rotation.x = -(Math.PI / 2) * this.fallProgress;
+        this.group.position.y = 0.2 * this.fallProgress;
+      }
+
+      if (this.deathTimer >= CORPSE_LIFETIME_SEC) {
         if (!this.corpseHidden) {
           this.corpseHidden = true;
           this.group.visible = false;
         }
-      } else if (this.deathTimer > 1.65) {
-        const sinkT = (this.deathTimer - 1.65) / 0.35;
-        this.group.position.y = 0.2 * (1 - sinkT) - 0.35 * sinkT;
-      } else {
-        this.group.position.y = 0.2 * this.fallProgress;
+      } else if (this.deathTimer >= 0.85) {
+        const fadeT = (this.deathTimer - 0.85) / (CORPSE_LIFETIME_SEC - 0.85);
+        setGroupOpacity(this.group, 1 - fadeT);
       }
       return null;
     }

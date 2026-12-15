@@ -6,6 +6,9 @@ export const GUN_GAME_KILLS_PER_LEVEL = 4;
 export const ROUND_END_DURATION_MS = 20_000;
 export const RESPAWN_DELAY_MS = 3_000;
 export const SPAWN_INVULN_MS = 3_000;
+export const IDLE_SLEEP_TIMEOUT_MS = 5 * 60_000;
+// Cấu hình map cho server Online: 'de_construction' | 'de_frozen' (hoặc qua biến môi trường MAP_ID)
+export const SERVER_MAP_ID = process.env.MAP_ID || 'de_construction';
 
 export class SingleRoomManager {
   constructor() {
@@ -13,15 +16,18 @@ export class SingleRoomManager {
     this.room = this.createFreshRoom();
     this.roundResetTimer = null;
     this.respawnTimers = new Map(); // clientId -> Timeout
+    this.isSleeping = false;
+    this.idleSleepTimer = null;
+    this.scheduleIdleSleepIfNoClients();
   }
 
   createFreshRoom() {
     return {
       exists: true,
-      id: 'FROZEN-IO',
+      id: `${SERVER_MAP_ID.replace(/^de_/, '').toUpperCase()}-IO`,
       phase: 'PLAYING', // 'PLAYING' | 'ROUND_END'
       mode: 'gungame',
-      mapId: 'de_frozen',
+      mapId: SERVER_MAP_ID,
       gunGameGlobalLevel: 1,
       roundEndsAt: null,
       winnerName: '',
@@ -32,7 +38,54 @@ export class SingleRoomManager {
     };
   }
 
+  cancelIdleSleepTimer() {
+    if (this.idleSleepTimer) {
+      clearTimeout(this.idleSleepTimer);
+      this.idleSleepTimer = null;
+    }
+  }
+
+  scheduleIdleSleepIfNoClients() {
+    if (this.clients.size > 0 || this.isSleeping) return;
+    this.cancelIdleSleepTimer();
+    this.idleSleepTimer = setTimeout(() => {
+      this.idleSleepTimer = null;
+      this.enterSleepMode();
+    }, IDLE_SLEEP_TIMEOUT_MS);
+  }
+
+  enterSleepMode() {
+    if (this.clients.size > 0 || this.isSleeping) return;
+    this.isSleeping = true;
+    if (this.roundResetTimer) {
+      clearTimeout(this.roundResetTimer);
+      this.roundResetTimer = null;
+    }
+    for (const cid of this.respawnTimers.keys()) {
+      this.clearRespawnTimer(cid);
+    }
+    this.room = this.createFreshRoom();
+    console.log('[Socket Server] Khong co ket noi trong 5 phut -> Server chuyen sang che do ngu (Sleep).');
+  }
+
+  wakeUpIfSleeping() {
+    if (!this.isSleeping) return;
+    this.isSleeping = false;
+    if (this.roundResetTimer) {
+      clearTimeout(this.roundResetTimer);
+      this.roundResetTimer = null;
+    }
+    for (const cid of this.respawnTimers.keys()) {
+      this.clearRespawnTimer(cid);
+    }
+    this.room = this.createFreshRoom();
+    console.log('[Socket Server] Co ket noi socket moi -> Danh thuc server & reset round dau moi.');
+  }
+
   addClient(ws) {
+    this.cancelIdleSleepTimer();
+    this.wakeUpIfSleeping();
+
     const id = randomUUID().slice(0, 8);
     const client = {
       id,
@@ -52,6 +105,9 @@ export class SingleRoomManager {
   removeClient(clientId) {
     this.removeClientFromRoom(clientId);
     this.clients.delete(clientId);
+    if (this.clients.size === 0) {
+      this.scheduleIdleSleepIfNoClients();
+    }
   }
 
   clearRespawnTimer(clientId) {
@@ -203,7 +259,8 @@ export class SingleRoomManager {
           return;
         }
 
-        const isHeadshot = Boolean(msg.isHeadshot) || msg.zone === 'head';
+        const noHeadshotInstakill = msg.weaponId === 'spectre' || msg.weaponId === 'odin';
+        const isHeadshot = !noHeadshotInstakill && (Boolean(msg.isHeadshot) || msg.zone === 'head');
         const rawDamage = isHeadshot
           ? Math.max(150, Number(msg.rawDamage) || 150)
           : Math.max(1, Math.min(250, Number(msg.rawDamage) || 0));
@@ -218,6 +275,8 @@ export class SingleRoomManager {
         victimVitals.hp = Math.max(0, victimVitals.hp - hpDamage);
 
         const killed = victimVitals.hp <= 0;
+        const hitDirX = Number.isFinite(Number(msg.hitDirX)) ? Number(msg.hitDirX) : undefined;
+        const hitDirZ = Number.isFinite(Number(msg.hitDirZ)) ? Number(msg.hitDirZ) : undefined;
 
         this.sendTo(targetClient, {
           type: 'player_damaged',
@@ -231,7 +290,9 @@ export class SingleRoomManager {
           weaponId: msg.weaponId,
           isHeadshot,
           wallbang: Boolean(msg.wallbang),
-          killed
+          killed,
+          hitDirX,
+          hitDirZ
         });
 
         this.sendTo(client, {
@@ -244,7 +305,9 @@ export class SingleRoomManager {
           hpRemaining: victimVitals.hp,
           armorRemaining: victimVitals.armor,
           isHeadshot,
-          killed
+          killed,
+          hitDirX,
+          hitDirZ
         });
 
         if (killed) {
@@ -255,7 +318,9 @@ export class SingleRoomManager {
             targetClient.name,
             msg.weaponName || msg.weaponId || 'Súng',
             isHeadshot,
-            Boolean(msg.wallbang)
+            Boolean(msg.wallbang),
+            hitDirX,
+            hitDirZ
           );
         }
         break;
@@ -266,7 +331,17 @@ export class SingleRoomManager {
     }
   }
 
-  handleAuthoritativeKill(killerId, killerName, victimId, victimName, weaponName, isHeadshot, wallbang) {
+  handleAuthoritativeKill(
+    killerId,
+    killerName,
+    victimId,
+    victimName,
+    weaponName,
+    isHeadshot,
+    wallbang,
+    hitDirX,
+    hitDirZ
+  ) {
     const victimVitals = this.room.vitals[victimId];
     if (victimVitals) {
       victimVitals.alive = false;
@@ -320,6 +395,8 @@ export class SingleRoomManager {
       weaponName,
       isHeadshot,
       wallbang,
+      hitDirX,
+      hitDirZ,
       gunGameGlobalLevel: this.room.gunGameGlobalLevel,
       leveledUp,
       levelUpBanner,

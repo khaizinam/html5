@@ -131,15 +131,15 @@ const GUN_PROFILES: Record<WeaponId, GunAudioProfile> = {
   operator: {
     // Súng nhắm hạng nặng: tiếng nổ sấm rền vang dài
     filterType: 'lowpass',
-    freqHz: 620,
-    q: 0.7,
-    noiseVol: 0.38,
-    noiseDur: 0.38,
+    freqHz: 780,
+    q: 0.75,
+    noiseVol: 0.48,
+    noiseDur: 0.52,
     oscType: 'sawtooth',
-    oscStartHz: 112,
-    oscEndHz: 28,
-    oscVol: 0.34,
-    oscDur: 0.20
+    oscStartHz: 128,
+    oscEndHz: 26,
+    oscVol: 0.44,
+    oscDur: 0.28
   }
 };
 
@@ -165,12 +165,16 @@ export class SoundFX {
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
       const comp = this.ctx.createDynamicsCompressor();
-      comp.threshold.setValueAtTime(-10, this.ctx.currentTime);
-      comp.knee.setValueAtTime(14, this.ctx.currentTime);
-      comp.ratio.setValueAtTime(6, this.ctx.currentTime);
+      comp.threshold.setValueAtTime(-6, this.ctx.currentTime);
+      comp.knee.setValueAtTime(12, this.ctx.currentTime);
+      comp.ratio.setValueAtTime(4, this.ctx.currentTime);
       comp.attack.setValueAtTime(0.002, this.ctx.currentTime);
       comp.release.setValueAtTime(0.12, this.ctx.currentTime);
-      comp.connect(this.ctx.destination);
+
+      const masterGain = this.ctx.createGain();
+      masterGain.gain.setValueAtTime(1.55, this.ctx.currentTime);
+      comp.connect(masterGain);
+      masterGain.connect(this.ctx.destination);
       this.masterBus = comp;
     }
     if (this.ctx.state === 'suspended') {
@@ -178,7 +182,7 @@ export class SoundFX {
     }
     if (!this.noiseBuffer) {
       const sampleRate = this.ctx.sampleRate;
-      const length = Math.floor(sampleRate * 0.6);
+      const length = Math.floor(sampleRate * 0.9);
       const buffer = this.ctx.createBuffer(1, length, sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < length; i++) {
@@ -237,6 +241,38 @@ export class SoundFX {
     oscGain.connect(out);
     osc.start(now);
     osc.stop(now + p.oscDur + 0.02);
+
+    // Lớp vang & trầm uy lực riêng cho súng ngắm (AWP / Scout)
+    if (weaponId === 'operator' || weaponId === 'scout') {
+      const isAwp = weaponId === 'operator';
+      const sub = ctx.createOscillator();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(isAwp ? 96 : 118, now);
+      sub.frequency.exponentialRampToValueAtTime(26, now + (isAwp ? 0.42 : 0.26));
+      const subGain = ctx.createGain();
+      subGain.gain.setValueAtTime(isAwp ? 0.72 : 0.45, now);
+      subGain.gain.exponentialRampToValueAtTime(0.001, now + (isAwp ? 0.44 : 0.28));
+      sub.connect(subGain);
+      subGain.connect(out);
+      sub.start(now);
+      sub.stop(now + (isAwp ? 0.46 : 0.3));
+
+      const tail = ctx.createBufferSource();
+      tail.buffer = this.noiseBuffer;
+      const tailFilter = ctx.createBiquadFilter();
+      tailFilter.type = 'lowpass';
+      tailFilter.frequency.setValueAtTime(isAwp ? 540 : 680, now);
+      tailFilter.frequency.exponentialRampToValueAtTime(160, now + (isAwp ? 0.72 : 0.42));
+      const tailGain = ctx.createGain();
+      tailGain.gain.setValueAtTime(0.001, now);
+      tailGain.gain.linearRampToValueAtTime(isAwp ? 0.42 : 0.24, now + 0.03);
+      tailGain.gain.exponentialRampToValueAtTime(0.001, now + (isAwp ? 0.75 : 0.45));
+      tail.connect(tailFilter);
+      tailFilter.connect(tailGain);
+      tailGain.connect(out);
+      tail.start(now);
+      tail.stop(now + (isAwp ? 0.78 : 0.48));
+    }
   }
 
   /**
@@ -261,21 +297,22 @@ export class SoundFX {
     const dy = sourceY - listenerY;
     const dz = sourceZ - listenerZ;
     const dist = Math.hypot(dx, dy, dz);
-    const maxAudibleDist = 165;
+    const isSniper = weaponId === 'operator' || weaponId === 'scout';
+    const maxAudibleDist = isSniper ? 240 : 185;
     if (dist > maxAudibleDist) return;
 
     const now = ctx.currentTime;
     // Giới hạn số tiếng súng đồng thời trong cửa sổ 110ms để tránh vỡ tiếng khi 10v10 bắn rộ
     this.recentSpatialTimes = this.recentSpatialTimes.filter((t) => now - t < 0.11);
-    if (this.recentSpatialTimes.length >= 9) return;
-    if (this.recentSpatialTimes.length >= 5 && dist > 42) return;
+    if (this.recentSpatialTimes.length >= 10) return;
+    if (this.recentSpatialTimes.length >= 6 && dist > 48) return;
     this.recentSpatialTimes.push(now);
 
     const p = GUN_PROFILES[weaponId] ?? GUN_PROFILES.vandal;
 
-    // Giảm âm lượng mượt theo khoảng cách (đã khuếch đại lên ~1.65x qua masterBus cho tiếng súng bot rõ lực hơn)
-    const distAtten = Math.max(0.08, 1 / (1 + Math.pow(dist / 15.5, 1.25)));
-    const mixScale = 1.65 * distAtten;
+    // Giảm âm lượng mượt theo khoảng cách, khuếch đại rõ tiếng súng người chơi khác & bot
+    const distAtten = Math.max(0.12, 1 / (1 + Math.pow(dist / 24, 1.12)));
+    const mixScale = (weaponId === 'operator' ? 2.85 : 2.35) * distAtten;
     const distFactor = Math.min(1, dist / 75);
 
     const horizDist = Math.hypot(dx, dz);
@@ -330,6 +367,25 @@ export class SoundFX {
     oscGain.connect(outputNode);
     osc.start(now);
     osc.stop(now + p.oscDur + 0.025);
+
+    if (isSniper) {
+      const isAwp = weaponId === 'operator';
+      const tail = ctx.createBufferSource();
+      tail.buffer = this.noiseBuffer;
+      const tailFilter = ctx.createBiquadFilter();
+      tailFilter.type = 'lowpass';
+      tailFilter.frequency.setValueAtTime(isAwp ? 480 : 620, now);
+      tailFilter.frequency.exponentialRampToValueAtTime(140, now + (isAwp ? 0.68 : 0.42));
+      const tailGain = ctx.createGain();
+      tailGain.gain.setValueAtTime(0.001, now);
+      tailGain.gain.linearRampToValueAtTime(Math.max(0.02, (isAwp ? 0.38 : 0.22) * mixScale), now + 0.03);
+      tailGain.gain.exponentialRampToValueAtTime(0.001, now + (isAwp ? 0.72 : 0.44));
+      tail.connect(tailFilter);
+      tailFilter.connect(tailGain);
+      tailGain.connect(outputNode);
+      tail.start(now);
+      tail.stop(now + (isAwp ? 0.75 : 0.46));
+    }
   }
 
   public playMeleeSlash(heavy = false): void {
@@ -438,7 +494,7 @@ export class SoundFX {
     gritFilter.Q.setValueAtTime(0.95, now);
 
     const gritGain = ctx.createGain();
-    gritGain.gain.setValueAtTime(0.28 + weightNorm * 0.16, now);
+    gritGain.gain.setValueAtTime((0.28 + weightNorm * 0.16) * 2.0, now);
     gritGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
 
     grit.connect(gritFilter);
@@ -447,14 +503,14 @@ export class SoundFX {
     grit.start(now);
     grit.stop(now + 0.09);
 
-    // Lớp 2: Độ nện gót giày trầm & chắc lực
+    // Lớp 2: Độ nện gót giày trầm & chắc lực (x2 âm lượng)
     const thud = ctx.createOscillator();
     thud.type = 'triangle';
     thud.frequency.setValueAtTime(132 - weightNorm * 40, now);
     thud.frequency.exponentialRampToValueAtTime(42, now + 0.09);
 
     const thudGain = ctx.createGain();
-    thudGain.gain.setValueAtTime(0.25 + weightNorm * 0.2, now);
+    thudGain.gain.setValueAtTime((0.25 + weightNorm * 0.2) * 2.0, now);
     thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
 
     thud.connect(thudGain);
@@ -485,19 +541,19 @@ export class SoundFX {
     const dy = sourceY - listenerY;
     const dz = sourceZ - listenerZ;
     const dist = Math.hypot(dx, dy, dz);
-    const maxHearDist = 30;
+    const maxHearDist = 38;
     if (dist > maxHearDist) return;
 
     const now = ctx.currentTime;
     this.recentFootstepTimes = this.recentFootstepTimes.filter((t) => now - t < 0.09);
-    if (this.recentFootstepTimes.length >= 7) return;
-    if (this.recentFootstepTimes.length >= 4 && dist > 18) return;
+    if (this.recentFootstepTimes.length >= 8) return;
+    if (this.recentFootstepTimes.length >= 5 && dist > 22) return;
     this.recentFootstepTimes.push(now);
 
     const weightNorm = Math.min(1, Math.max(0, (weaponWeightKg - 0.4) / 8.1));
-    // Nghe rất rõ trong 16m, giảm dần mượt tới 30m
-    const distAtten = Math.max(0.08, Math.pow(1 - dist / maxHearDist, 1.35));
-    const mixScale = 1.15 * distAtten;
+    // Nghe rất rõ trong 22m, giảm dần mượt tới 38m (x2 âm lượng)
+    const distAtten = Math.max(0.12, Math.pow(1 - dist / maxHearDist, 1.25));
+    const mixScale = 2.3 * distAtten;
 
     const horizDist = Math.hypot(dx, dz);
     const panValue =

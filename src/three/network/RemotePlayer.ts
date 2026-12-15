@@ -9,6 +9,7 @@ export class RemotePlayer {
   public readonly id: string;
   public name: string;
   public team: 'ally' | 'enemy';
+  public readonly appearance: CharacterAppearance;
   public readonly model: CharacterModel;
   public readonly group: THREE.Group;
 
@@ -17,7 +18,11 @@ export class RemotePlayer {
   public armor = 50;
   public maxArmor = 50;
   public alive = true;
+  public corpseSpawnedForDeath = false;
+  public steppedThisTick = false;
   public weaponId: WeaponId = 'classic';
+
+  private stepDistAccum = 0;
 
   private targetPos = new THREE.Vector3();
   private targetYaw = 0;
@@ -34,7 +39,8 @@ export class RemotePlayer {
     this.id = id;
     this.name = name;
     this.team = team;
-    this.model = new CharacterModel(appearance ?? loadSavedAppearance());
+    this.appearance = appearance ? { ...appearance } : loadSavedAppearance();
+    this.model = new CharacterModel(this.appearance);
     this.group = this.model.root;
     this.tagHitboxes();
   }
@@ -85,6 +91,9 @@ export class RemotePlayer {
     }
 
     // Snap vị trí ngay khi mới vào, khi hồi sinh, hoặc khi dịch chuyển quá xa (> 6m) để không bị bay/teleport dọc map
+    if (!wasAlive && state.alive) {
+      this.corpseSpawnedForDeath = false;
+    }
     if (!this.hasInitialSync || (!wasAlive && state.alive) || this.group.position.distanceTo(this.targetPos) > 6) {
       this.hasInitialSync = true;
       this.group.position.copy(this.targetPos);
@@ -95,6 +104,7 @@ export class RemotePlayer {
   }
 
   public update(dt: number): void {
+    this.steppedThisTick = false;
     if (!this.hasInitialSync || !this.alive) return;
 
     const prevX = this.group.position.x;
@@ -111,6 +121,15 @@ export class RemotePlayer {
 
     const moveDist = Math.hypot(this.group.position.x - prevX, this.group.position.z - prevZ);
     const speedFactor = THREE.MathUtils.clamp(moveDist / Math.max(dt * 6.5, 0.001), 0, 1);
+    const isAirborne = this.group.position.y > 0.15;
+
+    if (!isAirborne && moveDist > 0.002 && moveDist < 2.5) {
+      this.stepDistAccum += moveDist;
+      if (this.stepDistAccum >= 1.85) {
+        this.stepDistAccum = 0;
+        this.steppedThisTick = true;
+      }
+    }
 
     this.model.updateAnimation({
       dt,
@@ -120,7 +139,7 @@ export class RemotePlayer {
       aimPitch: this.targetPitch,
       headYawOffset: 0,
       isCrouching: this.targetCrouch,
-      isAirborne: this.group.position.y > 0.15,
+      isAirborne,
       reloadProgress: 0
     });
   }

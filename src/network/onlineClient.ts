@@ -92,6 +92,8 @@ export type OnlineGameEvent =
       isHeadshot: boolean;
       wallbang: boolean;
       killed: boolean;
+      hitDirX?: number;
+      hitDirZ?: number;
     }
   | {
       type: 'hit_confirm';
@@ -104,6 +106,8 @@ export type OnlineGameEvent =
       armorRemaining: number;
       isHeadshot: boolean;
       killed: boolean;
+      hitDirX?: number;
+      hitDirZ?: number;
     }
   | {
       type: 'player_respawn';
@@ -120,6 +124,8 @@ export type OnlineGameEvent =
       weaponName: string;
       isHeadshot: boolean;
       wallbang: boolean;
+      hitDirX?: number;
+      hitDirZ?: number;
       gunGameGlobalLevel: number;
       leveledUp: boolean;
       levelUpBanner: string;
@@ -131,7 +137,7 @@ const EMPTY_ROOM: PublicRoomState = {
   id: null,
   phase: 'PLAYING',
   mode: 'gungame',
-  mapId: 'de_frozen',
+  mapId: 'de_construction',
   maxSlots: 5,
   gunGameGlobalLevel: 1,
   roundEndsAt: null,

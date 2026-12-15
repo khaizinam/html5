@@ -170,6 +170,9 @@ export const MenuPage: React.FC<MenuPageProps> = ({
   const isOnline = playMode === 'online';
   const room = onlineSnap.room;
   const occupiedCount = room.slots.filter((s) => s !== null).length;
+  const onlineMapLabel = (
+    maps.find((m) => m.id === room.mapId)?.name ?? room.mapId.replace(/^de_/, '')
+  ).toUpperCase();
 
   const setControlMode = (mode: ControlMode) => {
     if (mode === controlSettings.controlMode) return;
@@ -206,8 +209,8 @@ export const MenuPage: React.FC<MenuPageProps> = ({
     <div className="menu-screen">
       <div className="menu-container">
         <div className="menu-header">
-          <div className="menu-badge">VOXEL TACTICAL SHOOTER • 2 MAP × 3 CHẾ ĐỘ</div>
-          <h1 className="menu-title">CHỌN CHẾ ĐỘ &amp; BẢN ĐỒ</h1>
+          <div className="menu-badge">POLYSTRIKE • VOXEL TACTICAL SHOOTER • 2 MAP × 3 CHẾ ĐỘ</div>
+          <h1 className="menu-title">POLYSTRIKE</h1>
           <p className="menu-subtitle">
             {isTouchMode ? (
               <>
@@ -367,7 +370,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
             <div className="control-settings-header" style={{ flexWrap: 'wrap', gap: 12 }}>
               <div>
                 <div className="control-settings-label">
-                  ONLINE (.IO) • MAP FROZEN • CHẾ ĐỘ TĂNG TIẾN (TỐI ĐA 5 NGƯỜI, KHÔNG BOT)
+                  ONLINE (.IO) • MAP {onlineMapLabel} • CHẾ ĐỘ TĂNG TIẾN (TỐI ĐA 5 NGƯỜI, KHÔNG BOT)
                 </div>
                 <div className="control-settings-desc">
                   Trạng thái:{' '}
@@ -449,7 +452,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                 >
                   <div>
                     <div style={{ fontWeight: 700, fontSize: 15, color: '#f8fafc' }}>
-                      Phòng Frozen Tăng Tiến ({occupiedCount}/5 người chơi) • Cấp hiện tại:{' '}
+                      Phòng {onlineMapLabel} Tăng Tiến ({occupiedCount}/5 người chơi) • Cấp hiện tại:{' '}
                       <span style={{ color: '#facc15' }}>{room.gunGameGlobalLevel}/9</span>
                     </div>
                     <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 3 }}>

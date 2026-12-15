@@ -507,6 +507,666 @@
       "h": 2.5,
       "d": 2.2,
       "material": "wood_crate"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": -24.85,
+      "w": 2.6,
+      "h": 0.42,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": -25.95,
+      "w": 2.6,
+      "h": 0.84,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": -27.05,
+      "w": 2.6,
+      "h": 1.26,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": -28.15,
+      "w": 2.6,
+      "h": 1.68,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": -29.25,
+      "w": 2.6,
+      "h": 2.1,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": -30.35,
+      "w": 2.6,
+      "h": 2.52,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": -31.45,
+      "w": 2.6,
+      "h": 2.94,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": -32.55,
+      "w": 2.6,
+      "h": 3.36,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": -33.65,
+      "w": 2.6,
+      "h": 3.78,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": -34.75,
+      "w": 2.6,
+      "h": 4.2,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -38.2,
+      "y": 0,
+      "z": -37.8,
+      "w": 8.4,
+      "h": 4.62,
+      "d": 5,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -31.5,
+      "y": 4.3,
+      "z": -34.5,
+      "w": 11.4,
+      "h": 0.32,
+      "d": 2.4,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": -34.3,
+      "y": 4.62,
+      "z": -38,
+      "w": 0.55,
+      "h": 0.9,
+      "d": 3,
+      "material": "steel_dark",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "crate",
+      "x": -12.5,
+      "y": 0,
+      "z": -14.5,
+      "w": 2,
+      "h": 1,
+      "d": 2,
+      "material": "wood_crate",
+      "topCap": "none"
+    },
+    {
+      "type": "crate",
+      "x": -38.2,
+      "y": 0,
+      "z": -22.8,
+      "w": 1.8,
+      "h": 1.05,
+      "d": 1.8,
+      "material": "crate_amber",
+      "topCap": "none"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": -24.85,
+      "w": 2.6,
+      "h": 0.42,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": -25.95,
+      "w": 2.6,
+      "h": 0.84,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": -27.05,
+      "w": 2.6,
+      "h": 1.26,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": -28.15,
+      "w": 2.6,
+      "h": 1.68,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": -29.25,
+      "w": 2.6,
+      "h": 2.1,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": -30.35,
+      "w": 2.6,
+      "h": 2.52,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": -31.45,
+      "w": 2.6,
+      "h": 2.94,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": -32.55,
+      "w": 2.6,
+      "h": 3.36,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": -33.65,
+      "w": 2.6,
+      "h": 3.78,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": -34.75,
+      "w": 2.6,
+      "h": 4.2,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 38.2,
+      "y": 0,
+      "z": -37.8,
+      "w": 8.4,
+      "h": 4.62,
+      "d": 5,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 31.5,
+      "y": 4.3,
+      "z": -34.5,
+      "w": 11.4,
+      "h": 0.32,
+      "d": 2.4,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 34.3,
+      "y": 4.62,
+      "z": -38,
+      "w": 0.55,
+      "h": 0.9,
+      "d": 3,
+      "material": "steel_dark",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "crate",
+      "x": 12.5,
+      "y": 0,
+      "z": -14.5,
+      "w": 2,
+      "h": 1,
+      "d": 2,
+      "material": "wood_crate",
+      "topCap": "none"
+    },
+    {
+      "type": "crate",
+      "x": 38.2,
+      "y": 0,
+      "z": -22.8,
+      "w": 1.8,
+      "h": 1.05,
+      "d": 1.8,
+      "material": "crate_amber",
+      "topCap": "none"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": 24.85,
+      "w": 2.6,
+      "h": 0.42,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": 25.95,
+      "w": 2.6,
+      "h": 0.84,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": 27.05,
+      "w": 2.6,
+      "h": 1.26,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": 28.15,
+      "w": 2.6,
+      "h": 1.68,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": 29.25,
+      "w": 2.6,
+      "h": 2.1,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": 30.35,
+      "w": 2.6,
+      "h": 2.52,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": 31.45,
+      "w": 2.6,
+      "h": 2.94,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": 32.55,
+      "w": 2.6,
+      "h": 3.36,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": 33.65,
+      "w": 2.6,
+      "h": 3.78,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -41.4,
+      "y": 0,
+      "z": 34.75,
+      "w": 2.6,
+      "h": 4.2,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -38.2,
+      "y": 0,
+      "z": 37.8,
+      "w": 8.4,
+      "h": 4.62,
+      "d": 5,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -31.5,
+      "y": 4.3,
+      "z": 34.5,
+      "w": 11.4,
+      "h": 0.32,
+      "d": 2.4,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": -34.3,
+      "y": 4.62,
+      "z": 38,
+      "w": 0.55,
+      "h": 0.9,
+      "d": 3,
+      "material": "steel_dark",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "crate",
+      "x": -12.5,
+      "y": 0,
+      "z": 14.5,
+      "w": 2,
+      "h": 1,
+      "d": 2,
+      "material": "wood_crate",
+      "topCap": "none"
+    },
+    {
+      "type": "crate",
+      "x": -38.2,
+      "y": 0,
+      "z": 22.8,
+      "w": 1.8,
+      "h": 1.05,
+      "d": 1.8,
+      "material": "crate_amber",
+      "topCap": "none"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": 24.85,
+      "w": 2.6,
+      "h": 0.42,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": 25.95,
+      "w": 2.6,
+      "h": 0.84,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": 27.05,
+      "w": 2.6,
+      "h": 1.26,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": 28.15,
+      "w": 2.6,
+      "h": 1.68,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": 29.25,
+      "w": 2.6,
+      "h": 2.1,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": 30.35,
+      "w": 2.6,
+      "h": 2.52,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": 31.45,
+      "w": 2.6,
+      "h": 2.94,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": 32.55,
+      "w": 2.6,
+      "h": 3.36,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": 33.65,
+      "w": 2.6,
+      "h": 3.78,
+      "d": 1.12,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 41.4,
+      "y": 0,
+      "z": 34.75,
+      "w": 2.6,
+      "h": 4.2,
+      "d": 1.12,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 38.2,
+      "y": 0,
+      "z": 37.8,
+      "w": 8.4,
+      "h": 4.62,
+      "d": 5,
+      "material": "bunker_concrete",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": 31.5,
+      "y": 4.3,
+      "z": 34.5,
+      "w": 11.4,
+      "h": 0.32,
+      "d": 2.4,
+      "material": "slate_wall",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 34.3,
+      "y": 4.62,
+      "z": 38,
+      "w": 0.55,
+      "h": 0.9,
+      "d": 3,
+      "material": "steel_dark",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "crate",
+      "x": 12.5,
+      "y": 0,
+      "z": 14.5,
+      "w": 2,
+      "h": 1,
+      "d": 2,
+      "material": "wood_crate",
+      "topCap": "none"
+    },
+    {
+      "type": "crate",
+      "x": 38.2,
+      "y": 0,
+      "z": 22.8,
+      "w": 1.8,
+      "h": 1.05,
+      "d": 1.8,
+      "material": "crate_amber",
+      "topCap": "none"
     }
   ],
   "playerSpawn": {
@@ -521,8 +1181,8 @@
       "rotY": 0.71
     },
     {
-      "x": -39.8,
-      "z": -24.5,
+      "x": -37,
+      "z": -24,
       "rotY": 1.02
     },
     {
@@ -531,8 +1191,8 @@
       "rotY": 0.52
     },
     {
-      "x": -39.5,
-      "z": -42.5,
+      "x": -35.2,
+      "z": -44.2,
       "rotY": 0.75
     },
     {
@@ -541,8 +1201,8 @@
       "rotY": -0.71
     },
     {
-      "x": 39.8,
-      "z": -24.5,
+      "x": 37,
+      "z": -24,
       "rotY": -1.02
     },
     {
@@ -551,8 +1211,8 @@
       "rotY": -0.52
     },
     {
-      "x": 39.5,
-      "z": -42.5,
+      "x": 35.2,
+      "z": -44.2,
       "rotY": -0.75
     },
     {
@@ -561,8 +1221,8 @@
       "rotY": 2.43
     },
     {
-      "x": -39.8,
-      "z": 24.5,
+      "x": -37,
+      "z": 24,
       "rotY": 2.12
     },
     {
@@ -571,8 +1231,8 @@
       "rotY": 2.62
     },
     {
-      "x": -39.5,
-      "z": 42.5,
+      "x": -35.2,
+      "z": 44.2,
       "rotY": 2.39
     },
     {
@@ -581,8 +1241,8 @@
       "rotY": -2.43
     },
     {
-      "x": 39.8,
-      "z": 24.5,
+      "x": 37,
+      "z": 24,
       "rotY": -2.12
     },
     {
@@ -591,8 +1251,8 @@
       "rotY": -2.62
     },
     {
-      "x": 39.5,
-      "z": 42.5,
+      "x": 35.2,
+      "z": 44.2,
       "rotY": -2.39
     },
     {

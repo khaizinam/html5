@@ -385,7 +385,7 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     subtitle: 'Súng trường giảm thanh (3.5kg) • 24 viên, sát thương đều mọi cự ly',
     slot: 'primary',
     category: 'rifle',
-    price: 2800,
+    price: 2400,
     weightKg: 3.5,
     automatic: true,
     rpm: 680,
@@ -449,7 +449,7 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     subtitle: 'Súng máy 100 viên (8.5kg) • Hỏa lực áp đảo liên tục',
     slot: 'primary',
     category: 'smg',
-    price: 2600,
+    price: 3400,
     weightKg: 8.5,
     automatic: true,
     rpm: 840,
@@ -603,6 +603,9 @@ export function calculateValorantDamage(
     weapon.damageTiers[weapon.damageTiers.length - 1];
 
   if (zone === 'head') {
+    if (weapon.id === 'spectre' || weapon.id === 'odin') {
+      return { rawDamage: tier.body, isHeadshot: false, zoneType: 'body', rangeLabel: tier.label };
+    }
     return { rawDamage: Math.max(tier.head, 150), isHeadshot: true, zoneType: 'head', rangeLabel: tier.label };
   }
   if (zone === 'leg') {
