@@ -249,10 +249,8 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     adsFov: 68,
     recoverySpeedDeg: 20,
     damageTiers: [
-      { label: '0-7m', maxDistMeters: 7, head: 78, body: 26, leg: 22 },
-      { label: '7-12m', maxDistMeters: 12, head: 70, body: 24, leg: 20 },
-      { label: '12-17m', maxDistMeters: 17, head: 62, body: 21, leg: 18 },
-      { label: '17m+', maxDistMeters: 999, head: 54, body: 19, leg: 16 }
+      { label: '0-15m', maxDistMeters: 15, head: 156, body: 36, leg: 30 },
+      { label: '15m+', maxDistMeters: 999, head: 150, body: 30, leg: 25 }
     ],
     sprayPattern: [
       { pitchDeg: 0.65, yawDeg: 0.05 },
@@ -289,10 +287,8 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     adsFov: 54,
     recoverySpeedDeg: 24,
     damageTiers: [
-      { label: '0-7m', maxDistMeters: 7, head: 72, body: 24, leg: 20 },
-      { label: '7-12m', maxDistMeters: 12, head: 68, body: 23, leg: 19 },
-      { label: '12-17m', maxDistMeters: 17, head: 62, body: 21, leg: 18 },
-      { label: '17m+', maxDistMeters: 999, head: 56, body: 19, leg: 16 }
+      { label: '0-15m', maxDistMeters: 15, head: 156, body: 34, leg: 28 },
+      { label: '15m+', maxDistMeters: 999, head: 150, body: 30, leg: 25 }
     ],
     sprayPattern: [
       { pitchDeg: 0.45, yawDeg: 0.03 },
@@ -331,11 +327,9 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     adsFov: 54,
     recoverySpeedDeg: 14,
     damageTiers: [
-      { label: '0-7m', maxDistMeters: 7, head: 168, body: 62, leg: 52 },
-      { label: '7-12m', maxDistMeters: 12, head: 162, body: 60, leg: 50 },
-      { label: '12-17m', maxDistMeters: 17, head: 158, body: 58, leg: 48 },
-      { label: '17-25m', maxDistMeters: 25, head: 154, body: 56, leg: 46 },
-      { label: '25m+', maxDistMeters: 999, head: 150, body: 54, leg: 44 }
+      { label: '0-15m', maxDistMeters: 15, head: 180, body: 76, leg: 64 },
+      { label: '15-30m', maxDistMeters: 30, head: 165, body: 66, leg: 56 },
+      { label: '30m+', maxDistMeters: 999, head: 155, body: 58, leg: 48 }
     ],
     sprayPattern: [
       { pitchDeg: 2.5, yawDeg: 0.14 },
@@ -371,11 +365,9 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     adsFov: 54,
     recoverySpeedDeg: 23,
     damageTiers: [
-      { label: '0-7m', maxDistMeters: 7, head: 84, body: 28, leg: 24 },
-      { label: '7-12m', maxDistMeters: 12, head: 76, body: 25, leg: 21 },
-      { label: '12-17m', maxDistMeters: 17, head: 66, body: 22, leg: 18 },
-      { label: '17-25m', maxDistMeters: 25, head: 56, body: 19, leg: 16 },
-      { label: '25m+', maxDistMeters: 999, head: 48, body: 16, leg: 13 }
+      { label: '0-15m', maxDistMeters: 15, head: 38, body: 38, leg: 32 },
+      { label: '15-30m', maxDistMeters: 30, head: 34, body: 34, leg: 28 },
+      { label: '30m+', maxDistMeters: 999, head: 30, body: 30, leg: 25 }
     ],
     sprayPattern: SPECTRE_PATTERN
   },
@@ -407,7 +399,8 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     adsFov: 54,
     recoverySpeedDeg: 18,
     damageTiers: [
-      { label: 'Mọi cự ly', maxDistMeters: 999, head: 148, body: 38, leg: 32 }
+      { label: '0-20m', maxDistMeters: 20, head: 156, body: 40, leg: 34 },
+      { label: '20m+', maxDistMeters: 999, head: 150, body: 36, leg: 30 }
     ],
     sprayPattern: PHANTOM_PATTERN
   },
@@ -472,11 +465,8 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     adsFov: 54,
     recoverySpeedDeg: 22,
     damageTiers: [
-      { label: '0-7m', maxDistMeters: 7, head: 104, body: 40, leg: 34 },
-      { label: '7-12m', maxDistMeters: 12, head: 96, body: 38, leg: 32 },
-      { label: '12-17m', maxDistMeters: 17, head: 88, body: 35, leg: 30 },
-      { label: '17-25m', maxDistMeters: 25, head: 78, body: 31, leg: 26 },
-      { label: '25m+', maxDistMeters: 999, head: 68, body: 27, leg: 23 }
+      { label: '0-25m', maxDistMeters: 25, head: 42, body: 42, leg: 35 },
+      { label: '25m+', maxDistMeters: 999, head: 36, body: 36, leg: 30 }
     ],
     sprayPattern: ODIN_PATTERN
   },
@@ -513,8 +503,8 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     adsFov: 38,
     recoverySpeedDeg: 18,
     damageTiers: [
-      { label: '0-35m', maxDistMeters: 35, head: 180, body: 100, arm: 90, leg: 90 },
-      { label: '35m+', maxDistMeters: 999, head: 150, body: 90, arm: 80, leg: 80 }
+      { label: '0-35m', maxDistMeters: 35, head: 202, body: 101, arm: 90, leg: 86 },
+      { label: '35m+', maxDistMeters: 999, head: 180, body: 88, arm: 78, leg: 75 }
     ],
     sprayPattern: [{ pitchDeg: 2.1, yawDeg: 0.06 }]
   },

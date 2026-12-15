@@ -456,7 +456,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                       <span style={{ color: '#facc15' }}>{room.gunGameGlobalLevel}/9</span>
                     </div>
                     <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 3 }}>
-                      Vào trận ngay ở cấp súng hiện tại của phòng. Đạt 9/9 cấp sẽ hiện bảng điểm 20s rồi tự động reset ván mới.
+                      Vào trận ngay ở cấp súng hiện tại của phòng. Đạt 10/10 cấp sẽ hiện bảng điểm 20s rồi tự động reset ván mới.
                     </div>
                   </div>
                   <button

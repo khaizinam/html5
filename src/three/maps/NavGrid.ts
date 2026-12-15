@@ -100,12 +100,39 @@ export function hasLineOfSight3D(
  * Smooth circle-vs-AABB collision push-out (2 iterations) so bots slide cleanly
  * along walls and corners without ever snagging.
  */
+export function computeSupportY(
+  x: number,
+  z: number,
+  radius: number,
+  colliders: readonly BoxCollider[],
+  currentY: number,
+  stepHeight = 0.45
+): number {
+  let supportY = 0;
+  for (let i = 0; i < colliders.length; i++) {
+    const box = colliders[i];
+    if (
+      x + radius > box.minX &&
+      x - radius < box.maxX &&
+      z + radius > box.minZ &&
+      z - radius < box.maxZ &&
+      box.maxY <= currentY + stepHeight &&
+      box.maxY > supportY
+    ) {
+      supportY = box.maxY;
+    }
+  }
+  return supportY;
+}
+
 export function resolveCircleColliders(
   x: number,
   z: number,
   radius: number,
   colliders: readonly BoxCollider[],
-  bounds: MapBounds
+  bounds: MapBounds,
+  entityY = 0,
+  stepHeight = 0.45
 ): { x: number; z: number; hitWall: boolean } {
   let rx = THREE.MathUtils.clamp(x, bounds.minX, bounds.maxX);
   let rz = THREE.MathUtils.clamp(z, bounds.minZ, bounds.maxZ);
@@ -114,6 +141,7 @@ export function resolveCircleColliders(
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < colliders.length; i++) {
       const box = colliders[i];
+      if (entityY >= box.maxY - stepHeight) continue;
       const closestX = rx < box.minX ? box.minX : rx > box.maxX ? box.maxX : rx;
       const closestZ = rz < box.minZ ? box.minZ : rz > box.maxZ ? box.maxZ : rz;
       const dx = rx - closestX;

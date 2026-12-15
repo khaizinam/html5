@@ -1272,9 +1272,12 @@ export class ArenaEngine {
     if (cfg.slot === 'primary') {
       this.primaryWeapon = weaponId;
       this.sidearmWeapon = null;
-    } else {
+    } else if (cfg.slot === 'sidearm') {
       this.sidearmWeapon = weaponId;
       this.primaryWeapon = null;
+    } else {
+      this.primaryWeapon = null;
+      this.sidearmWeapon = null;
     }
 
     this.ammoMap = { [weaponId]: cfg.magazineSize };
@@ -1640,7 +1643,7 @@ export class ArenaEngine {
         const winnerPts = top1 ? top1.points : prog.points;
         this.finishGunGameMatch(
           winnerName,
-          `Hoàn tất đủ 9/9 cấp súng (${killerName} +1đ ở Cấp AWP) • Hạng 1: ${winnerName} (${winnerPts} điểm)!`
+          `Hoàn tất đủ ${maxLevel}/${maxLevel} cấp súng (${killerName} +1đ ở Cấp AWP) • Hạng 1: ${winnerName} (${winnerPts} điểm)!`
         );
         return;
       }
@@ -1935,7 +1938,7 @@ export class ArenaEngine {
       e.preventDefault();
     }
 
-    if (code) {
+    if (code && code !== 'Process' && code !== 'Unidentified') {
       this.keysPressed.add(code);
     }
     if (this.isUiBlocked()) return;
@@ -1983,8 +1986,22 @@ export class ArenaEngine {
 
   private handleKeyUp = (e: KeyboardEvent): void => {
     const code = this.resolveControlCode(e);
-    if (code) {
-      this.keysPressed.delete(code);
+    if (e.code) this.keysPressed.delete(e.code);
+    if (code) this.keysPressed.delete(code);
+    const lowerKey = (e.key || '').toLowerCase();
+    const mapped = ArenaEngine.TELEX_KEY_TO_CODE[lowerKey];
+    if (mapped) this.keysPressed.delete(mapped);
+    if ((!e.code || e.code === 'Unidentified') && (e.key === 'Process' || e.key === 'Unidentified')) {
+      this.keysPressed.delete('KeyW');
+      this.keysPressed.delete('KeyA');
+      this.keysPressed.delete('KeyS');
+      this.keysPressed.delete('KeyD');
+    }
+  };
+
+  private handleVisibilityChange = (): void => {
+    if (document.hidden) {
+      this.handleWindowBlur();
     }
   };
 
@@ -2012,6 +2029,8 @@ export class ArenaEngine {
     window.addEventListener('keydown', this.handleKeyDown, { capture: true });
     window.addEventListener('keyup', this.handleKeyUp, { capture: true });
     window.addEventListener('blur', this.handleWindowBlur);
+    window.addEventListener('contextmenu', this.handleWindowBlur);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
     window.addEventListener('resize', this.handleResize);
   }
 
@@ -5255,7 +5274,8 @@ export class ArenaEngine {
         id: 'player',
         team: 'ally',
         position: this.character.root.position,
-        eyeHeight: this.isCrouchingActive ? CROUCH_EYE_HEIGHT : STAND_EYE_HEIGHT,
+        eyeHeight:
+          this.playerY + (this.isCrouchingActive ? CROUCH_EYE_HEIGHT : STAND_EYE_HEIGHT),
         alive: this.playerAlive,
         makingFootstepNoise: this.makingFootstepNoise
       }
@@ -5318,7 +5338,14 @@ export class ArenaEngine {
 
       if (!shot) continue;
 
-      this.spawnTracer(shot.start, shot.end, shot.weaponId, true);
+      if (shot.weaponId === 'knife') {
+        const slashDir = shot.end.clone().sub(shot.start);
+        if (slashDir.lengthSq() > 1e-6) {
+          this.spawnMeleeSlashArc(shot.start, slashDir.normalize(), false, Math.random() > 0.5 ? 0 : 1);
+        }
+      } else {
+        this.spawnTracer(shot.start, shot.end, shot.weaponId, true);
+      }
       this.broadcastGunshotToBots(bot.team, shot.start.x, shot.start.z, bot.id);
       this.sound.playSpatialGunshot(
         shot.weaponId,
@@ -5472,7 +5499,8 @@ export class ArenaEngine {
         id: 'player',
         team: 'ally',
         position: this.character.root.position,
-        eyeHeight: this.isCrouchingActive ? CROUCH_EYE_HEIGHT : STAND_EYE_HEIGHT,
+        eyeHeight:
+          this.playerY + (this.isCrouchingActive ? CROUCH_EYE_HEIGHT : STAND_EYE_HEIGHT),
         alive: this.playerAlive,
         makingFootstepNoise: this.makingFootstepNoise
       }
@@ -5521,7 +5549,14 @@ export class ArenaEngine {
       }
       if (!shot) continue;
 
-      this.spawnTracer(shot.start, shot.end, shot.weaponId, true);
+      if (shot.weaponId === 'knife') {
+        const slashDir = shot.end.clone().sub(shot.start);
+        if (slashDir.lengthSq() > 1e-6) {
+          this.spawnMeleeSlashArc(shot.start, slashDir.normalize(), false, Math.random() > 0.5 ? 0 : 1);
+        }
+      } else {
+        this.spawnTracer(shot.start, shot.end, shot.weaponId, true);
+      }
       this.broadcastGunshotToBots(bot.team, shot.start.x, shot.start.z);
       this.sound.playSpatialGunshot(
         shot.weaponId,
@@ -5895,7 +5930,7 @@ export class ArenaEngine {
         this.bodyYaw = sp.rotY;
       }
       this.applyViewModeVisibility();
-      this.gunGameBannerText = '★ VÁN MỚI BẮT ĐẦU — CẤP 1/9!';
+      this.gunGameBannerText = `★ VÁN MỚI BẮT ĐẦU — CẤP 1/${GUN_GAME_LADDER.length}!`;
       this.gunGameBannerTimer = 3.0;
       this.emitTelemetryNow();
     }
@@ -5909,6 +5944,8 @@ export class ArenaEngine {
     window.removeEventListener('keydown', this.handleKeyDown, { capture: true });
     window.removeEventListener('keyup', this.handleKeyUp, { capture: true });
     window.removeEventListener('blur', this.handleWindowBlur);
+    window.removeEventListener('contextmenu', this.handleWindowBlur);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     window.removeEventListener('resize', this.handleResize);
 
     if (this.onlineUnsubscribe) {

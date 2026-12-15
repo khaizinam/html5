@@ -12,6 +12,7 @@ import {
 import { buildWeaponPart, type WeaponBuild } from '../character/parts/weapon';
 import type { BoxCollider, LaneId } from '../maps/MapSchema';
 import {
+  computeSupportY,
   hasLineOfSight3D,
   resolveCircleColliders,
   type MapBounds,
@@ -131,6 +132,10 @@ export class CombatBot {
   private difficulty: BotDifficulty = 'medium';
   private walkCycle = Math.random() * Math.PI * 2;
   private strafeDir = Math.random() > 0.5 ? 1 : -1;
+  private botY = 0;
+  private verticalVel = 0;
+  private isGrounded = true;
+  private jumpCooldown = 0;
   private fireCooldown = 0.35 + Math.random() * 0.45;
   private visionCooldown: number;
   private cachedTarget: CombatActorView | null = null;
@@ -469,6 +474,10 @@ export class CombatBot {
     this.weaponBuild.group.visible = true;
     setGroupOpacity(this.group, 1);
     this.group.quaternion.identity();
+    this.botY = 0;
+    this.verticalVel = 0;
+    this.isGrounded = true;
+    this.jumpCooldown = 0;
     this.group.position.set(x, 0, z);
     this.group.rotation.set(0, rotY, 0);
     this.lastProgressPos.set(x, 0, z);
@@ -606,6 +615,10 @@ export class CombatBot {
     this.weaponBuild.group.visible = true;
     setGroupOpacity(this.group, 1);
     this.group.quaternion.identity();
+    this.botY = 0;
+    this.verticalVel = 0;
+    this.isGrounded = true;
+    this.jumpCooldown = 0;
     this.group.position.set(x, 0, z);
     this.group.rotation.set(0, rotY, 0);
     this.lastProgressPos.set(x, 0, z);
@@ -996,7 +1009,7 @@ export class CombatBot {
   }
 
   public getEyeHeight(): number {
-    return 2.45 - 0.78 * this.crouchAmount;
+    return this.group.position.y + (2.45 - 0.78 * this.crouchAmount);
   }
 
   public getEyePosition(): THREE.Vector3 {
@@ -1844,16 +1857,28 @@ export class CombatBot {
     this.rightLegPivot.position.y = 1.12 * legScaleY;
 
     const targetReloadTilt = this.isReloading ? 0.55 : 0;
+    let aimPitchTilt = 0;
+    if (!this.isReloading && this.hasLineOfSight && this.cachedTarget && this.cachedTarget.alive) {
+      const dy = this.cachedTarget.eyeHeight - 0.32 - this.getEyeHeight();
+      const horiz = Math.hypot(
+        this.cachedTarget.position.x - this.group.position.x,
+        this.cachedTarget.position.z - this.group.position.z
+      );
+      if (horiz > 0.2) {
+        aimPitchTilt = THREE.MathUtils.clamp(Math.atan2(dy, horiz), -0.85, 0.85);
+      }
+    }
     this.weaponBuild.group.rotation.x +=
-      (targetReloadTilt - this.weaponBuild.group.rotation.x) * Math.min(10 * dt, 1);
+      (targetReloadTilt + aimPitchTilt - this.weaponBuild.group.rotation.x) * Math.min(10 * dt, 1);
 
-    // 3. Áp dụng di chuyển & trượt mượt quanh vật cản bằng Circle-vs-AABB
+    // 3. Áp dụng di chuyển, leo bậc thang/thùng hàng, nhảy né & trượt mượt quanh vật cản
+    this.jumpCooldown = Math.max(0, this.jumpCooldown - dt);
     if (this.isSlowWalking) {
       botSpeed *= 0.54;
     }
     const moveLen = Math.hypot(moveX, moveZ);
     this.isMakingFootstepNoise =
-      moveLen > 0.05 && !this.isSlowWalking && !this.wantsCrouch;
+      this.isGrounded && moveLen > 0.05 && !this.isSlowWalking && !this.wantsCrouch;
     if (this.isMakingFootstepNoise) {
       this.footstepTimer -= dt;
       if (this.footstepTimer <= 0) {
@@ -1863,6 +1888,20 @@ export class CombatBot {
     } else {
       this.footstepTimer = 0.08;
     }
+
+    if (
+      this.isGrounded &&
+      !this.wantsCrouch &&
+      this.jumpCooldown <= 0 &&
+      this.combatPhase === 'DODGE' &&
+      this.hasLineOfSight &&
+      (this.underFireTimer > 0 ? Math.random() < dt * 2.2 : Math.random() < dt * 0.65)
+    ) {
+      this.verticalVel = 7.6;
+      this.isGrounded = false;
+      this.jumpCooldown = 1.6 + Math.random() * 1.4;
+    }
+
     if (moveLen > 0.05) {
       const nx = (moveX / moveLen) * botSpeed * dt;
       const nz = (moveZ / moveLen) * botSpeed * dt;
@@ -1871,11 +1910,19 @@ export class CombatBot {
         this.group.position.z + nz,
         0.52,
         colliders,
-        bounds
+        bounds,
+        this.botY,
+        0.45
       );
 
       this.group.position.x = resolved.x;
       this.group.position.z = resolved.z;
+
+      if (resolved.hitWall && this.isGrounded && !this.wantsCrouch && this.jumpCooldown <= 0) {
+        this.verticalVel = 7.6;
+        this.isGrounded = false;
+        this.jumpCooldown = 1.2;
+      }
 
       this.walkCycle += dt * (this.isSlowWalking ? 7.0 : 13.0);
       const swing = Math.sin(this.walkCycle) * (this.isSlowWalking ? 0.34 : 0.58);
@@ -1885,6 +1932,34 @@ export class CombatBot {
       this.leftLegPivot.rotation.x *= 0.85;
       this.rightLegPivot.rotation.x *= 0.85;
     }
+
+    const supportY = computeSupportY(
+      this.group.position.x,
+      this.group.position.z,
+      0.44,
+      colliders,
+      this.botY,
+      0.45
+    );
+    if (this.isGrounded) {
+      if (supportY > this.botY) {
+        this.botY = supportY;
+      } else if (supportY < this.botY - 0.05) {
+        this.isGrounded = false;
+        this.verticalVel = 0;
+      } else {
+        this.botY = supportY;
+      }
+    } else {
+      this.botY += this.verticalVel * dt;
+      this.verticalVel -= 20.0 * dt;
+      if (this.botY <= supportY && this.verticalVel <= 0) {
+        this.botY = supportY;
+        this.verticalVel = 0;
+        this.isGrounded = true;
+      }
+    }
+    this.group.position.y = this.botY;
 
     // Kiểm tra chống kẹt tường (anti-stuck failsafe)
     if (canShoot && wantsToMove && !isStoppedToShoot && !this.wantsCrouch) {
