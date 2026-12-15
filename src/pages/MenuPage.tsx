@@ -6,7 +6,8 @@ import {
   clampSensitivity,
   type BotDifficulty,
   type ControlMode,
-  type ControlSettings
+  type ControlSettings,
+  type GraphicsQuality
 } from '../state/controlSettingsStore';
 import { setCustomMapDefinition } from '../state/customMapStore';
 import {
@@ -182,6 +183,11 @@ export const MenuPage: React.FC<MenuPageProps> = ({
   const setBotDifficulty = (difficulty: BotDifficulty) => {
     if (difficulty === controlSettings.botDifficulty) return;
     onChangeControlSettings({ ...controlSettings, botDifficulty: difficulty });
+  };
+
+  const setGraphicsQuality = (quality: GraphicsQuality) => {
+    if (quality === controlSettings.graphicsQuality) return;
+    onChangeControlSettings({ ...controlSettings, graphicsQuality: quality });
   };
 
   const setSensitivity = (val: number) => {
@@ -360,6 +366,52 @@ export const MenuPage: React.FC<MenuPageProps> = ({
               >
                 <span>🔥</span>
                 <span>Khó</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            className="control-settings-header"
+            style={{
+              marginTop: 12,
+              paddingTop: 12,
+              borderTop: '1px solid rgba(148, 163, 184, 0.18)'
+            }}
+          >
+            <div>
+              <div className="control-settings-label">CHẤT LƯỢNG ĐỒ HỌA (TỐI ƯU FPS)</div>
+              <div className="control-settings-desc">
+                {controlSettings.graphicsQuality === 'low'
+                  ? 'Thấp: Tắt viền sáng Outline, giảm tầm nhìn xa & hạt hiệu ứng để đạt FPS tối đa.'
+                  : controlSettings.graphicsQuality === 'medium'
+                  ? 'Trung bình: Cân bằng mượt mà (giới hạn PixelRatio 1.25x, bật Outline).'
+                  : 'Cao: Độ nét tối đa (PixelRatio lên tới 2x, hiệu ứng đầy đủ).'}
+              </div>
+            </div>
+            <div className="control-mode-switch" role="group" aria-label="Chất lượng đồ họa">
+              <button
+                type="button"
+                className={`control-mode-btn ${controlSettings.graphicsQuality === 'low' ? 'active' : ''}`}
+                onClick={() => setGraphicsQuality('low')}
+              >
+                <span>⚡</span>
+                <span>Thấp</span>
+              </button>
+              <button
+                type="button"
+                className={`control-mode-btn ${controlSettings.graphicsQuality === 'medium' ? 'active' : ''}`}
+                onClick={() => setGraphicsQuality('medium')}
+              >
+                <span>⚖️</span>
+                <span>Vừa</span>
+              </button>
+              <button
+                type="button"
+                className={`control-mode-btn ${controlSettings.graphicsQuality === 'high' ? 'active' : ''}`}
+                onClick={() => setGraphicsQuality('high')}
+              >
+                <span>✨</span>
+                <span>Cao</span>
               </button>
             </div>
           </div>

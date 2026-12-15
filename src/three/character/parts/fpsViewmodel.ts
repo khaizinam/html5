@@ -1329,6 +1329,7 @@ function computeRevolverReloadPose(p: number): RifleReloadPose {
 export class FPSViewmodel {
   public readonly group = new THREE.Group();
   private weaponMount = new THREE.Group();
+  private weaponCache = new Map<WeaponId, WeaponBuild>();
   private weaponBuild: WeaponBuild;
   private weaponId: WeaponId;
   private rightArmGroup = new THREE.Group();
@@ -1352,6 +1353,7 @@ export class FPSViewmodel {
     this.group.rotation.y = 0.05;
 
     this.weaponBuild = this.createWeaponMesh(initialWeapon);
+    this.weaponCache.set(initialWeapon, this.weaponBuild);
     this.weaponMount.add(this.weaponBuild.group);
     this.group.add(this.weaponMount);
 
@@ -1410,11 +1412,16 @@ export class FPSViewmodel {
   public setWeapon(weaponId: WeaponId): void {
     if (this.weaponId === weaponId) return;
     this.weaponId = weaponId;
-    this.weaponMount.remove(this.weaponBuild.group);
-    this.weaponBuild.dispose();
+    this.weaponBuild.group.visible = false;
 
-    this.weaponBuild = this.createWeaponMesh(weaponId);
-    this.weaponMount.add(this.weaponBuild.group);
+    let cached = this.weaponCache.get(weaponId);
+    if (!cached) {
+      cached = this.createWeaponMesh(weaponId);
+      this.weaponCache.set(weaponId, cached);
+      this.weaponMount.add(cached.group);
+    }
+    cached.group.visible = true;
+    this.weaponBuild = cached;
     this.recoilOffset = 0;
     this.meleeAnimType = 'none';
     this.meleeAnimTimer = 0;
@@ -1867,7 +1874,10 @@ export class FPSViewmodel {
   }
 
   public dispose(): void {
-    this.weaponBuild.dispose();
+    for (const build of this.weaponCache.values()) {
+      build.dispose();
+    }
+    this.weaponCache.clear();
     disposeGroupResources(this.rightArmGroup);
     disposeGroupResources(this.leftArmGroup);
   }

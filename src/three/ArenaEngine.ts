@@ -4,7 +4,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { OutlinePass } from 'three/examples/jsm/postprocessing/OutlinePass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { onlineClient, type OnlineGameEvent, type PublicRoomState } from '../network/onlineClient';
-import type { BotDifficulty } from '../state/controlSettingsStore';
+import type { BotDifficulty, GraphicsQuality } from '../state/controlSettingsStore';
 import { RemotePlayer } from './network/RemotePlayer';
 import { SoundFX } from './audio/SoundFX';
 import { CombatBot, type CombatActorView } from './bots/CombatBot';
@@ -495,11 +495,15 @@ export class ArenaEngine {
   // FX & Raycast
   private raycaster = new THREE.Raycaster();
   private tracers: BulletTracer[] = [];
+  private tracerPool: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
   private sparks: ImpactSpark[] = [];
+  private sparkPool: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
   private damagePopups: DamagePopupSprite[] = [];
   private slashArcs: SlashArcEffect[] = [];
   private meleeSlashParity = 0;
   private decals: BulletDecal[] = [];
+  private decalPool: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
+  private graphicsQuality: GraphicsQuality = 'medium';
 
   private muzzleFlashMesh: THREE.Mesh;
   private muzzleFlashTimer = 0;
@@ -530,12 +534,14 @@ export class ArenaEngine {
     mapDefinition: MapDefinition,
     onTelemetry?: (snapshot: TelemetrySnapshot) => void,
     botDifficulty: BotDifficulty = 'medium',
-    onlineConfig: OnlineMatchConfig | null = null
+    onlineConfig: OnlineMatchConfig | null = null,
+    graphicsQuality: GraphicsQuality = 'medium'
   ) {
     this.container = container;
     this.onTelemetry = onTelemetry;
     this.botDifficulty = botDifficulty;
     this.onlineConfig = onlineConfig;
+    this.graphicsQuality = graphicsQuality;
     this.mode = mapDefinition.mode;
     this.creds = this.mode === 'match' ? 800 : 9000;
     if (onlineConfig) {
@@ -560,16 +566,23 @@ export class ArenaEngine {
     this.scene.background = new THREE.Color(0xdbeafe);
     this.scene.fog = new THREE.Fog(0xdbeafe, 45, 185);
 
-    this.camera = new THREE.PerspectiveCamera(this.baseFpsFov, width / height, 0.06, 360);
+    this.camera = new THREE.PerspectiveCamera(
+      this.baseFpsFov,
+      width / height,
+      0.06,
+      this.getCameraFarForQuality(graphicsQuality)
+    );
     this.scene.add(this.camera);
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: graphicsQuality !== 'low',
+      powerPreference: 'high-performance'
+    });
     this.renderer.setSize(width, height);
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    const pixelRatio = this.getPixelRatioForQuality(graphicsQuality);
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = false;
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
@@ -577,7 +590,7 @@ export class ArenaEngine {
 
     const renderTarget = new THREE.WebGLRenderTarget(width, height, {
       type: THREE.HalfFloatType,
-      samples: this.renderer.capabilities.isWebGL2 ? 4 : 0
+      samples: graphicsQuality === 'high' && this.renderer.capabilities.isWebGL2 ? 4 : 0
     });
     this.composer = new EffectComposer(this.renderer, renderTarget);
     this.composer.setPixelRatio(pixelRatio);
@@ -656,17 +669,7 @@ export class ArenaEngine {
 
     this.sunLight = new THREE.DirectionalLight(0xffffff, 1.0);
     this.sunLight.position.set(16, 30, 18);
-    this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
-    this.sunLight.shadow.bias = -0.002;
-    this.sunLight.shadow.normalBias = 0.05;
-    this.sunLight.shadow.camera.near = 2;
-    this.sunLight.shadow.camera.far = 80;
-    const d = 30;
-    this.sunLight.shadow.camera.left = -d;
-    this.sunLight.shadow.camera.right = d;
-    this.sunLight.shadow.camera.top = d;
-    this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.castShadow = false;
 
     this.scene.add(this.ambientLight, this.hemiLight, this.sunLight);
   }
@@ -871,6 +874,7 @@ export class ArenaEngine {
 
     this.fpsViewmodel.setWeapon(this.weapon.id);
     this.character.setWeapon(this.weapon.id);
+    this.renderer.compile(this.scene, this.camera);
 
     this.roundNumber = 1;
     this.allyScore = 0;
@@ -1685,6 +1689,7 @@ export class ArenaEngine {
     disposition: 'ally' | 'enemy',
     isAliveCheck: () => boolean
   ): void {
+    if (this.graphicsQuality === 'low') return;
     const colorHex = disposition === 'ally' ? 0x22c55e : 0xff2b2b;
     if (this.hoveredOutlineGroup !== group) {
       this.hoveredOutlineGroup = group;
@@ -2012,13 +2017,52 @@ export class ArenaEngine {
     this.isFiring = false;
   };
 
+  private getPixelRatioForQuality(quality: GraphicsQuality): number {
+    const dpr = window.devicePixelRatio || 1;
+    if (quality === 'low') return 1;
+    if (quality === 'medium') return Math.min(dpr, 1.25);
+    return Math.min(dpr, 2);
+  }
+
+  private getCameraFarForQuality(quality: GraphicsQuality): number {
+    if (quality === 'low') return 135;
+    if (quality === 'medium') return 185;
+    return 220;
+  }
+
+  private getMaxDecalsForQuality(quality: GraphicsQuality): number {
+    if (quality === 'low') return 24;
+    if (quality === 'medium') return 45;
+    return MAX_DECALS;
+  }
+
+  public setGraphicsQuality(quality: GraphicsQuality): void {
+    this.graphicsQuality = quality;
+    const pixelRatio = this.getPixelRatioForQuality(quality);
+    this.renderer.setPixelRatio(pixelRatio);
+    this.composer.setPixelRatio(pixelRatio);
+    this.camera.far = this.getCameraFarForQuality(quality);
+    this.camera.updateProjectionMatrix();
+    if (quality === 'low') {
+      this.clearHoveredOutline();
+    }
+    const maxDecals = this.getMaxDecalsForQuality(quality);
+    while (this.decals.length > maxDecals) {
+      const oldest = this.decals.shift();
+      if (oldest) {
+        oldest.mesh.visible = false;
+        this.decalPool.push({ mesh: oldest.mesh, mat: oldest.mat });
+      }
+    }
+  }
+
   private handleResize = (): void => {
     if (this.disposed) return;
     const w = Math.max(this.container.clientWidth, 1);
     const h = Math.max(this.container.clientHeight, 1);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    const pixelRatio = this.getPixelRatioForQuality(this.graphicsQuality);
     this.renderer.setSize(w, h);
     this.renderer.setPixelRatio(pixelRatio);
     this.composer.setPixelRatio(pixelRatio);
@@ -2856,23 +2900,23 @@ export class ArenaEngine {
 
   public clearBulletDecals(): void {
     for (const d of this.decals) {
-      this.decalGroup.remove(d.mesh);
-      d.mat.dispose();
+      d.mesh.visible = false;
+      this.decalPool.push({ mesh: d.mesh, mat: d.mat });
     }
     this.decals = [];
   }
 
-  /** Hủy toàn bộ vết đạn, tia đạn, tia lửa và chớp nòng đang tồn tại để giải phóng GPU memory */
+  /** Hủy toàn bộ vết đạn, tia đạn, tia lửa và chớp nòng đang tồn tại */
   public clearAllBulletEffects(): void {
     this.clearBulletDecals();
     for (const tr of this.tracers) {
-      this.fxGroup.remove(tr.mesh);
-      tr.mat.dispose();
+      tr.mesh.visible = false;
+      this.tracerPool.push({ mesh: tr.mesh, mat: tr.mat });
     }
     this.tracers = [];
     for (const sp of this.sparks) {
-      this.fxGroup.remove(sp.mesh);
-      sp.mat.dispose();
+      sp.mesh.visible = false;
+      this.sparkPool.push({ mesh: sp.mesh, mat: sp.mat });
     }
     this.sparks = [];
     for (const dp of this.damagePopups) {
@@ -4015,27 +4059,33 @@ export class ArenaEngine {
     const normalMatrix = new THREE.Matrix3().getNormalMatrix(object.matrixWorld);
     worldNormal.applyMatrix3(normalMatrix).normalize();
 
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0x0f172a,
-      transparent: true,
-      opacity: 0.92,
-      polygonOffset: true,
-      polygonOffsetFactor: -1
-    });
-    const mesh = new THREE.Mesh(this.decalGeo, mat);
-    mesh.position.copy(point).addScaledVector(worldNormal, 0.012);
-    mesh.lookAt(point.clone().add(worldNormal));
-
-    this.decalGroup.add(mesh);
-    this.decals.push({ mesh, mat, life: DECAL_LIFETIME_SEC });
-
-    if (this.decals.length > MAX_DECALS) {
+    const maxDecals = this.getMaxDecalsForQuality(this.graphicsQuality);
+    let pooled = this.decalPool.pop();
+    if (!pooled && this.decals.length >= maxDecals) {
       const oldest = this.decals.shift();
       if (oldest) {
-        this.decalGroup.remove(oldest.mesh);
-        oldest.mat.dispose();
+        pooled = { mesh: oldest.mesh, mat: oldest.mat };
       }
     }
+    if (!pooled) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0x0f172a,
+        transparent: true,
+        opacity: 0.92,
+        polygonOffset: true,
+        polygonOffsetFactor: -1
+      });
+      const mesh = new THREE.Mesh(this.decalGeo, mat);
+      this.decalGroup.add(mesh);
+      pooled = { mesh, mat };
+    }
+
+    pooled.mat.opacity = 0.92;
+    pooled.mesh.visible = true;
+    pooled.mesh.position.copy(point).addScaledVector(worldNormal, 0.012);
+    pooled.mesh.lookAt(point.clone().add(worldNormal));
+
+    this.decals.push({ mesh: pooled.mesh, mat: pooled.mat, life: DECAL_LIFETIME_SEC });
   }
 
   private spawnTracer(
@@ -4049,39 +4099,79 @@ export class ArenaEngine {
 
     const isSniper = weaponId === 'operator' || weaponId === 'scout';
     const color = isSniper ? (isRemote ? 0xfef9c3 : 0xffffff) : isRemote ? 0xfbbf24 : 0xfde047;
-    const mat = new THREE.MeshBasicMaterial({
-      color,
-      transparent: true,
-      opacity: isSniper ? 0.98 : 0.92
-    });
-    const mesh = new THREE.Mesh(this.tracerGeo, mat);
+    const opacity = isSniper ? 0.98 : 0.92;
+
+    let pooled = this.tracerPool.pop();
+    if (!pooled && this.tracers.length >= 48) {
+      const oldest = this.tracers.shift();
+      if (oldest) {
+        pooled = { mesh: oldest.mesh, mat: oldest.mat };
+      }
+    }
+    if (!pooled) {
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity
+      });
+      const mesh = new THREE.Mesh(this.tracerGeo, mat);
+      this.fxGroup.add(mesh);
+      pooled = { mesh, mat };
+    } else {
+      pooled.mat.color.setHex(color);
+      pooled.mat.opacity = opacity;
+    }
+
     const thickness = isRemote ? (isSniper ? 2.4 : 1.75) : isSniper ? 0.55 : 1;
-    mesh.scale.set(thickness, thickness, distance);
-    mesh.position.copy(start).lerp(end, 0.5);
-    mesh.lookAt(end);
+    pooled.mesh.visible = true;
+    pooled.mesh.scale.set(thickness, thickness, distance);
+    pooled.mesh.position.copy(start).lerp(end, 0.5);
+    pooled.mesh.lookAt(end);
 
     const tracerLife = isRemote ? (isSniper ? 0.2 : 0.13) : isSniper ? 0.04 : 0.07;
-    this.fxGroup.add(mesh);
-    this.tracers.push({ mesh, mat, life: tracerLife, maxLife: tracerLife });
+    this.tracers.push({ mesh: pooled.mesh, mat: pooled.mat, life: tracerLife, maxLife: tracerLife });
   }
 
   private spawnImpactSparks(point: THREE.Vector3, hitTarget: boolean): void {
-    const count = hitTarget ? 10 : 5;
+    const baseCount = hitTarget ? 10 : 5;
+    const count =
+      this.graphicsQuality === 'low'
+        ? Math.max(2, Math.round(baseCount * 0.4))
+        : this.graphicsQuality === 'medium'
+        ? Math.max(3, Math.round(baseCount * 0.6))
+        : baseCount;
+    const color = hitTarget ? 0xf43f5e : 0xfbbf24;
+
     for (let i = 0; i < count; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: hitTarget ? 0xf43f5e : 0xfbbf24,
-        transparent: true,
-        opacity: 1
-      });
-      const mesh = new THREE.Mesh(this.sparkGeo, mat);
-      mesh.position.copy(point);
-      this.fxGroup.add(mesh);
+      let pooled = this.sparkPool.pop();
+      if (!pooled && this.sparks.length >= 96) {
+        const oldest = this.sparks.shift();
+        if (oldest) {
+          pooled = { mesh: oldest.mesh, mat: oldest.mat };
+        }
+      }
+      if (!pooled) {
+        const mat = new THREE.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity: 1
+        });
+        const mesh = new THREE.Mesh(this.sparkGeo, mat);
+        this.fxGroup.add(mesh);
+        pooled = { mesh, mat };
+      } else {
+        pooled.mat.color.setHex(color);
+        pooled.mat.opacity = 1;
+      }
+
+      pooled.mesh.visible = true;
+      pooled.mesh.position.copy(point);
 
       const angle = Math.random() * Math.PI * 2;
       const speed = 2.0 + Math.random() * 3.5;
       this.sparks.push({
-        mesh,
-        mat,
+        mesh: pooled.mesh,
+        mat: pooled.mat,
         vx: Math.cos(angle) * speed,
         vy: 1.5 + Math.random() * 3.5,
         vz: Math.sin(angle) * speed,
@@ -4544,6 +4634,7 @@ export class ArenaEngine {
 
     this.fpsViewmodel.setWeapon(this.weapon.id);
     this.character.setWeapon(this.weapon.id);
+    this.renderer.compile(this.scene, this.camera);
 
     const pSpawn = this.allySpawns[0] ?? { x: 0, z: 37.5, rotY: 0 };
     this.character.root.position.set(pSpawn.x, 0, pSpawn.z);
@@ -5041,8 +5132,8 @@ export class ArenaEngine {
       const d = this.decals[i];
       d.life -= dt;
       if (d.life <= 0) {
-        this.decalGroup.remove(d.mesh);
-        d.mat.dispose();
+        d.mesh.visible = false;
+        this.decalPool.push({ mesh: d.mesh, mat: d.mat });
         this.decals.splice(i, 1);
       } else if (d.life < DECAL_FADE_SEC) {
         d.mat.opacity = 0.92 * (d.life / DECAL_FADE_SEC);
@@ -5060,8 +5151,8 @@ export class ArenaEngine {
       const tr = this.tracers[i];
       tr.life -= dt;
       if (tr.life <= 0) {
-        this.fxGroup.remove(tr.mesh);
-        tr.mat.dispose();
+        tr.mesh.visible = false;
+        this.tracerPool.push({ mesh: tr.mesh, mat: tr.mat });
         this.tracers.splice(i, 1);
       } else {
         tr.mat.opacity = tr.life / tr.maxLife;
@@ -5072,8 +5163,8 @@ export class ArenaEngine {
       const sp = this.sparks[i];
       sp.life -= dt;
       if (sp.life <= 0) {
-        this.fxGroup.remove(sp.mesh);
-        sp.mat.dispose();
+        sp.mesh.visible = false;
+        this.sparkPool.push({ mesh: sp.mesh, mat: sp.mat });
         this.sparks.splice(i, 1);
       } else {
         sp.vy -= 14 * dt;
@@ -5962,6 +6053,10 @@ export class ArenaEngine {
     this.unloadCurrentMap();
     this.clearCorpses();
     disposeGroupResources(this.fxGroup);
+    disposeGroupResources(this.decalGroup);
+    this.decalPool = [];
+    this.tracerPool = [];
+    this.sparkPool = [];
     this.sparkGeo.dispose();
     this.tracerGeo.dispose();
     this.decalGeo.dispose();

@@ -7,7 +7,8 @@ import {
   clampSensitivity,
   type BotDifficulty,
   type ControlMode,
-  type ControlSettings
+  type ControlSettings,
+  type GraphicsQuality
 } from '../state/controlSettingsStore';
 import { onlineClient } from '../network/onlineClient';
 import { getCustomMapDefinition } from '../state/customMapStore';
@@ -261,7 +262,8 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
       loadedMap,
       setTelemetry,
       controlSettings.botDifficulty,
-      onlineConfig
+      onlineConfig,
+      controlSettings.graphicsQuality
     );
     engine.setCameraSensitivity(controlSettings.cameraSensitivity);
     engineRef.current = engine;
@@ -288,7 +290,17 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
     controlModeRef.current = controlSettings.controlMode;
     engineRef.current?.setCameraSensitivity(controlSettings.cameraSensitivity);
     engineRef.current?.setBotDifficulty(controlSettings.botDifficulty);
+    engineRef.current?.setGraphicsQuality(controlSettings.graphicsQuality);
   }, [controlSettings]);
+
+  const handleSelectGraphicsQuality = (quality: GraphicsQuality) => {
+    if (quality === controlSettings.graphicsQuality) return;
+    engineRef.current?.setGraphicsQuality(quality);
+    onChangeControlSettings({
+      ...controlSettings,
+      graphicsQuality: quality
+    });
+  };
 
   const handleSelectBotDifficulty = (difficulty: BotDifficulty) => {
     if (difficulty === controlSettings.botDifficulty) return;
@@ -1971,6 +1983,33 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
                 onClick={() => handleSelectBotDifficulty('hard')}
               >
                 🔥 Bot: Khó
+              </button>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+              <button
+                type="button"
+                className={`tactical-btn ${controlSettings.graphicsQuality === 'low' ? 'active' : ''}`}
+                style={{ padding: '9px 8px', borderRadius: 12, fontSize: 12 }}
+                onClick={() => handleSelectGraphicsQuality('low')}
+              >
+                ⚡ Đồ họa: Thấp
+              </button>
+              <button
+                type="button"
+                className={`tactical-btn ${controlSettings.graphicsQuality === 'medium' ? 'active' : ''}`}
+                style={{ padding: '9px 8px', borderRadius: 12, fontSize: 12 }}
+                onClick={() => handleSelectGraphicsQuality('medium')}
+              >
+                ⚖️ Trung bình
+              </button>
+              <button
+                type="button"
+                className={`tactical-btn ${controlSettings.graphicsQuality === 'high' ? 'active' : ''}`}
+                style={{ padding: '9px 8px', borderRadius: 12, fontSize: 12 }}
+                onClick={() => handleSelectGraphicsQuality('high')}
+              >
+                ✨ Cao
               </button>
             </div>
 

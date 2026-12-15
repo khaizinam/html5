@@ -58,6 +58,7 @@ export class CharacterModel {
   private hairBuild: HairBuild | null = null;
   private shirtBuild: ShirtBuild | null = null;
   private pantsBuild: PantsBuild | null = null;
+  private weaponCache = new Map<WeaponId, WeaponBuild>();
   private weaponBuild: WeaponBuild | null = null;
   public readonly weaponMount = new THREE.Group();
   private weaponId: WeaponId;
@@ -116,13 +117,18 @@ export class CharacterModel {
     this.weaponId = weaponId;
     if (!this.equipWeapon) return;
     if (this.weaponBuild) {
-      this.weaponMount.remove(this.weaponBuild.group);
-      this.weaponBuild.dispose();
+      this.weaponBuild.group.visible = false;
     }
-    this.weaponBuild = buildWeaponPart(weaponId);
+    let cached = this.weaponCache.get(weaponId);
+    if (!cached) {
+      cached = buildWeaponPart(weaponId);
+      this.weaponCache.set(weaponId, cached);
+      this.weaponMount.add(cached.group);
+    }
+    cached.group.visible = true;
+    this.weaponBuild = cached;
     this.weaponMount.rotation.x = -Math.PI / 2;
     this.weaponMount.position.set(-0.08, -0.58, -0.02);
-    this.weaponMount.add(this.weaponBuild.group);
   }
 
   private buildBaseSkinMeshes(skinColor: string): void {
@@ -507,7 +513,11 @@ export class CharacterModel {
     this.hairBuild?.dispose();
     this.shirtBuild?.dispose();
     this.pantsBuild?.dispose();
-    this.weaponBuild?.dispose();
+    for (const build of this.weaponCache.values()) {
+      build.dispose();
+    }
+    this.weaponCache.clear();
+    this.weaponBuild = null;
     disposeGroupResources(this.root);
     this.skinMaterials = [];
   }
