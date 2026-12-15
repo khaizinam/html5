@@ -174,10 +174,10 @@ const PHANTOM_PATTERN: SprayStep[] = [
 ];
 
 const SPECTRE_PATTERN: SprayStep[] = Array.from({ length: 30 }, (_, i) => {
-  if (i < 5) return { pitchDeg: 0.32 + i * 0.07, yawDeg: i % 2 === 0 ? 0.05 : -0.05 };
-  if (i < 12) return { pitchDeg: 0.50, yawDeg: -0.42 };
-  if (i < 20) return { pitchDeg: 0.26, yawDeg: 0.58 };
-  return { pitchDeg: 0.15, yawDeg: Math.sin(i * 0.9) * 0.7 };
+  if (i < 5) return { pitchDeg: 0.22 + i * 0.05, yawDeg: i % 2 === 0 ? 0.035 : -0.035 };
+  if (i < 12) return { pitchDeg: 0.34, yawDeg: -0.28 };
+  if (i < 20) return { pitchDeg: 0.17, yawDeg: 0.38 };
+  return { pitchDeg: 0.10, yawDeg: Math.sin(i * 0.9) * 0.45 };
 });
 
 const ODIN_PATTERN: SprayStep[] = Array.from({ length: 100 }, (_, i) => {
@@ -231,7 +231,7 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     rpm: 520,
     magazineSize: 12,
     totalMagazines: 4,
-    reloadSeconds: 1.75,
+    reloadSeconds: 1.2,
     canAim: false,
     altFireBurstCount: 4,
     altFireSpreadDeg: 1.45,
@@ -273,7 +273,7 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     rpm: 650,
     magazineSize: 20,
     totalMagazines: 4,
-    reloadSeconds: 1.8,
+    reloadSeconds: 1.2,
     canAim: true,
     zoomMultiplier: 1.25,
     moveSpeedMultiplier: 1.07,
@@ -313,7 +313,7 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     rpm: 195,
     magazineSize: 6,
     totalMagazines: 4,
-    reloadSeconds: 1.85,
+    reloadSeconds: 1.8,
     canAim: true,
     zoomMultiplier: 1.25,
     boltCycleSeconds: 0.32,
@@ -355,21 +355,21 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     rpm: 860,
     magazineSize: 30,
     totalMagazines: 4,
-    reloadSeconds: 2.1,
+    reloadSeconds: 1.75,
     canAim: true,
     zoomMultiplier: 1.25,
     moveSpeedMultiplier: 0.98,
-    baseInaccuracyDeg: 0.22,
-    runInaccuracyDeg: 2.55,
-    walkInaccuracyDeg: 0.9,
-    horizontalMoveBias: 1.85,
-    sprayInaccuracyDeg: 0.88,
-    crouchRecoilMultiplier: 0.68,
-    crouchSpreadMultiplier: 0.5,
-    adsRecoilMultiplier: 0.74,
-    adsSpreadMultiplier: 0.58,
+    baseInaccuracyDeg: 0.17,
+    runInaccuracyDeg: 2.15,
+    walkInaccuracyDeg: 0.72,
+    horizontalMoveBias: 1.65,
+    sprayInaccuracyDeg: 0.66,
+    crouchRecoilMultiplier: 0.60,
+    crouchSpreadMultiplier: 0.45,
+    adsRecoilMultiplier: 0.65,
+    adsSpreadMultiplier: 0.50,
     adsFov: 54,
-    recoverySpeedDeg: 19,
+    recoverySpeedDeg: 23,
     damageTiers: [
       { label: '0-7m', maxDistMeters: 7, head: 84, body: 28, leg: 24 },
       { label: '7-12m', maxDistMeters: 12, head: 76, body: 25, leg: 21 },
@@ -391,7 +391,7 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     rpm: 680,
     magazineSize: 24,
     totalMagazines: 4,
-    reloadSeconds: 2.3,
+    reloadSeconds: 1.95,
     canAim: true,
     zoomMultiplier: 1.25,
     moveSpeedMultiplier: 0.90,
@@ -423,7 +423,7 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     rpm: 575,
     magazineSize: 25,
     totalMagazines: 4,
-    reloadSeconds: 2.4,
+    reloadSeconds: 2.05,
     canAim: true,
     zoomMultiplier: 1.25,
     moveSpeedMultiplier: 0.87,
@@ -455,7 +455,7 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     rpm: 840,
     magazineSize: 100,
     totalMagazines: 3,
-    reloadSeconds: 3.6,
+    reloadSeconds: 2.8,
     canAim: true,
     zoomMultiplier: 1.25,
     spinUpSeconds: 0.2,
@@ -492,7 +492,7 @@ export const WEAPON_CONFIGS: Record<WeaponId, WeaponConfig> = {
     rpm: 78,
     magazineSize: 9,
     totalMagazines: 5,
-    reloadSeconds: 2.2,
+    reloadSeconds: 1.75,
     canAim: true,
     zoomMultiplier: 1.8,
     boltCycleSeconds: 0.72,

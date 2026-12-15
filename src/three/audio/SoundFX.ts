@@ -652,6 +652,259 @@ export class SoundFX {
     osc.stop(now + 0.13);
   }
 
+  /** Tiếng rút băng đạn / hộp đạn cũ (M4A1, AK-47, M249, Classic, Glock) */
+  public playReloadMagOut(weaponId: WeaponId): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.noiseBuffer) return;
+
+    const now = ctx.currentTime;
+    const out = this.getOutputNode(ctx);
+    const isAK = weaponId === 'vandal';
+    const isOdin = weaponId === 'odin';
+    const isPistol = weaponId === 'classic' || weaponId === 'glock';
+
+    const click = ctx.createOscillator();
+    click.type = isAK || isOdin ? 'sawtooth' : 'triangle';
+    click.frequency.setValueAtTime(isOdin ? 540 : isAK ? 720 : isPistol ? 1280 : 1080, now);
+    click.frequency.exponentialRampToValueAtTime(isOdin ? 190 : isAK ? 260 : 420, now + 0.045);
+    const clickGain = ctx.createGain();
+    clickGain.gain.setValueAtTime(isOdin ? 0.19 : isAK ? 0.16 : 0.12, now);
+    clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+    click.connect(clickGain);
+    clickGain.connect(out);
+    click.start(now);
+    click.stop(now + 0.06);
+
+    const scrape = ctx.createBufferSource();
+    scrape.buffer = this.noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(isOdin ? 960 : isAK ? 1350 : isPistol ? 2150 : 1850, now + 0.03);
+    filter.frequency.exponentialRampToValueAtTime(isOdin ? 480 : isAK ? 620 : 980, now + 0.19);
+    filter.Q.setValueAtTime(1.6, now + 0.03);
+    const sGain = ctx.createGain();
+    sGain.gain.setValueAtTime(0.001, now);
+    sGain.gain.linearRampToValueAtTime(isOdin ? 0.22 : isAK ? 0.19 : 0.14, now + 0.05);
+    sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+    scrape.connect(filter);
+    filter.connect(sGain);
+    sGain.connect(out);
+    scrape.start(now + 0.02);
+    scrape.stop(now + 0.22);
+  }
+
+  /** Tiếng cắm băng đạn / hộp đạn mới & chốt khóa */
+  public playReloadMagIn(weaponId: WeaponId): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.noiseBuffer) return;
+
+    const now = ctx.currentTime;
+    const out = this.getOutputNode(ctx);
+    const isAK = weaponId === 'vandal';
+    const isOdin = weaponId === 'odin';
+    const isPistol = weaponId === 'classic' || weaponId === 'glock';
+
+    const slide = ctx.createBufferSource();
+    slide.buffer = this.noiseBuffer;
+    const sFilter = ctx.createBiquadFilter();
+    sFilter.type = 'bandpass';
+    sFilter.frequency.setValueAtTime(isOdin ? 880 : isAK ? 1100 : isPistol ? 1900 : 1600, now);
+    sFilter.Q.setValueAtTime(1.4, now);
+    const sGain = ctx.createGain();
+    sGain.gain.setValueAtTime(isOdin ? 0.19 : isAK ? 0.16 : 0.13, now);
+    sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    slide.connect(sFilter);
+    sFilter.connect(sGain);
+    sGain.connect(out);
+    slide.start(now);
+    slide.stop(now + 0.10);
+
+    const lockOffset = isAK || isOdin ? 0.055 : 0.05;
+    const lockOsc = ctx.createOscillator();
+    lockOsc.type = isAK || isOdin ? 'square' : 'triangle';
+    lockOsc.frequency.setValueAtTime(isOdin ? 420 : isAK ? 540 : isPistol ? 860 : 680, now + lockOffset);
+    lockOsc.frequency.exponentialRampToValueAtTime(isOdin ? 120 : isAK ? 150 : 240, now + lockOffset + 0.065);
+    const lockGain = ctx.createGain();
+    lockGain.gain.setValueAtTime(isOdin ? 0.24 : isAK ? 0.22 : 0.16, now + lockOffset);
+    lockGain.gain.exponentialRampToValueAtTime(0.001, now + lockOffset + 0.075);
+    lockOsc.connect(lockGain);
+    lockGain.connect(out);
+    lockOsc.start(now + lockOffset);
+    lockOsc.stop(now + lockOffset + 0.08);
+
+    const thumpOffset = isAK ? 0.06 : 0.12;
+    const thump = ctx.createOscillator();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(isOdin ? 130 : isAK ? 190 : 165, now + thumpOffset);
+    thump.frequency.exponentialRampToValueAtTime(48, now + thumpOffset + 0.07);
+    const tGain = ctx.createGain();
+    tGain.gain.setValueAtTime(isOdin ? 0.24 : isAK ? 0.18 : 0.19, now + thumpOffset);
+    tGain.gain.exponentialRampToValueAtTime(0.001, now + thumpOffset + 0.08);
+    thump.connect(tGain);
+    tGain.connect(out);
+    thump.start(now + thumpOffset);
+    thump.stop(now + thumpOffset + 0.09);
+  }
+
+  /** Tiếng kéo khóa nòng / thanh trượt lùi ra sau */
+  public playReloadBoltPull(weaponId: WeaponId): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.noiseBuffer) return;
+
+    const now = ctx.currentTime;
+    const out = this.getOutputNode(ctx);
+    const isAK = weaponId === 'vandal';
+    const isOdin = weaponId === 'odin';
+    const isPistol = weaponId === 'classic' || weaponId === 'glock';
+
+    const zip = ctx.createBufferSource();
+    zip.buffer = this.noiseBuffer;
+    const zFilter = ctx.createBiquadFilter();
+    zFilter.type = 'bandpass';
+    zFilter.frequency.setValueAtTime(isOdin ? 1250 : isAK ? 1450 : isPistol ? 2500 : 2200, now);
+    zFilter.frequency.linearRampToValueAtTime(isOdin ? 2100 : isAK ? 2450 : 3500, now + 0.18);
+    zFilter.Q.setValueAtTime(2.6, now);
+    const zGain = ctx.createGain();
+    zGain.gain.setValueAtTime(0.001, now);
+    zGain.gain.linearRampToValueAtTime(isOdin ? 0.25 : isAK ? 0.24 : 0.16, now + 0.03);
+    zGain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+    zip.connect(zFilter);
+    zFilter.connect(zGain);
+    zGain.connect(out);
+    zip.start(now);
+    zip.stop(now + 0.22);
+
+    const stopClick = ctx.createOscillator();
+    stopClick.type = 'square';
+    stopClick.frequency.setValueAtTime(isOdin ? 700 : isAK ? 840 : isPistol ? 1420 : 1220, now + 0.15);
+    stopClick.frequency.exponentialRampToValueAtTime(isOdin ? 260 : isAK ? 310 : 520, now + 0.195);
+    const scGain = ctx.createGain();
+    scGain.gain.setValueAtTime(isOdin ? 0.18 : isAK ? 0.16 : 0.11, now + 0.15);
+    scGain.gain.exponentialRampToValueAtTime(0.001, now + 0.205);
+    stopClick.connect(scGain);
+    scGain.connect(out);
+    stopClick.start(now + 0.15);
+    stopClick.stop(now + 0.21);
+  }
+
+  /** Tiếng thả khóa nòng / thanh trượt bật đập về trước lên đạn */
+  public playReloadBoltRelease(weaponId: WeaponId): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.noiseBuffer) return;
+
+    const now = ctx.currentTime;
+    const out = this.getOutputNode(ctx);
+    const isAK = weaponId === 'vandal';
+    const isOdin = weaponId === 'odin';
+    const isPistol = weaponId === 'classic' || weaponId === 'glock';
+
+    const snap = ctx.createBufferSource();
+    snap.buffer = this.noiseBuffer;
+    const sFilter = ctx.createBiquadFilter();
+    sFilter.type = 'bandpass';
+    sFilter.frequency.setValueAtTime(isOdin ? 1550 : isAK ? 1850 : isPistol ? 2950 : 2650, now);
+    sFilter.Q.setValueAtTime(1.8, now);
+    const sGain = ctx.createGain();
+    sGain.gain.setValueAtTime(isOdin ? 0.32 : isAK ? 0.30 : 0.21, now);
+    sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+    snap.connect(sFilter);
+    sFilter.connect(sGain);
+    sGain.connect(out);
+    snap.start(now);
+    snap.stop(now + 0.095);
+
+    const clack = ctx.createOscillator();
+    clack.type = isAK || isOdin ? 'sawtooth' : 'square';
+    clack.frequency.setValueAtTime(isOdin ? 520 : isAK ? 620 : isPistol ? 1120 : 920, now);
+    clack.frequency.exponentialRampToValueAtTime(isOdin ? 95 : isAK ? 115 : 220, now + 0.075);
+    const cGain = ctx.createGain();
+    cGain.gain.setValueAtTime(isOdin ? 0.26 : isAK ? 0.24 : 0.16, now);
+    cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+    clack.connect(cGain);
+    cGain.connect(out);
+    clack.start(now);
+    clack.stop(now + 0.095);
+  }
+
+  /** Âm thanh 5 nhịp cho Súng Lục R8 (eagle): 1=kéo chốt mở ổ, 2=rớt vỏ đạn, 3=nạp vòng đạn, 4=chốt ổ, 5=kéo búa */
+  public playRevolverReloadStage(stage: 1 | 2 | 3 | 4 | 5): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.noiseBuffer) return;
+
+    const now = ctx.currentTime;
+    const out = this.getOutputNode(ctx);
+
+    if (stage === 1) {
+      // Kéo chốt sau + bung ổ quay
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(980, now);
+      osc.frequency.exponentialRampToValueAtTime(520, now + 0.06);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.16, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.075);
+    } else if (stage === 2) {
+      // Tiếng 6 vỏ đạn đồng rơi leng keng nối tiếp nhau
+      for (let i = 0; i < 4; i++) {
+        const off = i * 0.04;
+        const clink = ctx.createOscillator();
+        clink.type = 'sine';
+        clink.frequency.setValueAtTime(2200 + i * 240, now + off);
+        clink.frequency.exponentialRampToValueAtTime(1400, now + off + 0.045);
+        const cg = ctx.createGain();
+        cg.gain.setValueAtTime(0.08, now + off);
+        cg.gain.exponentialRampToValueAtTime(0.001, now + off + 0.05);
+        clink.connect(cg);
+        cg.connect(out);
+        clink.start(now + off);
+        clink.stop(now + off + 0.055);
+      }
+    } else if (stage === 3) {
+      // Nạp vòng đạn mới (speedloader) vào ổ quay
+      const ins = ctx.createOscillator();
+      ins.type = 'triangle';
+      ins.frequency.setValueAtTime(640, now);
+      ins.frequency.setValueAtTime(920, now + 0.05);
+      const ig = ctx.createGain();
+      ig.gain.setValueAtTime(0.15, now);
+      ig.gain.exponentialRampToValueAtTime(0.001, now + 0.10);
+      ins.connect(ig);
+      ig.connect(out);
+      ins.start(now);
+      ins.stop(now + 0.11);
+    } else if (stage === 4) {
+      // Đóng sập chốt ổ quay ("CẠCH" kim loại chắc nịch)
+      const slam = ctx.createOscillator();
+      slam.type = 'square';
+      slam.frequency.setValueAtTime(760, now);
+      slam.frequency.exponentialRampToValueAtTime(180, now + 0.07);
+      const sg = ctx.createGain();
+      sg.gain.setValueAtTime(0.21, now);
+      sg.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      slam.connect(sg);
+      sg.connect(out);
+      slam.start(now);
+      slam.stop(now + 0.085);
+    } else {
+      // Kéo búa đập & xoay ổ 1 khấc ("TÁCH-CẠCH")
+      const cock = ctx.createOscillator();
+      cock.type = 'triangle';
+      cock.frequency.setValueAtTime(940, now);
+      cock.frequency.setValueAtTime(1420, now + 0.045);
+      const kg = ctx.createGain();
+      kg.gain.setValueAtTime(0.16, now);
+      kg.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+      cock.connect(kg);
+      kg.connect(out);
+      cock.start(now);
+      cock.stop(now + 0.10);
+    }
+  }
+
   public playEmptyClick(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;

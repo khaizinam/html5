@@ -329,23 +329,164 @@ export class CharacterModel {
       const walkBobArm = isMoving ? Math.sin(this.walkCycle * 2) * 0.025 * moveSpeedFactor : Math.sin(this.idleTime * 2.4) * 0.012;
       const recoilKick = this.recoilOffset * 1.1;
       const isReloading = reloadProgress > 0 && reloadProgress < 1;
-      const reloadWave = isReloading ? Math.sin(reloadProgress * Math.PI) : 0;
+      const isDetailedReload =
+        this.weaponId === 'phantom' ||
+        this.weaponId === 'vandal' ||
+        this.weaponId === 'odin' ||
+        this.weaponId === 'classic' ||
+        this.weaponId === 'glock' ||
+        this.weaponId === 'eagle';
+      let rightReloadX = 0;
+      let rightReloadY = 0;
+      let rightReloadZ = 0;
+      let leftReloadX = 0;
+      let leftReloadY = 0;
 
-      const targetRightX = Math.PI * 0.48 + aimOffset + walkBobArm + recoilKick - reloadWave * 0.28;
-      const targetRightY = 0.24 + reloadWave * 0.28;
-      const targetLeftX = Math.PI * 0.44 + aimOffset + walkBobArm + recoilKick * 0.8 - reloadWave * 0.55;
-      const targetLeftY = -0.82 + reloadWave * 0.35;
+      if (isReloading && isDetailedReload && this.weaponBuild) {
+        const p = reloadProgress;
+        if (this.weaponId === 'eagle') {
+          // TPS Súng Lục R8: mở chốt & bung ổ -> ngửa mũi súng rớt vỏ đạn -> nạp vòng đạn mới -> chốt lại -> kéo búa
+          if (p < 0.14) {
+            const t = p / 0.14;
+            rightReloadX = -0.15 * t;
+            rightReloadZ = -0.18 * t;
+            leftReloadX = -0.35 * t;
+            leftReloadY = 0.35 * t;
+            if (this.weaponBuild.cylinderPivot) this.weaponBuild.cylinderPivot.rotation.z = 0.95 * t;
+            if (this.weaponBuild.spentShellsGroup) this.weaponBuild.spentShellsGroup.visible = true;
+          } else if (p < 0.34) {
+            const upT = Math.min(1, (p - 0.14) / 0.08);
+            const dropT = THREE.MathUtils.clamp((p - 0.19) / 0.15, 0, 1);
+            rightReloadX = 0.65 * upT;
+            rightReloadZ = 0.15 * upT;
+            leftReloadX = -0.35 * (1 - dropT);
+            leftReloadY = 0.35 * (1 - dropT);
+            if (this.weaponBuild.cylinderPivot) this.weaponBuild.cylinderPivot.rotation.z = 0.95;
+            if (this.weaponBuild.spentShellsGroup) {
+              this.weaponBuild.spentShellsGroup.visible = dropT < 0.95;
+              this.weaponBuild.spentShellsGroup.position.set(0, -1.1 * dropT * dropT, 0.45 * dropT);
+            }
+          } else if (p < 0.62) {
+            const inT = THREE.MathUtils.clamp((p - 0.38) / 0.19, 0, 1);
+            rightReloadX = -0.25;
+            rightReloadZ = -0.28;
+            leftReloadX = -0.45 * (1 - inT) - 0.25 * inT;
+            leftReloadY = 0.38;
+            if (this.weaponBuild.cylinderPivot) this.weaponBuild.cylinderPivot.rotation.z = 0.95;
+            if (this.weaponBuild.spentShellsGroup) this.weaponBuild.spentShellsGroup.visible = false;
+            if (this.weaponBuild.spareMagGroup) {
+              this.weaponBuild.spareMagGroup.visible = p >= 0.38 && p < 0.58;
+              this.weaponBuild.spareMagGroup.position.set(0.048, 0.056, 0.14 * (1 - inT));
+            }
+          } else if (p < 0.76) {
+            const closeT = THREE.MathUtils.clamp((p - 0.62) / 0.10, 0, 1);
+            rightReloadX = -0.25 * (1 - closeT);
+            rightReloadZ = -0.28 * (1 - closeT);
+            leftReloadX = -0.25;
+            leftReloadY = 0.38;
+            if (this.weaponBuild.cylinderPivot) this.weaponBuild.cylinderPivot.rotation.z = 0.95 * (1 - closeT);
+            if (this.weaponBuild.spareMagGroup) this.weaponBuild.spareMagGroup.visible = false;
+          } else {
+            const fadeOut = 1 - THREE.MathUtils.clamp((p - 0.90) / 0.10, 0, 1);
+            const cockT = THREE.MathUtils.clamp((p - 0.78) / 0.08, 0, 1);
+            rightReloadX = 0.12 * fadeOut;
+            leftReloadX = -0.22 * fadeOut;
+            leftReloadY = 0.42 * fadeOut;
+            if (this.weaponBuild.cylinderPivot) this.weaponBuild.cylinderPivot.rotation.z = 0;
+            if (this.weaponBuild.hammerGroup) this.weaponBuild.hammerGroup.rotation.x = 0.6 * cockT * fadeOut;
+          }
+        } else {
+          const isAK = this.weaponId === 'vandal';
+          if (p < 0.29) {
+            // Pha 1: Rút băng cũ / hộp đạn cũ ra và thả rơi
+            const t = Math.min(1, p / 0.22);
+            rightReloadX = -0.22 * t;
+            rightReloadY = 0.24 * t;
+            rightReloadZ = 0.22 * t;
+            leftReloadX = -0.45 * t;
+            leftReloadY = 0.28 * t;
+            this.weaponBuild.magGroup.visible = true;
+            this.weaponBuild.magGroup.position.set(0, -0.52 * t, isAK ? -0.14 * t : 0);
+            this.weaponBuild.magGroup.rotation.set(isAK ? 0.55 * t : 0.18 * t, 0, 0);
+            if (this.weaponBuild.spareMagGroup) this.weaponBuild.spareMagGroup.visible = false;
+            if (this.weaponBuild.actionGroup) this.weaponBuild.actionGroup.position.set(0, 0, 0);
+          } else if (p < 0.62) {
+            // Pha 2: Cầm băng mới / hộp đạn mới cắm vào
+            const t = Math.min(1, (p - 0.30) / 0.24);
+            const rem = 1 - Math.max(0, t);
+            rightReloadX = -0.22;
+            rightReloadY = 0.24;
+            rightReloadZ = 0.22;
+            leftReloadX = -0.62 * rem - 0.25 * (1 - rem);
+            leftReloadY = 0.32;
+            this.weaponBuild.magGroup.visible = false;
+            if (this.weaponBuild.spareMagGroup) {
+              this.weaponBuild.spareMagGroup.visible = p >= 0.30;
+              this.weaponBuild.spareMagGroup.position.set(0, -0.55 * rem, isAK ? -0.14 * rem : 0);
+              this.weaponBuild.spareMagGroup.rotation.set(isAK ? 0.55 * rem : 0.12 * rem, 0, 0);
+            }
+            if (this.weaponBuild.actionGroup) this.weaponBuild.actionGroup.position.set(0, 0, 0);
+          } else {
+            // Pha 3: Kéo khóa nòng / thanh trượt lên đạn
+            const rackT = THREE.MathUtils.clamp((p - 0.72) / 0.12, 0, 1);
+            const relT = THREE.MathUtils.clamp((p - 0.84) / 0.06, 0, 1);
+            const boltPull = (p < 0.84 ? rackT : 1 - relT) * 0.16;
+            const fadeOut = 1 - THREE.MathUtils.clamp((p - 0.89) / 0.11, 0, 1);
+            rightReloadX = -0.16 * fadeOut;
+            rightReloadY = 0.22 * fadeOut;
+            rightReloadZ = (isAK || this.weaponId === 'odin' ? 0.38 : 0.18) * fadeOut;
+            leftReloadX = (-0.18 + 0.22 * (boltPull / 0.16)) * fadeOut;
+            leftReloadY = 0.44 * fadeOut;
+            this.weaponBuild.magGroup.visible = false;
+            if (this.weaponBuild.spareMagGroup) {
+              this.weaponBuild.spareMagGroup.visible = true;
+              this.weaponBuild.spareMagGroup.position.set(0, 0, 0);
+              this.weaponBuild.spareMagGroup.rotation.set(0, 0, 0);
+            }
+            if (this.weaponBuild.actionGroup) {
+              this.weaponBuild.actionGroup.position.set(0, 0, boltPull);
+            }
+          }
+        }
+      } else {
+        const reloadWave = isReloading ? Math.sin(reloadProgress * Math.PI) : 0;
+        rightReloadX = -reloadWave * 0.28;
+        rightReloadY = reloadWave * 0.28;
+        rightReloadZ = reloadWave * 0.2;
+        leftReloadX = -reloadWave * 0.55;
+        leftReloadY = reloadWave * 0.35;
+        if (this.weaponBuild) {
+          this.weaponBuild.magGroup.visible = true;
+          this.weaponBuild.magGroup.position.set(0, -0.45 * reloadWave, 0);
+          this.weaponBuild.magGroup.rotation.set(0, 0, 0);
+          if (this.weaponBuild.spareMagGroup) {
+            this.weaponBuild.spareMagGroup.visible = false;
+            this.weaponBuild.spareMagGroup.position.set(0, 0, 0);
+            this.weaponBuild.spareMagGroup.rotation.set(0, 0, 0);
+          }
+          if (this.weaponBuild.actionGroup && isDetailedReload && this.weaponId !== 'eagle') {
+            this.weaponBuild.actionGroup.position.set(0, 0, 0);
+          }
+          if (this.weaponBuild.cylinderPivot) this.weaponBuild.cylinderPivot.rotation.z = 0;
+          if (this.weaponBuild.hammerGroup) this.weaponBuild.hammerGroup.rotation.x = 0;
+          if (this.weaponBuild.spentShellsGroup) this.weaponBuild.spentShellsGroup.visible = false;
+        }
+      }
+
+      const targetRightX = Math.PI * 0.48 + aimOffset + walkBobArm + recoilKick + rightReloadX;
+      const targetRightY = 0.24 + rightReloadY;
+      const targetLeftX = Math.PI * 0.44 + aimOffset + walkBobArm + recoilKick * 0.8 + leftReloadX;
+      const targetLeftY = -0.82 + leftReloadY;
 
       this.rightArmPivot.rotation.x += (targetRightX - this.rightArmPivot.rotation.x) * Math.min(20 * dt, 1);
       this.rightArmPivot.rotation.y += (targetRightY - this.rightArmPivot.rotation.y) * damp;
-      this.rightArmPivot.rotation.z += (0.04 + reloadWave * 0.2 - this.rightArmPivot.rotation.z) * damp;
+      this.rightArmPivot.rotation.z += (0.04 + rightReloadZ - this.rightArmPivot.rotation.z) * damp;
 
       this.leftArmPivot.rotation.x += (targetLeftX - this.leftArmPivot.rotation.x) * Math.min(20 * dt, 1);
       this.leftArmPivot.rotation.y += (targetLeftY - this.leftArmPivot.rotation.y) * damp;
       this.leftArmPivot.rotation.z += (-0.12 - this.leftArmPivot.rotation.z) * damp;
 
       this.weaponMount.position.y = -0.58 + this.recoilOffset * 0.45;
-      this.weaponBuild?.magGroup && (this.weaponBuild.magGroup.position.y = -0.45 * reloadWave);
     } else {
       const breath = Math.sin(this.idleTime * 2.6);
       this.leftArmPivot.rotation.x += (breath * 0.04 - this.leftArmPivot.rotation.x) * damp;

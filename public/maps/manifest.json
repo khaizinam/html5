@@ -6,11 +6,11 @@
       "name": "❄️ Frozen",
       "mode": "match",
       "file": "de_frozen.map.json",
-      "tag": "BẢN ĐỒ TUYẾT 3× • MỌI CHẾ ĐỘ",
-      "description": "Map tuyết mở rộng (120m × 144m): đường giữa hẹp đọ súng tầm xa & nhiều lối vòng, góc núp chiến thuật hai cánh.",
+      "tag": "BẢN ĐỒ BĂNG TUYẾT KINH ĐIỂN • MỌI CHẾ ĐỘ",
+      "description": "Đấu trường băng tuyết đối xứng (84m × 96m): 4 khối băng vát góc trung tâm, hành lang chữ thập & thùng gỗ phủ tuyết chuẩn phong cách fy_iceworld.",
       "meta": "Hỗ trợ đủ 3 chế độ: Sinh Tử • Tăng Tiến • Đấu Súng Nhắm AWP",
       "accentColor": "#38bdf8",
-      "sizeLabel": "120m × 144m"
+      "sizeLabel": "84m × 96m"
     },
     {
       "id": "de_construction",

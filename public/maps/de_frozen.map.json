@@ -1,97 +1,53 @@
 {
   "version": 1,
   "id": "de_frozen",
-  "name": "Map Frozen 3X",
+  "name": "Map Frozen",
   "mode": "match",
-  "description": "Map tuyết mở rộng gấp 3 diện tích (120m × 144m): đường giữa hẹp 6.4m, 3 hành lang nối ngang và 2 vòng cánh móc lốp dày đặc góc núp.",
+  "description": "Đấu trường băng tuyết kinh điển (84m × 96m): 4 khối băng vát góc đối xứng tạo đường chữ thập trung tâm, 2 cánh ngoài và các thùng gỗ phủ tuyết.",
   "theme": {
-    "skyColor": "#e0f2fe",
-    "fogColor": "#e0f2fe",
-    "fogNear": 55,
-    "fogFar": 195
+    "skyColor": "#bae6fd",
+    "fogColor": "#dbeafe",
+    "fogNear": 48,
+    "fogFar": 165
   },
   "bounds": {
-    "minX": -59,
-    "maxX": 59,
-    "minZ": -71,
-    "maxZ": 71
+    "minX": -41,
+    "maxX": 41,
+    "minZ": -47,
+    "maxZ": 47
   },
   "floor": {
-    "minX": -60,
-    "maxX": 60,
-    "minZ": -72,
-    "maxZ": 72,
+    "minX": -42,
+    "maxX": 42,
+    "minZ": -48,
+    "maxZ": 48,
     "tileSize": 2,
     "foundationColor": "#1e293b",
     "baseColors": [
-      "#f8fafc",
-      "#e2e8f0"
+      "#f4f4ef",
+      "#e8e8e1"
     ],
     "zones": [
       {
         "kind": "rect",
-        "minX": -3.2,
-        "maxX": 3.2,
-        "minZ": -72,
-        "maxZ": 72,
+        "minX": -4,
+        "maxX": 4,
+        "minZ": -48,
+        "maxZ": 48,
         "colors": [
-          "#bae6fd",
-          "#7dd3fc"
+          "#eef3f5",
+          "#e2eaed"
         ]
       },
       {
         "kind": "rect",
-        "minX": -60,
-        "maxX": 60,
-        "minZ": -5.5,
-        "maxZ": 5.5,
+        "minX": -42,
+        "maxX": 42,
+        "minZ": -4,
+        "maxZ": 4,
         "colors": [
-          "#bae6fd",
-          "#7dd3fc"
-        ]
-      },
-      {
-        "kind": "rect",
-        "minX": -60,
-        "maxX": 60,
-        "minZ": 27.5,
-        "maxZ": 33.5,
-        "colors": [
-          "#e0f2fe",
-          "#bae6fd"
-        ]
-      },
-      {
-        "kind": "rect",
-        "minX": -60,
-        "maxX": 60,
-        "minZ": -33.5,
-        "maxZ": -27.5,
-        "colors": [
-          "#e0f2fe",
-          "#bae6fd"
-        ]
-      },
-      {
-        "kind": "rect",
-        "minX": -60,
-        "maxX": 60,
-        "minZ": 56,
-        "maxZ": 72,
-        "colors": [
-          "#dbeafe",
-          "#e2e8f0"
-        ]
-      },
-      {
-        "kind": "rect",
-        "minX": -60,
-        "maxX": 60,
-        "minZ": -72,
-        "maxZ": -56,
-        "colors": [
-          "#fee2e2",
-          "#e2e8f0"
+          "#eef3f5",
+          "#e2eaed"
         ]
       }
     ]
@@ -100,1197 +56,359 @@
     {
       "type": "wall",
       "x": 0,
-      "z": -72.5,
-      "w": 122,
-      "h": 6,
-      "d": 1,
+      "z": -48.6,
+      "w": 86.4,
+      "h": 6.2,
+      "d": 1.2,
       "material": "snow_stone",
+      "color": "#cfd8dc",
       "topCap": "snow"
     },
     {
       "type": "wall",
       "x": 0,
-      "z": 72.5,
-      "w": 122,
-      "h": 6,
-      "d": 1,
+      "z": 48.6,
+      "w": 86.4,
+      "h": 6.2,
+      "d": 1.2,
       "material": "snow_stone",
+      "color": "#cfd8dc",
       "topCap": "snow"
     },
     {
       "type": "wall",
-      "x": -60.5,
+      "x": -42.6,
       "z": 0,
-      "w": 1,
-      "h": 6,
-      "d": 144,
+      "w": 1.2,
+      "h": 6.2,
+      "d": 96,
       "material": "snow_stone",
+      "color": "#cfd8dc",
       "topCap": "snow"
     },
     {
       "type": "wall",
-      "x": 60.5,
+      "x": 42.6,
       "z": 0,
-      "w": 1,
-      "h": 6,
-      "d": 144,
+      "w": 1.2,
+      "h": 6.2,
+      "d": 96,
       "material": "snow_stone",
+      "color": "#cfd8dc",
       "topCap": "snow"
     },
     {
-      "type": "wall",
-      "x": -7.2,
-      "z": 16.5,
-      "w": 8,
-      "h": 4.2,
-      "d": 20,
+      "type": "ice_block",
+      "x": -38.5,
+      "z": 0,
+      "w": 7,
+      "h": 4.8,
+      "d": 9,
       "material": "snow_stone",
-      "topCap": "snow"
+      "color": "#cbd5e1"
     },
     {
-      "type": "wall",
-      "x": 7.2,
-      "z": 16.5,
-      "w": 8,
-      "h": 4.2,
-      "d": 20,
+      "type": "ice_block",
+      "x": 38.5,
+      "z": 0,
+      "w": 7,
+      "h": 4.8,
+      "d": 9,
       "material": "snow_stone",
-      "topCap": "snow"
+      "color": "#cbd5e1"
     },
     {
-      "type": "wall",
-      "x": -7.2,
-      "z": -16.5,
-      "w": 8,
-      "h": 4.2,
-      "d": 20,
+      "type": "ice_block",
+      "x": -14,
+      "z": -15,
+      "w": 20,
+      "h": 4.6,
+      "d": 22,
       "material": "snow_stone",
-      "topCap": "snow"
+      "color": "#cbd5e1"
     },
     {
-      "type": "wall",
-      "x": 7.2,
-      "z": -16.5,
-      "w": 8,
-      "h": 4.2,
-      "d": 20,
+      "type": "ice_block",
+      "x": 14,
+      "z": -15,
+      "w": 20,
+      "h": 4.6,
+      "d": 22,
       "material": "snow_stone",
-      "topCap": "snow"
+      "color": "#cbd5e1"
     },
     {
-      "type": "wall",
-      "x": -7.2,
-      "z": 43,
-      "w": 8,
-      "h": 4.2,
-      "d": 16,
+      "type": "ice_block",
+      "x": -14,
+      "z": 15,
+      "w": 20,
+      "h": 4.6,
+      "d": 22,
       "material": "snow_stone",
-      "topCap": "snow"
+      "color": "#cbd5e1"
     },
     {
-      "type": "wall",
-      "x": 7.2,
-      "z": 43,
-      "w": 8,
-      "h": 4.2,
-      "d": 16,
+      "type": "ice_block",
+      "x": 14,
+      "z": 15,
+      "w": 20,
+      "h": 4.6,
+      "d": 22,
       "material": "snow_stone",
-      "topCap": "snow"
+      "color": "#cbd5e1"
     },
     {
-      "type": "wall",
-      "x": -7.2,
-      "z": -43,
-      "w": 8,
-      "h": 4.2,
-      "d": 16,
-      "material": "snow_stone",
-      "topCap": "snow"
-    },
-    {
-      "type": "wall",
-      "x": 7.2,
-      "z": -43,
-      "w": 8,
-      "h": 4.2,
-      "d": 16,
-      "material": "snow_stone",
-      "topCap": "snow"
-    },
-    {
-      "type": "bunker",
-      "x": -18.5,
-      "z": 52,
-      "w": 11,
-      "h": 2.9,
-      "d": 1.6,
-      "material": "bunker_concrete",
-      "topCap": "snow"
-    },
-    {
-      "type": "bunker",
-      "x": 18.5,
-      "z": 52,
-      "w": 11,
-      "h": 2.9,
-      "d": 1.6,
-      "material": "bunker_concrete",
-      "topCap": "snow"
-    },
-    {
-      "type": "bunker",
-      "x": -42,
-      "z": 52,
-      "w": 10,
-      "h": 2.9,
-      "d": 1.6,
-      "material": "bunker_concrete",
-      "topCap": "snow"
-    },
-    {
-      "type": "bunker",
-      "x": 42,
-      "z": 52,
-      "w": 10,
-      "h": 2.9,
-      "d": 1.6,
-      "material": "bunker_concrete",
-      "topCap": "snow"
-    },
-    {
-      "type": "bunker",
-      "x": -18.5,
-      "z": -52,
-      "w": 11,
-      "h": 2.9,
-      "d": 1.6,
-      "material": "bunker_concrete",
-      "topCap": "snow"
-    },
-    {
-      "type": "bunker",
-      "x": 18.5,
-      "z": -52,
-      "w": 11,
-      "h": 2.9,
-      "d": 1.6,
-      "material": "bunker_concrete",
-      "topCap": "snow"
-    },
-    {
-      "type": "bunker",
-      "x": -42,
-      "z": -52,
-      "w": 10,
-      "h": 2.9,
-      "d": 1.6,
-      "material": "bunker_concrete",
-      "topCap": "snow"
-    },
-    {
-      "type": "bunker",
-      "x": 42,
-      "z": -52,
-      "w": 10,
-      "h": 2.9,
-      "d": 1.6,
-      "material": "bunker_concrete",
-      "topCap": "snow"
-    },
-    {
-      "type": "wall",
-      "x": -37.5,
-      "z": 39.5,
-      "w": 3,
-      "h": 4,
-      "d": 13,
-      "material": "snow_stone",
-      "topCap": "snow"
-    },
-    {
-      "type": "wall",
-      "x": -37.5,
-      "z": 15.5,
-      "w": 3,
-      "h": 4,
-      "d": 15,
-      "material": "snow_stone",
-      "topCap": "snow"
-    },
-    {
-      "type": "wall",
-      "x": -37.5,
-      "z": -15.5,
-      "w": 3,
-      "h": 4,
-      "d": 15,
-      "material": "snow_stone",
-      "topCap": "snow"
-    },
-    {
-      "type": "wall",
-      "x": -37.5,
-      "z": -39.5,
-      "w": 3,
-      "h": 4,
-      "d": 13,
-      "material": "snow_stone",
-      "topCap": "snow"
-    },
-    {
-      "type": "wall",
-      "x": 37.5,
-      "z": 39.5,
-      "w": 3,
-      "h": 4,
-      "d": 13,
-      "material": "snow_stone",
-      "topCap": "snow"
-    },
-    {
-      "type": "wall",
-      "x": 37.5,
-      "z": 15.5,
-      "w": 3,
-      "h": 4,
-      "d": 15,
-      "material": "snow_stone",
-      "topCap": "snow"
-    },
-    {
-      "type": "wall",
-      "x": 37.5,
-      "z": -15.5,
-      "w": 3,
-      "h": 4,
-      "d": 15,
-      "material": "snow_stone",
-      "topCap": "snow"
-    },
-    {
-      "type": "wall",
-      "x": 37.5,
-      "z": -39.5,
-      "w": 3,
-      "h": 4,
-      "d": 13,
-      "material": "snow_stone",
-      "topCap": "snow"
-    },
-    {
-      "type": "bunker",
-      "x": -24.5,
-      "z": 41.5,
-      "w": 5.4,
-      "h": 2.6,
-      "d": 1.6,
-      "material": "bunker_concrete",
+      "type": "crate",
+      "x": -22.8,
+      "z": 28.8,
+      "w": 2.4,
+      "h": 2.2,
+      "d": 5.6,
+      "material": "wood_crate",
+      "color": "#5b4238",
       "topCap": "snow"
     },
     {
       "type": "crate",
-      "x": -18.5,
-      "z": 35.5,
+      "x": 22.8,
+      "z": 28.8,
+      "w": 2.4,
+      "h": 2.2,
+      "d": 5.6,
+      "material": "wood_crate",
+      "color": "#5b4238",
+      "topCap": "snow"
+    },
+    {
+      "type": "crate",
+      "x": -22.8,
+      "z": -28.8,
+      "w": 2.4,
+      "h": 2.2,
+      "d": 5.6,
+      "material": "wood_crate",
+      "color": "#5b4238",
+      "topCap": "snow"
+    },
+    {
+      "type": "crate",
+      "x": 22.8,
+      "z": -28.8,
+      "w": 2.4,
+      "h": 2.2,
+      "d": 5.6,
+      "material": "wood_crate",
+      "color": "#5b4238",
+      "topCap": "snow"
+    },
+    {
+      "type": "crate",
+      "x": 0,
+      "z": 45.2,
+      "w": 1.8,
+      "h": 2.2,
+      "d": 5.6,
+      "material": "wood_crate",
+      "color": "#5b4238",
+      "topCap": "snow"
+    },
+    {
+      "type": "crate",
+      "x": 0,
+      "z": -45.2,
+      "w": 1.8,
+      "h": 2.2,
+      "d": 5.6,
+      "material": "wood_crate",
+      "color": "#5b4238",
+      "topCap": "snow"
+    },
+    {
+      "type": "crate",
+      "x": -25.2,
+      "z": 13.5,
       "w": 2.4,
       "h": 1.7,
-      "d": 2.4,
+      "d": 4.8,
       "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "container",
-      "x": -23.5,
-      "z": 21.5,
-      "w": 3,
-      "h": 2.8,
-      "d": 7.4,
-      "material": "container_blue"
-    },
-    {
-      "type": "ice_wall",
-      "x": -16.5,
-      "z": 14.5,
-      "w": 4,
-      "h": 2.6,
-      "d": 1.5,
-      "material": "ice_wall",
+      "color": "#644b40",
       "topCap": "snow"
     },
     {
       "type": "crate",
-      "x": -30.5,
-      "z": 12,
-      "w": 2.6,
-      "h": 1.7,
-      "d": 2.6,
-      "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "barrel",
-      "x": -29,
-      "z": 21,
-      "w": 1.1,
-      "h": 1.4,
-      "d": 1.1,
-      "material": "barrel_metal"
-    },
-    {
-      "type": "barrel",
-      "x": -27.7,
-      "z": 20.2,
-      "w": 1.1,
-      "h": 1.4,
-      "d": 1.1,
-      "material": "barrel_metal"
-    },
-    {
-      "type": "bunker",
-      "x": -21,
-      "z": 6.5,
-      "w": 5,
-      "h": 2.4,
-      "d": 1.5,
-      "material": "bunker_concrete",
-      "topCap": "snow"
-    },
-    {
-      "type": "bunker",
-      "x": -24.5,
-      "z": -41.5,
-      "w": 5.4,
-      "h": 2.6,
-      "d": 1.6,
-      "material": "bunker_concrete",
-      "topCap": "snow"
-    },
-    {
-      "type": "crate",
-      "x": -18.5,
-      "z": -35.5,
+      "x": 25.2,
+      "z": 13.5,
       "w": 2.4,
       "h": 1.7,
-      "d": 2.4,
+      "d": 4.8,
       "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "container",
-      "x": -23.5,
-      "z": -21.5,
-      "w": 3,
-      "h": 2.8,
-      "d": 7.4,
-      "material": "container_red"
-    },
-    {
-      "type": "ice_wall",
-      "x": -16.5,
-      "z": -14.5,
-      "w": 4,
-      "h": 2.6,
-      "d": 1.5,
-      "material": "ice_wall",
+      "color": "#644b40",
       "topCap": "snow"
     },
     {
       "type": "crate",
-      "x": -30.5,
-      "z": -12,
-      "w": 2.6,
-      "h": 1.7,
-      "d": 2.6,
-      "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "barrel",
-      "x": -29,
-      "z": -21,
-      "w": 1.1,
-      "h": 1.4,
-      "d": 1.1,
-      "material": "barrel_metal"
-    },
-    {
-      "type": "barrel",
-      "x": -27.7,
-      "z": -20.2,
-      "w": 1.1,
-      "h": 1.4,
-      "d": 1.1,
-      "material": "barrel_metal"
-    },
-    {
-      "type": "bunker",
-      "x": -21,
-      "z": -6.5,
-      "w": 5,
-      "h": 2.4,
-      "d": 1.5,
-      "material": "bunker_concrete",
-      "topCap": "snow"
-    },
-    {
-      "type": "bunker",
-      "x": 24.5,
-      "z": 41.5,
-      "w": 5.4,
-      "h": 2.6,
-      "d": 1.6,
-      "material": "bunker_concrete",
-      "topCap": "snow"
-    },
-    {
-      "type": "crate",
-      "x": 18.5,
-      "z": 35.5,
+      "x": -25.2,
+      "z": -13.5,
       "w": 2.4,
       "h": 1.7,
-      "d": 2.4,
+      "d": 4.8,
       "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "container",
-      "x": 23.5,
-      "z": 21.5,
-      "w": 3,
-      "h": 2.8,
-      "d": 7.4,
-      "material": "container_red"
-    },
-    {
-      "type": "ice_wall",
-      "x": 16.5,
-      "z": 14.5,
-      "w": 4,
-      "h": 2.6,
-      "d": 1.5,
-      "material": "ice_wall",
+      "color": "#644b40",
       "topCap": "snow"
     },
     {
       "type": "crate",
-      "x": 30.5,
-      "z": 12,
-      "w": 2.6,
-      "h": 1.7,
-      "d": 2.6,
-      "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "barrel",
-      "x": 29,
-      "z": 21,
-      "w": 1.1,
-      "h": 1.4,
-      "d": 1.1,
-      "material": "barrel_metal"
-    },
-    {
-      "type": "barrel",
-      "x": 27.7,
-      "z": 20.2,
-      "w": 1.1,
-      "h": 1.4,
-      "d": 1.1,
-      "material": "barrel_metal"
-    },
-    {
-      "type": "bunker",
-      "x": 21,
-      "z": 6.5,
-      "w": 5,
-      "h": 2.4,
-      "d": 1.5,
-      "material": "bunker_concrete",
-      "topCap": "snow"
-    },
-    {
-      "type": "bunker",
-      "x": 24.5,
-      "z": -41.5,
-      "w": 5.4,
-      "h": 2.6,
-      "d": 1.6,
-      "material": "bunker_concrete",
-      "topCap": "snow"
-    },
-    {
-      "type": "crate",
-      "x": 18.5,
-      "z": -35.5,
+      "x": 25.2,
+      "z": -13.5,
       "w": 2.4,
       "h": 1.7,
+      "d": 4.8,
+      "material": "wood_crate",
+      "color": "#644b40",
+      "topCap": "snow"
+    },
+    {
+      "type": "crate",
+      "x": -39.5,
+      "z": 26,
+      "w": 4.8,
+      "h": 1.5,
       "d": 2.4,
       "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "container",
-      "x": 23.5,
-      "z": -21.5,
-      "w": 3,
-      "h": 2.8,
-      "d": 7.4,
-      "material": "container_blue"
-    },
-    {
-      "type": "ice_wall",
-      "x": 16.5,
-      "z": -14.5,
-      "w": 4,
-      "h": 2.6,
-      "d": 1.5,
-      "material": "ice_wall",
+      "color": "#644b40",
       "topCap": "snow"
     },
     {
       "type": "crate",
-      "x": 30.5,
-      "z": -12,
-      "w": 2.6,
-      "h": 1.7,
-      "d": 2.6,
-      "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "barrel",
-      "x": 29,
-      "z": -21,
-      "w": 1.1,
-      "h": 1.4,
-      "d": 1.1,
-      "material": "barrel_metal"
-    },
-    {
-      "type": "barrel",
-      "x": 27.7,
-      "z": -20.2,
-      "w": 1.1,
-      "h": 1.4,
-      "d": 1.1,
-      "material": "barrel_metal"
-    },
-    {
-      "type": "bunker",
-      "x": 21,
-      "z": -6.5,
-      "w": 5,
-      "h": 2.4,
-      "d": 1.5,
-      "material": "bunker_concrete",
-      "topCap": "snow"
-    },
-    {
-      "type": "bunker",
-      "x": -51,
-      "z": 36,
-      "w": 5,
-      "h": 2.6,
-      "d": 1.6,
-      "material": "bunker_concrete",
-      "topCap": "snow"
-    },
-    {
-      "type": "crate",
-      "x": -44,
-      "z": 24,
-      "w": 2.6,
-      "h": 1.8,
-      "d": 2.6,
-      "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "ice_wall",
-      "x": -53,
-      "z": 12,
-      "w": 4.6,
-      "h": 2.6,
-      "d": 1.6,
-      "material": "ice_wall",
-      "topCap": "snow"
-    },
-    {
-      "type": "pillar",
-      "x": -48.5,
-      "z": 0,
-      "w": 2.6,
-      "h": 3.8,
-      "d": 2.6,
-      "material": "snow_stone",
-      "topCap": "snow"
-    },
-    {
-      "type": "ice_wall",
-      "x": -53,
-      "z": -12,
-      "w": 4.6,
-      "h": 2.6,
-      "d": 1.6,
-      "material": "ice_wall",
-      "topCap": "snow"
-    },
-    {
-      "type": "crate",
-      "x": -44,
-      "z": -24,
-      "w": 2.6,
-      "h": 1.8,
-      "d": 2.6,
-      "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "bunker",
-      "x": -51,
-      "z": -36,
-      "w": 5,
-      "h": 2.6,
-      "d": 1.6,
-      "material": "bunker_concrete",
-      "topCap": "snow"
-    },
-    {
-      "type": "bunker",
-      "x": 51,
-      "z": 36,
-      "w": 5,
-      "h": 2.6,
-      "d": 1.6,
-      "material": "bunker_concrete",
-      "topCap": "snow"
-    },
-    {
-      "type": "crate",
-      "x": 44,
-      "z": 24,
-      "w": 2.6,
-      "h": 1.8,
-      "d": 2.6,
-      "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "ice_wall",
-      "x": 53,
-      "z": 12,
-      "w": 4.6,
-      "h": 2.6,
-      "d": 1.6,
-      "material": "ice_wall",
-      "topCap": "snow"
-    },
-    {
-      "type": "pillar",
-      "x": 48.5,
-      "z": 0,
-      "w": 2.6,
-      "h": 3.8,
-      "d": 2.6,
-      "material": "snow_stone",
-      "topCap": "snow"
-    },
-    {
-      "type": "ice_wall",
-      "x": 53,
-      "z": -12,
-      "w": 4.6,
-      "h": 2.6,
-      "d": 1.6,
-      "material": "ice_wall",
-      "topCap": "snow"
-    },
-    {
-      "type": "crate",
-      "x": 44,
-      "z": -24,
-      "w": 2.6,
-      "h": 1.8,
-      "d": 2.6,
-      "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "bunker",
-      "x": 51,
-      "z": -36,
-      "w": 5,
-      "h": 2.6,
-      "d": 1.6,
-      "material": "bunker_concrete",
-      "topCap": "snow"
-    },
-    {
-      "type": "crate",
-      "x": -5.6,
-      "z": 4.8,
-      "w": 2,
-      "h": 1.6,
-      "d": 2,
-      "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "crate",
-      "x": 5.6,
-      "z": 4.8,
-      "w": 2,
-      "h": 1.6,
-      "d": 2,
-      "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "crate",
-      "x": -5.6,
-      "z": -4.8,
-      "w": 2,
-      "h": 1.6,
-      "d": 2,
-      "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "crate",
-      "x": 5.6,
-      "z": -4.8,
-      "w": 2,
-      "h": 1.6,
-      "d": 2,
-      "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "crate",
-      "x": -12,
-      "z": 0,
-      "w": 2.4,
-      "h": 1.8,
+      "x": 39.5,
+      "z": 26,
+      "w": 4.8,
+      "h": 1.5,
       "d": 2.4,
       "material": "wood_crate",
+      "color": "#644b40",
       "topCap": "snow"
     },
     {
       "type": "crate",
-      "x": 12,
-      "z": 0,
-      "w": 2.4,
-      "h": 1.8,
+      "x": -39.5,
+      "z": -26,
+      "w": 4.8,
+      "h": 1.5,
       "d": 2.4,
       "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "ice_wall",
-      "x": -30.5,
-      "z": 0,
-      "w": 2.2,
-      "h": 2.4,
-      "d": 4.2,
-      "material": "ice_wall",
-      "topCap": "snow"
-    },
-    {
-      "type": "ice_wall",
-      "x": 30.5,
-      "z": 0,
-      "w": 2.2,
-      "h": 2.4,
-      "d": 4.2,
-      "material": "ice_wall",
+      "color": "#644b40",
       "topCap": "snow"
     },
     {
       "type": "crate",
-      "x": -55.5,
-      "z": 46,
-      "w": 2.2,
-      "h": 1.7,
-      "d": 2.2,
+      "x": 39.5,
+      "z": -26,
+      "w": 4.8,
+      "h": 1.5,
+      "d": 2.4,
       "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "crate",
-      "x": 55.5,
-      "z": 46,
-      "w": 2.2,
-      "h": 1.7,
-      "d": 2.2,
-      "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "crate",
-      "x": -55.5,
-      "z": -46,
-      "w": 2.2,
-      "h": 1.7,
-      "d": 2.2,
-      "material": "wood_crate",
-      "topCap": "snow"
-    },
-    {
-      "type": "crate",
-      "x": 55.5,
-      "z": -46,
-      "w": 2.2,
-      "h": 1.7,
-      "d": 2.2,
-      "material": "wood_crate",
+      "color": "#644b40",
       "topCap": "snow"
     }
   ],
   "buyBarriers": [
     {
       "team": "ally",
-      "x": 0,
-      "z": 55.5,
-      "width": 120,
+      "x": -29.5,
+      "z": 0,
+      "width": 96,
       "height": 4,
-      "colliderMinX": -60,
-      "colliderMaxX": 60,
-      "colliderMinZ": 55,
-      "colliderMaxZ": 56
+      "rotY": 1.5707963,
+      "colliderMinX": -30,
+      "colliderMaxX": -29,
+      "colliderMinZ": -48,
+      "colliderMaxZ": 48
     },
     {
       "team": "enemy",
-      "x": 0,
-      "z": -55.5,
-      "width": 120,
+      "x": 29.5,
+      "z": 0,
+      "width": 96,
       "height": 4,
-      "colliderMinX": -60,
-      "colliderMaxX": 60,
-      "colliderMinZ": -56,
-      "colliderMaxZ": -55
+      "rotY": 1.5707963,
+      "colliderMinX": 29,
+      "colliderMaxX": 30,
+      "colliderMinZ": -48,
+      "colliderMaxZ": 48
     }
   ],
   "allySpawns": [
-    {
-      "x": 0,
-      "z": 63.5,
-      "rotY": 0
-    },
-    {
-      "x": -46,
-      "z": 62.5,
-      "rotY": 0
-    },
-    {
-      "x": -34,
-      "z": 63,
-      "rotY": 0
-    },
-    {
-      "x": -22,
-      "z": 62.5,
-      "rotY": 0
-    },
-    {
-      "x": -8,
-      "z": 63.5,
-      "rotY": 0
-    },
-    {
-      "x": 8,
-      "z": 63.5,
-      "rotY": 0
-    },
-    {
-      "x": 22,
-      "z": 62.5,
-      "rotY": 0
-    },
-    {
-      "x": 34,
-      "z": 63,
-      "rotY": 0
-    },
-    {
-      "x": 46,
-      "z": 62.5,
-      "rotY": 0
-    },
-    {
-      "x": -53,
-      "z": 61.5,
-      "rotY": 0
-    }
+    { "x": -33, "z": -6, "rotY": -1.5707963 },
+    { "x": -33, "z": 6, "rotY": -1.5707963 },
+    { "x": -34, "z": -14, "rotY": -1.5707963 },
+    { "x": -34, "z": 14, "rotY": -1.5707963 },
+    { "x": -34, "z": -22, "rotY": -1.5707963 },
+    { "x": -34, "z": 22, "rotY": -1.5707963 },
+    { "x": -34, "z": -31, "rotY": -1.5707963 },
+    { "x": -34, "z": 31, "rotY": -1.5707963 },
+    { "x": -36, "z": -39, "rotY": -1.5707963 },
+    { "x": -36, "z": 39, "rotY": -1.5707963 }
   ],
   "enemySpawns": [
-    {
-      "x": 0,
-      "z": -63.5,
-      "rotY": 3.14159265
-    },
-    {
-      "x": -46,
-      "z": -62.5,
-      "rotY": 3.14159265
-    },
-    {
-      "x": -34,
-      "z": -63,
-      "rotY": 3.14159265
-    },
-    {
-      "x": -22,
-      "z": -62.5,
-      "rotY": 3.14159265
-    },
-    {
-      "x": -8,
-      "z": -63.5,
-      "rotY": 3.14159265
-    },
-    {
-      "x": 8,
-      "z": -63.5,
-      "rotY": 3.14159265
-    },
-    {
-      "x": 22,
-      "z": -62.5,
-      "rotY": 3.14159265
-    },
-    {
-      "x": 34,
-      "z": -63,
-      "rotY": 3.14159265
-    },
-    {
-      "x": 46,
-      "z": -62.5,
-      "rotY": 3.14159265
-    },
-    {
-      "x": 53,
-      "z": -61.5,
-      "rotY": 3.14159265
-    }
+    { "x": 33, "z": -6, "rotY": 1.5707963 },
+    { "x": 33, "z": 6, "rotY": 1.5707963 },
+    { "x": 34, "z": -14, "rotY": 1.5707963 },
+    { "x": 34, "z": 14, "rotY": 1.5707963 },
+    { "x": 34, "z": -22, "rotY": 1.5707963 },
+    { "x": 34, "z": 22, "rotY": 1.5707963 },
+    { "x": 34, "z": -31, "rotY": 1.5707963 },
+    { "x": 34, "z": 31, "rotY": 1.5707963 },
+    { "x": 36, "z": -39, "rotY": 1.5707963 },
+    { "x": 36, "z": 39, "rotY": 1.5707963 }
   ],
   "laneWaypoints": {
     "left": {
       "ally": [
-        [
-          -48,
-          48
-        ],
-        [
-          -45,
-          30.5
-        ],
-        [
-          -31,
-          30.5
-        ],
-        [
-          -48,
-          18
-        ],
-        [
-          -43,
-          0
-        ],
-        [
-          -24,
-          0
-        ],
-        [
-          -48,
-          -18
-        ],
-        [
-          -31,
-          -30.5
-        ],
-        [
-          -48,
-          -48
-        ]
+        [-27, -34],
+        [-14, -34],
+        [0, -34],
+        [14, -34],
+        [27, -34]
       ],
       "enemy": [
-        [
-          -48,
-          -48
-        ],
-        [
-          -45,
-          -30.5
-        ],
-        [
-          -31,
-          -30.5
-        ],
-        [
-          -48,
-          -18
-        ],
-        [
-          -43,
-          0
-        ],
-        [
-          -24,
-          0
-        ],
-        [
-          -48,
-          18
-        ],
-        [
-          -31,
-          30.5
-        ],
-        [
-          -48,
-          48
-        ]
+        [27, -34],
+        [14, -34],
+        [0, -34],
+        [-14, -34],
+        [-27, -34]
       ]
     },
     "mid": {
       "ally": [
-        [
-          0,
-          50
-        ],
-        [
-          0,
-          30.5
-        ],
-        [
-          0,
-          16
-        ],
-        [
-          0,
-          0
-        ],
-        [
-          0,
-          -16
-        ],
-        [
-          0,
-          -30.5
-        ],
-        [
-          0,
-          -50
-        ]
+        [-27, 0],
+        [-14, 0],
+        [0, 0],
+        [14, 0],
+        [27, 0]
       ],
       "enemy": [
-        [
-          0,
-          -50
-        ],
-        [
-          0,
-          -30.5
-        ],
-        [
-          0,
-          -16
-        ],
-        [
-          0,
-          0
-        ],
-        [
-          0,
-          16
-        ],
-        [
-          0,
-          30.5
-        ],
-        [
-          0,
-          50
-        ]
+        [27, 0],
+        [14, 0],
+        [0, 0],
+        [-14, 0],
+        [-27, 0]
       ]
     },
     "right": {
       "ally": [
-        [
-          48,
-          48
-        ],
-        [
-          45,
-          30.5
-        ],
-        [
-          31,
-          30.5
-        ],
-        [
-          48,
-          18
-        ],
-        [
-          43,
-          0
-        ],
-        [
-          24,
-          0
-        ],
-        [
-          48,
-          -18
-        ],
-        [
-          31,
-          -30.5
-        ],
-        [
-          48,
-          -48
-        ]
+        [-27, 34],
+        [-14, 34],
+        [0, 34],
+        [14, 34],
+        [27, 34]
       ],
       "enemy": [
-        [
-          48,
-          -48
-        ],
-        [
-          45,
-          -30.5
-        ],
-        [
-          31,
-          -30.5
-        ],
-        [
-          48,
-          -18
-        ],
-        [
-          43,
-          0
-        ],
-        [
-          24,
-          0
-        ],
-        [
-          48,
-          18
-        ],
-        [
-          31,
-          30.5
-        ],
-        [
-          48,
-          48
-        ]
+        [27, 34],
+        [14, 34],
+        [0, 34],
+        [-14, 34],
+        [-27, 34]
       ]
     }
   },
@@ -1299,105 +417,24 @@
     "agentRadius": 0.68
   },
   "ffaSpawns": [
-    {
-      "x": -48,
-      "z": -56,
-      "rotY": 0.71
-    },
-    {
-      "x": -20,
-      "z": -56,
-      "rotY": 0.34
-    },
-    {
-      "x": 0,
-      "z": -56,
-      "rotY": 0
-    },
-    {
-      "x": 20,
-      "z": -56,
-      "rotY": -0.34
-    },
-    {
-      "x": 48,
-      "z": -56,
-      "rotY": -0.71
-    },
-    {
-      "x": -48,
-      "z": -28,
-      "rotY": 1.04
-    },
-    {
-      "x": -22.9,
-      "z": -26.4,
-      "rotY": 0.71
-    },
-    {
-      "x": 21.1,
-      "z": -26.4,
-      "rotY": -0.67
-    },
-    {
-      "x": 48,
-      "z": -28,
-      "rotY": -1.04
-    },
-    {
-      "x": -46,
-      "z": 0,
-      "rotY": 1.57
-    },
-    {
-      "x": -24,
-      "z": 0,
-      "rotY": 1.57
-    },
-    {
-      "x": 0,
-      "z": 0,
-      "rotY": -3.14
-    },
-    {
-      "x": 24,
-      "z": 0,
-      "rotY": -1.57
-    },
-    {
-      "x": 46,
-      "z": 0,
-      "rotY": -1.57
-    },
-    {
-      "x": -48,
-      "z": 28,
-      "rotY": 2.1
-    },
-    {
-      "x": -21.1,
-      "z": 26.4,
-      "rotY": 2.47
-    },
-    {
-      "x": 22.9,
-      "z": 26.4,
-      "rotY": -2.43
-    },
-    {
-      "x": 48,
-      "z": 28,
-      "rotY": -2.1
-    },
-    {
-      "x": -48,
-      "z": 56,
-      "rotY": 2.43
-    },
-    {
-      "x": 48,
-      "z": 56,
-      "rotY": -2.43
-    }
+    { "x": -31, "z": -38, "rotY": 0.65 },
+    { "x": -12, "z": -38, "rotY": 0.25 },
+    { "x": 12, "z": -38, "rotY": -0.25 },
+    { "x": 31, "z": -38, "rotY": -0.65 },
+    { "x": -31, "z": -16, "rotY": 1.1 },
+    { "x": 0, "z": -16, "rotY": 0 },
+    { "x": 31, "z": -16, "rotY": -1.1 },
+    { "x": -30, "z": 0, "rotY": 1.57 },
+    { "x": -14, "z": 0, "rotY": 1.57 },
+    { "x": 0, "z": 0, "rotY": 3.14 },
+    { "x": 14, "z": 0, "rotY": -1.57 },
+    { "x": 30, "z": 0, "rotY": -1.57 },
+    { "x": -31, "z": 16, "rotY": 2.04 },
+    { "x": 0, "z": 16, "rotY": 3.14 },
+    { "x": 31, "z": 16, "rotY": -2.04 },
+    { "x": -31, "z": 38, "rotY": 2.49 },
+    { "x": -12, "z": 38, "rotY": 2.89 },
+    { "x": 12, "z": 38, "rotY": -2.89 },
+    { "x": 31, "z": 38, "rotY": -2.49 }
   ]
 }

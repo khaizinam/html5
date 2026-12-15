@@ -246,6 +246,7 @@ interface BulletDecal {
 const RUN_SPEED = 7.8;
 const WALK_SPEED_MULTIPLIER = 0.50;
 const CROUCH_SPEED_MULTIPLIER = 0.48;
+const RELOAD_SPEED_MULTIPLIER = 0.72;
 const BACKPEDAL_MULTIPLIER = 0.78;
 const STRAFE_MULTIPLIER = 0.88;
 
@@ -354,6 +355,7 @@ export class ArenaEngine {
   private isReloading = false;
   private reloadTimer = 0;
   private reloadBoltSoundPlayed = false;
+  private reloadSoundStage = 0;
   private equipTimer = 0;
   private boltCycleTimer = 0;
   private boltSoundPlayed = false;
@@ -2465,13 +2467,23 @@ export class ArenaEngine {
     this.isReloading = true;
     this.reloadTimer = this.weapon.reloadSeconds;
     this.reloadBoltSoundPlayed = false;
+    this.reloadSoundStage = 0;
     this.boltCycleTimer = 0;
     this.spinUpTimer = 0;
     this.spinSoundPlayed = false;
     this.isFiring = false;
     this.isAiming = false;
     this.applyViewModeVisibility();
-    this.sound.playReload();
+    if (
+      this.weapon.id !== 'phantom' &&
+      this.weapon.id !== 'vandal' &&
+      this.weapon.id !== 'odin' &&
+      this.weapon.id !== 'classic' &&
+      this.weapon.id !== 'glock' &&
+      this.weapon.id !== 'eagle'
+    ) {
+      this.sound.playReload();
+    }
     this.emitTelemetryNow();
   }
 
@@ -3788,9 +3800,9 @@ export class ArenaEngine {
 
     const pSpawn = this.allySpawns[0] ?? { x: 0, z: 37.5, rotY: 0 };
     this.character.root.position.set(pSpawn.x, 0, pSpawn.z);
-    this.targetYaw = 0;
-    this.cameraYaw = 0;
-    this.bodyYaw = 0;
+    this.targetYaw = pSpawn.rotY;
+    this.cameraYaw = pSpawn.rotY;
+    this.bodyYaw = pSpawn.rotY;
     this.targetPitch = 0;
     this.cameraPitch = 0;
 
@@ -3847,6 +3859,7 @@ export class ArenaEngine {
     let effectiveSpeed = RUN_SPEED * this.weapon.moveSpeedMultiplier;
     if (this.isCrouchingActive) effectiveSpeed *= CROUCH_SPEED_MULTIPLIER;
     else if (this.isWalkingActive) effectiveSpeed *= WALK_SPEED_MULTIPLIER;
+    if (this.isReloading) effectiveSpeed *= RELOAD_SPEED_MULTIPLIER;
 
     const counts =
       this.isTeamMode()
@@ -4057,6 +4070,9 @@ export class ArenaEngine {
         } else if (this.isWalkingActive) {
           stanceSpeed *= WALK_SPEED_MULTIPLIER;
         }
+        if (this.isReloading) {
+          stanceSpeed *= RELOAD_SPEED_MULTIPLIER;
+        }
         if (this.hitTagTimer > 0) {
           stanceSpeed *= 0.42;
         }
@@ -4129,12 +4145,64 @@ export class ArenaEngine {
       if (this.isReloading) {
         this.reloadTimer -= dt;
         const reloadProgress = 1 - Math.max(0, this.reloadTimer) / this.weapon.reloadSeconds;
-        if (reloadProgress >= 0.68 && !this.reloadBoltSoundPlayed) {
+        if (this.weapon.id === 'eagle') {
+          if (this.reloadSoundStage < 1 && reloadProgress >= 0.06) {
+            this.reloadSoundStage = 1;
+            this.sound.playRevolverReloadStage(1);
+          }
+          if (this.reloadSoundStage < 2 && reloadProgress >= 0.19) {
+            this.reloadSoundStage = 2;
+            this.sound.playRevolverReloadStage(2);
+          }
+          if (this.reloadSoundStage < 3 && reloadProgress >= 0.49) {
+            this.reloadSoundStage = 3;
+            this.sound.playRevolverReloadStage(3);
+          }
+          if (this.reloadSoundStage < 4 && reloadProgress >= 0.69) {
+            this.reloadSoundStage = 4;
+            this.sound.playRevolverReloadStage(4);
+          }
+          if (this.reloadSoundStage < 5 && reloadProgress >= 0.80) {
+            this.reloadSoundStage = 5;
+            this.sound.playRevolverReloadStage(5);
+          }
+        } else if (
+          this.weapon.id === 'phantom' ||
+          this.weapon.id === 'vandal' ||
+          this.weapon.id === 'odin' ||
+          this.weapon.id === 'classic' ||
+          this.weapon.id === 'glock'
+        ) {
+          const isM4 = this.weapon.id === 'phantom';
+          const isOdin = this.weapon.id === 'odin';
+          const tMagOut = isM4 ? 0.12 : 0.13;
+          const tMagIn = isM4 ? 0.50 : isOdin ? 0.52 : 0.54;
+          const tBoltPull = isM4 ? 0.70 : isOdin ? 0.74 : 0.72;
+          const tBoltRelease = isM4 ? 0.83 : isOdin ? 0.85 : 0.84;
+
+          if (this.reloadSoundStage < 1 && reloadProgress >= tMagOut) {
+            this.reloadSoundStage = 1;
+            this.sound.playReloadMagOut(this.weapon.id);
+          }
+          if (this.reloadSoundStage < 2 && reloadProgress >= tMagIn) {
+            this.reloadSoundStage = 2;
+            this.sound.playReloadMagIn(this.weapon.id);
+          }
+          if (this.reloadSoundStage < 3 && reloadProgress >= tBoltPull) {
+            this.reloadSoundStage = 3;
+            this.sound.playReloadBoltPull(this.weapon.id);
+          }
+          if (this.reloadSoundStage < 4 && reloadProgress >= tBoltRelease) {
+            this.reloadSoundStage = 4;
+            this.sound.playReloadBoltRelease(this.weapon.id);
+          }
+        } else if (reloadProgress >= 0.68 && !this.reloadBoltSoundPlayed) {
           this.reloadBoltSoundPlayed = true;
           this.sound.playReloadComplete();
         }
         if (this.reloadTimer <= 0) {
           this.isReloading = false;
+          this.reloadSoundStage = 0;
           if (this.hasInfiniteReserveAmmo()) {
             this.ammoInMag = this.weapon.magazineSize;
             this.reserveAmmo = 999;

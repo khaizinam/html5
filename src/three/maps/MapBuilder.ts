@@ -173,18 +173,21 @@ export function buildMapFromDefinition(definition: MapDefinition): BuiltMapRunti
 
     for (const b of definition.buyBarriers) {
       const h = b.height ?? 3.8;
+      const rotY = b.rotY ?? 0;
       const isAlly = b.team === 'ally';
       const plane = new THREE.Mesh(
         new THREE.PlaneGeometry(b.width, h),
         isAlly ? allyBarrierMat : enemyBarrierMat
       );
       plane.position.set(b.x, h / 2, b.z);
+      plane.rotation.y = rotY;
 
       const topBeam = new THREE.Mesh(
         new THREE.BoxGeometry(b.width, 0.14, 0.16),
         isAlly ? allyBeamMat : enemyBeamMat
       );
       topBeam.position.set(b.x, h - 0.05, b.z);
+      topBeam.rotation.y = rotY;
 
       buyBarrierGroup.add(plane, topBeam);
       barrierColliders.push({

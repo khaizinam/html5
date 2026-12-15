@@ -7,8 +7,18 @@ export interface WeaponBuild extends ModularPartBuild {
   group: THREE.Group;
   muzzlePoint: THREE.Object3D;
   magGroup: THREE.Group;
-  /** Bộ phận xoay/kéo riêng cho súng lục quay (cylinder) hoặc súng nhắm (bolt) */
+  /** Băng đạn mới / vòng đạn mới cho hoạt ảnh nạp đạn */
+  spareMagGroup?: THREE.Group;
+  /** Bộ phận xoay/kéo riêng cho súng lục quay (cylinder), súng nhắm (bolt), khóa nòng súng trường/LMG, hoặc thanh trượt súng ngắn */
   actionGroup?: THREE.Group;
+  /** Trục bung ổ quay sang trái cho súng lục quay (eagle) */
+  cylinderPivot?: THREE.Group;
+  /** Chốt mở ổ đạn bên trái khung súng lục quay */
+  latchGroup?: THREE.Group;
+  /** Búa đập lộ thiên phía sau súng lục quay */
+  hammerGroup?: THREE.Group;
+  /** 6 vỏ đạn cũ rơi ra khi ngửa mũi súng lục quay */
+  spentShellsGroup?: THREE.Group;
 }
 
 /**
@@ -26,8 +36,14 @@ export interface WeaponBuild extends ModularPartBuild {
 export function buildWeaponPart(weaponId: WeaponId): WeaponBuild {
   const group = new THREE.Group();
   const magGroup = new THREE.Group();
+  const spareMagGroup = new THREE.Group();
+  spareMagGroup.visible = false;
   const actionGroup = new THREE.Group();
   const muzzlePoint = new THREE.Object3D();
+  let cylinderPivot: THREE.Group | undefined;
+  let latchGroup: THREE.Group | undefined;
+  let hammerGroup: THREE.Group | undefined;
+  let spentShellsGroup: THREE.Group | undefined;
 
   const jetBlack = createClothMaterial('#090d16', { roughness: 0.55, metalness: 0.25 });
   const darkMetal = createClothMaterial('#1e293b', { roughness: 0.42, metalness: 0.65 });
@@ -66,12 +82,22 @@ export function buildWeaponPart(weaponId: WeaponId): WeaponBuild {
     muzzlePoint.position.set(0, 0.03, -0.58);
     group.add(pommel, handle, guard, bladeSpine, fuller, bladeTip, magGroup, muzzlePoint);
   } else if (weaponId === 'classic') {
-    // CLASSIC: Nhỏ gọn, toàn thân đen tuyền
+    // CLASSIC: Nhỏ gọn, toàn thân đen tuyền, thanh trượt tách rời để kéo chốt
     const slide = makeBoxMesh(0.066, 0.062, 0.32, jetBlack);
     slide.position.set(0, 0.068, -0.11);
 
     const slideTopRib = makeBoxMesh(0.052, 0.014, 0.30, darkMetal);
     slideTopRib.position.set(0, 0.104, -0.11);
+
+    const sightR = makeBoxMesh(0.042, 0.020, 0.022, midMetal);
+    sightR.position.set(0, 0.115, 0.035);
+    const sightF = makeBoxMesh(0.018, 0.022, 0.022, sightRed);
+    sightF.position.set(0, 0.115, -0.25);
+    actionGroup.add(slide, slideTopRib, sightR, sightF);
+
+    // Nòng trong lộ ra khi kéo thanh trượt về sau
+    const innerBarrel = makeBoxMesh(0.036, 0.036, 0.24, midMetal);
+    innerBarrel.position.set(0, 0.064, -0.14);
 
     const frame = makeBoxMesh(0.060, 0.042, 0.29, darkPolymer);
     frame.position.set(0, 0.018, -0.10);
@@ -83,26 +109,48 @@ export function buildWeaponPart(weaponId: WeaponId): WeaponBuild {
     grip.position.set(0, -0.085, 0.03);
     grip.rotation.x = -0.22;
 
-    const sightR = makeBoxMesh(0.042, 0.020, 0.022, midMetal);
-    sightR.position.set(0, 0.115, 0.035);
-    const sightF = makeBoxMesh(0.018, 0.022, 0.022, sightRed);
-    sightF.position.set(0, 0.115, -0.25);
-
     const magPad = makeBoxMesh(0.054, 0.16, 0.066, darkMetal);
     magPad.position.set(0, -0.095, 0.032);
     magPad.rotation.x = -0.22;
     magGroup.add(magPad);
 
+    const spareMagPad = makeBoxMesh(0.054, 0.16, 0.066, darkMetal);
+    spareMagPad.position.set(0, -0.095, 0.032);
+    spareMagPad.rotation.x = -0.22;
+    const spareClassicRound = makeBoxMesh(0.028, 0.022, 0.052, brassMat);
+    spareClassicRound.position.set(0, -0.008, 0.014);
+    spareClassicRound.rotation.x = -0.22;
+    spareMagGroup.add(spareMagPad, spareClassicRound);
+
     muzzlePoint.position.set(0, 0.068, -0.28);
-    group.add(slide, slideTopRib, frame, triggerGuard, grip, sightR, sightF, magGroup, muzzlePoint);
+    group.add(
+      innerBarrel,
+      frame,
+      triggerGuard,
+      grip,
+      actionGroup,
+      magGroup,
+      spareMagGroup,
+      muzzlePoint
+    );
   } else if (weaponId === 'glock') {
-    // GLOCK-18: Thân đen, nắm xám + thanh trượt xám đặc trưng, ổ đạn dài lòi dưới đáy
+    // GLOCK-18: Thân đen, nắm xám + thanh trượt xám tách rời để kéo chốt, ổ đạn dài 20 viên
     const slide = makeBoxMesh(0.076, 0.070, 0.38, greyMat);
     slide.position.set(0, 0.074, -0.13);
 
     // Khe thoát đạn màu đen trên thanh trượt xám
     const ejectionPort = makeBoxMesh(0.080, 0.026, 0.08, jetBlack);
     ejectionPort.position.set(0, 0.092, -0.10);
+
+    const sightR = makeBoxMesh(0.048, 0.022, 0.026, jetBlack);
+    sightR.position.set(0, 0.118, 0.04);
+    const sightF = makeBoxMesh(0.020, 0.024, 0.026, sightGreen);
+    sightF.position.set(0, 0.118, -0.30);
+    actionGroup.add(slide, ejectionPort, sightR, sightF);
+
+    // Nòng thép lộ ra khi kéo thanh trượt
+    const innerBarrel = makeBoxMesh(0.040, 0.040, 0.29, darkMetal);
+    innerBarrel.position.set(0, 0.070, -0.16);
 
     // Thân dưới màu đen
     const lowerFrame = makeBoxMesh(0.070, 0.046, 0.36, jetBlack);
@@ -119,11 +167,6 @@ export function buildWeaponPart(weaponId: WeaponId): WeaponBuild {
     grip.position.set(0, -0.095, 0.035);
     grip.rotation.x = -0.24;
 
-    const sightR = makeBoxMesh(0.048, 0.022, 0.026, jetBlack);
-    sightR.position.set(0, 0.118, 0.04);
-    const sightF = makeBoxMesh(0.020, 0.024, 0.026, sightGreen);
-    sightF.position.set(0, 0.118, -0.30);
-
     // Ổ đạn dài (Extended 20-round Mag) nhô dài hẳn ra khỏi tay nắm!
     const extendedMagBody = makeBoxMesh(0.056, 0.36, 0.072, jetBlack);
     extendedMagBody.position.set(0, -0.20, 0.062);
@@ -134,38 +177,91 @@ export function buildWeaponPart(weaponId: WeaponId): WeaponBuild {
     extendedMagBase.rotation.x = -0.24;
     magGroup.add(extendedMagBody, extendedMagBase);
 
+    const spareExtBody = makeBoxMesh(0.056, 0.36, 0.072, jetBlack);
+    spareExtBody.position.set(0, -0.20, 0.062);
+    spareExtBody.rotation.x = -0.24;
+    const spareExtBase = makeBoxMesh(0.064, 0.036, 0.084, brassMat);
+    spareExtBase.position.set(0, -0.36, 0.102);
+    spareExtBase.rotation.x = -0.24;
+    const spareGlockRound = makeBoxMesh(0.032, 0.022, 0.058, brassMat);
+    spareGlockRound.position.set(0, -0.012, 0.016);
+    spareGlockRound.rotation.x = -0.24;
+    spareMagGroup.add(spareExtBody, spareExtBase, spareGlockRound);
+
     muzzlePoint.position.set(0, 0.074, -0.34);
     group.add(
-      slide,
-      ejectionPort,
+      innerBarrel,
       lowerFrame,
       railUnder,
       triggerGuard,
       grip,
-      sightR,
-      sightF,
+      actionGroup,
       magGroup,
+      spareMagGroup,
       muzzlePoint
     );
   } else if (weaponId === 'eagle') {
-    // LỤC QUAY 6 VIÊN (REVOLVER): Ổ quay 6 lỗ giữa thân, nòng dài thép sáng có rãnh tản nhiệt, búa đập
+    // LỤC QUAY 6 VIÊN (REVOLVER): Ổ quay bung sang trái, chốt mở ổ, búa đập, 6 vỏ đạn cũ & vòng đạn mới
     const frameBack = makeBoxMesh(0.076, 0.125, 0.18, midMetal);
     frameBack.position.set(0, 0.055, -0.01);
 
     const topStrap = makeBoxMesh(0.064, 0.032, 0.34, chromeMetal);
     topStrap.position.set(0, 0.125, -0.10);
 
-    // Ổ quay 6 viên xoay quanh trục Z khi lên búa
+    // Chốt khóa ổ đạn bên trái khung súng (kéo chốt sau)
+    latchGroup = new THREE.Group();
+    const latchKnob = makeBoxMesh(0.024, 0.032, 0.048, darkMetal);
+    latchKnob.position.set(-0.046, 0.078, -0.015);
+    latchGroup.add(latchKnob);
+
+    // Trục xoay bung ổ đạn sang trái (-X) đặt tại cạnh dưới-trái khung súng
+    cylinderPivot = new THREE.Group();
+    cylinderPivot.position.set(-0.048, 0.012, -0.12);
+
+    // Ổ quay 6 viên xoay quanh trục Z khi lên búa (tọa độ tương đối so với cylinderPivot)
     const cylinderCore = makeBoxMesh(0.115, 0.115, 0.145, chromeMetal);
     const fluteTop = makeBoxMesh(0.042, 0.126, 0.13, darkMetal);
     const fluteSide = makeBoxMesh(0.126, 0.042, 0.13, darkMetal);
-    actionGroup.position.set(0, 0.068, -0.12);
-    actionGroup.add(cylinderCore, fluteTop, fluteSide);
+    const ejectorRod = makeBoxMesh(0.022, 0.022, 0.12, midMetal);
+    ejectorRod.position.set(0, 0, -0.11);
+    actionGroup.position.set(0.048, 0.056, 0);
+    actionGroup.add(cylinderCore, fluteTop, fluteSide, ejectorRod);
+    cylinderPivot.add(actionGroup);
 
-    // Búa đập lộ thiên phía sau (kéo ra sau khi nạp từng viên)
-    const hammer = makeBoxMesh(0.026, 0.055, 0.055, darkMetal);
-    hammer.position.set(0, 0.135, 0.085);
-    hammer.rotation.x = -0.35;
+    // 6 vỏ đạn cũ nằm trong ổ quay (sẽ trượt tuột ra khi ngửa mũi súng lên trời)
+    spentShellsGroup = new THREE.Group();
+    spentShellsGroup.visible = false;
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2;
+      const shell = makeBoxMesh(0.022, 0.022, 0.095, brassMat);
+      shell.position.set(
+        0.048 + Math.cos(ang) * 0.036,
+        0.056 + Math.sin(ang) * 0.036,
+        0.025
+      );
+      spentShellsGroup.add(shell);
+    }
+    cylinderPivot.add(spentShellsGroup);
+
+    // Vòng đạn mới (Speedloader 6 viên) để nạp vào ổ quay đang mở
+    const speedloaderRing = makeBoxMesh(0.106, 0.106, 0.036, darkPolymer);
+    speedloaderRing.position.set(0, 0, 0.068);
+    spareMagGroup.add(speedloaderRing);
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2;
+      const bullet = makeBoxMesh(0.022, 0.022, 0.092, brassMat);
+      bullet.position.set(Math.cos(ang) * 0.036, Math.sin(ang) * 0.036, 0.005);
+      spareMagGroup.add(bullet);
+    }
+    cylinderPivot.add(spareMagGroup);
+
+    // Búa đập lộ thiên phía sau (xoay quanh trục khớp dưới-sau để kéo búa)
+    hammerGroup = new THREE.Group();
+    hammerGroup.position.set(0, 0.105, 0.072);
+    const hammerSpur = makeBoxMesh(0.026, 0.058, 0.052, darkMetal);
+    hammerSpur.position.set(0, 0.028, 0.012);
+    hammerSpur.rotation.x = -0.35;
+    hammerGroup.add(hammerSpur);
 
     // Nòng dài hạng nặng + thanh dưới nòng
     const barrelMain = makeBoxMesh(0.064, 0.068, 0.36, chromeMetal);
@@ -189,8 +285,9 @@ export function buildWeaponPart(weaponId: WeaponId): WeaponBuild {
     group.add(
       frameBack,
       topStrap,
-      actionGroup,
-      hammer,
+      latchGroup,
+      cylinderPivot,
+      hammerGroup,
       barrelMain,
       underLug,
       frontSight,
@@ -271,10 +368,43 @@ export function buildWeaponPart(weaponId: WeaponId): WeaponBuild {
     const silencerTip = makeBoxMesh(0.078, 0.078, 0.04, midMetal);
     silencerTip.position.set(0, 0.055, -0.99);
 
+    // Khe tiếp đạn (magwell) & cửa thoát vỏ đạn bên phải thân súng M4A1
+    const magwell = makeBoxMesh(0.088, 0.056, 0.132, darkMetal);
+    magwell.position.set(0, -0.022, -0.152);
+    const ejectionPort = makeBoxMesh(0.012, 0.042, 0.145, jetBlack);
+    ejectionPort.position.set(0.049, 0.074, -0.085);
+
+    // Khóa nòng chữ T (Charging Handle) ở đuôi thân trên + bệ khóa nòng (Bolt Carrier) trượt về +Z
+    const chargingStem = makeBoxMesh(0.028, 0.022, 0.145, midMetal);
+    chargingStem.position.set(0, 0.122, 0.135);
+    const chargingBar = makeBoxMesh(0.124, 0.026, 0.032, chromeMetal);
+    chargingBar.position.set(0, 0.125, 0.205);
+    const chargingLatchL = makeBoxMesh(0.028, 0.030, 0.044, darkMetal);
+    chargingLatchL.position.set(-0.060, 0.125, 0.194);
+    const boltCarrier = makeBoxMesh(0.016, 0.034, 0.122, chromeMetal);
+    boltCarrier.position.set(0.052, 0.074, -0.085);
+    actionGroup.add(chargingStem, chargingBar, chargingLatchL, boltCarrier);
+
+    // Băng đạn hiện tại (sẽ được rút ra và rơi đi khi nạp đạn)
     const mag = makeBoxMesh(0.068, 0.28, 0.108, midMetal);
     mag.position.set(0, -0.14, -0.16);
     mag.rotation.x = 0.18;
-    magGroup.add(mag);
+    const magBase = makeBoxMesh(0.074, 0.026, 0.116, darkPolymer);
+    magBase.position.set(0, -0.275, -0.184);
+    magBase.rotation.x = 0.18;
+    magGroup.add(mag, magBase);
+
+    // Băng đạn mới (có viên đạn đồng vàng ở đỉnh để thấy rõ băng mới khi cầm cắm vào)
+    const spareMag = makeBoxMesh(0.068, 0.28, 0.108, midMetal);
+    spareMag.position.set(0, -0.14, -0.16);
+    spareMag.rotation.x = 0.18;
+    const spareMagBase = makeBoxMesh(0.074, 0.026, 0.116, darkPolymer);
+    spareMagBase.position.set(0, -0.275, -0.184);
+    spareMagBase.rotation.x = 0.18;
+    const spareRound = makeBoxMesh(0.038, 0.026, 0.084, brassMat);
+    spareRound.position.set(0, 0.008, -0.134);
+    spareRound.rotation.x = 0.18;
+    spareMagGroup.add(spareMag, spareMagBase, spareRound);
 
     muzzlePoint.position.set(0, 0.055, -1.04);
     group.add(
@@ -287,7 +417,11 @@ export function buildWeaponPart(weaponId: WeaponId): WeaponBuild {
       holoGlass,
       silencer,
       silencerTip,
+      magwell,
+      ejectionPort,
+      actionGroup,
       magGroup,
+      spareMagGroup,
       muzzlePoint
     );
   } else if (weaponId === 'odin') {
@@ -312,16 +446,32 @@ export function buildWeaponPart(weaponId: WeaponId): WeaponBuild {
     grip.position.set(0, -0.11, 0.08);
     grip.rotation.x = -0.25;
 
-    const ammoBox = makeBoxMesh(
-      0.22,
-      0.24,
-      0.22,
-      createClothMaterial('#365314', { roughness: 0.7 })
-    );
+    const ammoBoxMat = createClothMaterial('#365314', { roughness: 0.7 });
+    const ammoBox = makeBoxMesh(0.22, 0.24, 0.22, ammoBoxMat);
     ammoBox.position.set(-0.03, -0.14, -0.20);
     const ammoBelt = makeBoxMesh(0.06, 0.10, 0.09, brassMat);
     ammoBelt.position.set(0.07, -0.02, -0.20);
     magGroup.add(ammoBox, ammoBelt);
+
+    // Hộp đạn mới + dây đạn đồng sáng cho hoạt ảnh nạp đạn M249
+    const spareAmmoBox = makeBoxMesh(0.22, 0.24, 0.22, ammoBoxMat);
+    spareAmmoBox.position.set(-0.03, -0.14, -0.20);
+    const spareAmmoBelt = makeBoxMesh(0.06, 0.12, 0.095, brassMat);
+    spareAmmoBelt.position.set(0.07, -0.01, -0.20);
+    const spareAmmoCap = makeBoxMesh(0.20, 0.03, 0.20, darkMetal);
+    spareAmmoCap.position.set(-0.03, -0.015, -0.20);
+    spareMagGroup.add(spareAmmoBox, spareAmmoBelt, spareAmmoCap);
+
+    // Rãnh khóa nòng & tay kéo khóa nòng bên phải thân súng M249
+    const odinSlot = makeBoxMesh(0.016, 0.044, 0.25, jetBlack);
+    odinSlot.position.set(0.074, 0.068, -0.08);
+    const odinBoltCarrier = makeBoxMesh(0.020, 0.036, 0.15, chromeMetal);
+    odinBoltCarrier.position.set(0.078, 0.068, -0.14);
+    const odinHandleStem = makeBoxMesh(0.068, 0.024, 0.030, midMetal);
+    odinHandleStem.position.set(0.108, 0.068, -0.17);
+    const odinHandleKnob = makeBoxMesh(0.030, 0.046, 0.042, darkPolymer);
+    odinHandleKnob.position.set(0.142, 0.068, -0.17);
+    actionGroup.add(odinBoltCarrier, odinHandleStem, odinHandleKnob);
 
     muzzlePoint.position.set(0, 0.06, -1.14);
     group.add(
@@ -332,7 +482,10 @@ export function buildWeaponPart(weaponId: WeaponId): WeaponBuild {
       carryHandle,
       heavyStock,
       grip,
+      odinSlot,
+      actionGroup,
       magGroup,
+      spareMagGroup,
       muzzlePoint
     );
   } else if (weaponId === 'scout') {
@@ -481,6 +634,20 @@ export function buildWeaponPart(weaponId: WeaponId): WeaponBuild {
     const muzzleBrake = makeBoxMesh(0.072, 0.072, 0.08, midMetal);
     muzzleBrake.position.set(0, 0.055, -1.05);
 
+    // Rãnh trượt khóa nòng & buồng đạn bên phải thân súng AK-47
+    const akEjectionSlot = makeBoxMesh(0.014, 0.048, 0.23, jetBlack);
+    akEjectionSlot.position.set(0.051, 0.078, -0.095);
+
+    // Bệ khóa nòng thép sáng + tay kéo khóa nòng móc cong đặc trưng bên phải AK-47
+    const akBoltCarrier = makeBoxMesh(0.020, 0.040, 0.165, chromeMetal);
+    akBoltCarrier.position.set(0.055, 0.078, -0.155);
+    const akHandleArm = makeBoxMesh(0.076, 0.022, 0.028, chromeMetal);
+    akHandleArm.position.set(0.090, 0.082, -0.190);
+    const akHandleHook = makeBoxMesh(0.024, 0.042, 0.028, chromeMetal);
+    akHandleHook.position.set(0.120, 0.098, -0.190);
+    actionGroup.add(akBoltCarrier, akHandleArm, akHandleHook);
+
+    // Băng đạn cong hiện tại (rút bẻ về trước và bỏ đi khi thay băng)
     const magTop = makeBoxMesh(0.072, 0.20, 0.118, midMetal);
     magTop.position.set(0, -0.11, -0.14);
     magTop.rotation.x = 0.18;
@@ -488,7 +655,29 @@ export function buildWeaponPart(weaponId: WeaponId): WeaponBuild {
     const magBottom = makeBoxMesh(0.070, 0.18, 0.112, midMetal);
     magBottom.position.set(0, -0.27, -0.19);
     magBottom.rotation.x = 0.42;
-    magGroup.add(magTop, magBottom);
+
+    const magFloor = makeBoxMesh(0.076, 0.022, 0.122, darkMetal);
+    magFloor.position.set(0, -0.355, -0.228);
+    magFloor.rotation.x = 0.42;
+    magGroup.add(magTop, magBottom, magFloor);
+
+    // Băng đạn cong mới (có viên đạn đồng vàng trên miệng băng để phân biệt rõ khi cắm vào)
+    const spareMagTop = makeBoxMesh(0.072, 0.20, 0.118, midMetal);
+    spareMagTop.position.set(0, -0.11, -0.14);
+    spareMagTop.rotation.x = 0.18;
+
+    const spareMagBottom = makeBoxMesh(0.070, 0.18, 0.112, midMetal);
+    spareMagBottom.position.set(0, -0.27, -0.19);
+    spareMagBottom.rotation.x = 0.42;
+
+    const spareMagFloor = makeBoxMesh(0.076, 0.022, 0.122, darkMetal);
+    spareMagFloor.position.set(0, -0.355, -0.228);
+    spareMagFloor.rotation.x = 0.42;
+
+    const spareAkRound = makeBoxMesh(0.040, 0.026, 0.090, brassMat);
+    spareAkRound.position.set(0, -0.002, -0.120);
+    spareAkRound.rotation.x = 0.18;
+    spareMagGroup.add(spareMagTop, spareMagBottom, spareMagFloor, spareAkRound);
 
     muzzlePoint.position.set(0, 0.055, -1.11);
     group.add(
@@ -502,7 +691,10 @@ export function buildWeaponPart(weaponId: WeaponId): WeaponBuild {
       barrel,
       frontSight,
       muzzleBrake,
+      akEjectionSlot,
+      actionGroup,
       magGroup,
+      spareMagGroup,
       muzzlePoint
     );
   }
@@ -511,7 +703,12 @@ export function buildWeaponPart(weaponId: WeaponId): WeaponBuild {
     group,
     muzzlePoint,
     magGroup,
+    spareMagGroup,
     actionGroup,
+    cylinderPivot,
+    latchGroup,
+    hammerGroup,
+    spentShellsGroup,
     dispose() {
       disposeGroupResources(group);
     }

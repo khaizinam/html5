@@ -37,6 +37,7 @@ const DEFAULT_MATERIAL_BY_TYPE: Record<MapObjectDef['type'], WorldMaterialId> = 
   crate: 'wood_crate',
   bunker: 'bunker_concrete',
   ice_wall: 'ice_wall',
+  ice_block: 'snow_stone',
   platform: 'steel_dark',
   pillar: 'bunker_concrete',
   barrel: 'barrel_metal',
@@ -157,6 +158,66 @@ export class WorldObjectCatalog {
       trim.castShadow = castShadow;
       tagWallMesh(trim, objTagId, true);
       targetGroup.add(trim);
+    } else if (def.type === 'ice_block') {
+      // Khối băng tuyết vát 4 góc 45° đặc trưng của map Frozen (3 tầng: băng trắng -> dải băng xanh xám -> tuyết phủ đỉnh)
+      const hw = def.w / 2;
+      const hd = def.d / 2;
+      const bevel = Math.min(hw, hd) * 0.24;
+
+      const makeOctaShape = (halfW: number, halfD: number, bev: number) => {
+        const s = new THREE.Shape();
+        s.moveTo(-halfW + bev, -halfD);
+        s.lineTo(halfW - bev, -halfD);
+        s.lineTo(halfW, -halfD + bev);
+        s.lineTo(halfW, halfD - bev);
+        s.lineTo(halfW - bev, halfD);
+        s.lineTo(-halfW + bev, halfD);
+        s.lineTo(-halfW, halfD - bev);
+        s.lineTo(-halfW, -halfD + bev);
+        s.closePath();
+        return s;
+      };
+
+      const extrudePrism = (
+        shape: THREE.Shape,
+        height: number,
+        yOffset: number,
+        mat: THREE.MeshStandardMaterial,
+        isTrim = false
+      ) => {
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
+        geo.rotateX(-Math.PI / 2);
+        const m = new THREE.Mesh(geo, mat);
+        m.position.y = yOffset;
+        m.castShadow = castShadow;
+        m.receiveShadow = receiveShadow;
+        tagWallMesh(m, objTagId, isTrim);
+        return m;
+      };
+
+      const blockGroup = new THREE.Group();
+      blockGroup.position.set(def.x, baseY, def.z);
+      blockGroup.rotation.y = rotY;
+
+      const outerShape = makeOctaShape(hw, hd, bevel);
+      const bandShape = makeOctaShape(hw + 0.02, hd + 0.02, bevel);
+      const capShape = makeOctaShape(hw + 0.06, hd + 0.06, bevel);
+
+      const icePaleMat = this.getMaterial(matId, def.color ?? '#cbd5e1');
+      const iceBandMat = this.getMaterial('ice_wall', '#93aba8');
+      const snowCapMat = this.getMaterial('snow_cap');
+
+      const botH = def.h * 0.34;
+      const midH = def.h * 0.32;
+      const topH = def.h * 0.34;
+
+      blockGroup.add(
+        extrudePrism(outerShape, botH, 0, icePaleMat, false),
+        extrudePrism(bandShape, midH, botH, iceBandMat, true),
+        extrudePrism(outerShape, topH, botH + midH, icePaleMat, false),
+        extrudePrism(capShape, 0.16, def.h, snowCapMat, true)
+      );
+      targetGroup.add(blockGroup);
     } else if (def.type === 'container') {
       const containerGroup = new THREE.Group();
       containerGroup.position.set(def.x, baseY, def.z);

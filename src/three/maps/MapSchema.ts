@@ -53,6 +53,7 @@ export type WorldObjectType =
   | 'crate'
   | 'bunker'
   | 'ice_wall'
+  | 'ice_block'
   | 'platform'
   | 'pillar'
   | 'barrel'
@@ -132,6 +133,7 @@ export interface BuyBarrierDef {
   z: number;
   width: number;
   height?: number;
+  rotY?: number;
   colliderMinX?: number;
   colliderMaxX?: number;
   colliderMinZ: number;
