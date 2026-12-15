@@ -418,7 +418,6 @@ export class ArenaEngine {
   private remotePlayers = new Map<string, RemotePlayer>();
   private onlineUnsubscribe: (() => void) | null = null;
   private onlineSyncTimer = 0;
-  private onlineBotSyncTimer = 0;
   private myOnlineTeam: 'ally' | 'enemy' = 'ally';
   private lastIncomingWeaponName: string | null = null;
   private lastIncomingHeadshot = false;
@@ -841,7 +840,7 @@ export class ArenaEngine {
         let allySpawnIdx = 0;
         let enemySpawnIdx = 0;
         const myClientId = this.onlineConfig.clientId;
-        this.onlineConfig.room.slots.forEach((slot, slotIdx) => {
+        this.onlineConfig.room.slots.forEach((slot) => {
           if (!slot) return;
           if (slot.type === 'human') {
             const isAlly = slot.team === 'ally';
@@ -857,26 +856,6 @@ export class ArenaEngine {
               this.remotePlayers.set(slot.clientId, rp);
               this.targetsGroup.add(rp.group);
             }
-          } else if (slot.type === 'bot') {
-            const isAlly = slot.team === 'ally';
-            const sp = isAlly
-              ? built.allySpawns[allySpawnIdx++ % built.allySpawns.length]
-              : built.enemySpawns[enemySpawnIdx++ % built.enemySpawns.length];
-            const lane = this.getInitialLaneForSpawnIndex(slot.team, slotIdx);
-            const bot = new CombatBot(
-              slot.botId,
-              slot.name,
-              slot.team,
-              sp.x,
-              sp.z,
-              isAlly ? Math.PI : 0,
-              lane,
-              built.laneWaypoints!,
-              slotIdx + 1,
-              slot.difficulty
-            );
-            this.combatBots.push(bot);
-            this.targetsGroup.add(bot.group);
           }
         });
         this.assignLanesByWeaponPriority(false);
@@ -945,65 +924,54 @@ export class ArenaEngine {
       }
 
       const nowMs = Date.now();
-      this.gunGameGlobalLevel = 1;
+      const initialLevel = this.onlineConfig
+        ? Math.max(1, this.onlineConfig.room.gunGameGlobalLevel || 1)
+        : 1;
+      this.gunGameGlobalLevel = initialLevel;
+      const myInitStat = this.onlineConfig?.room.stats?.[this.onlineConfig.clientId];
       this.gunGameProgress.set('player', {
-        points: 0,
-        killsAtLevel: 0,
-        reachedAtMs: nowMs
+        points: myInitStat?.points ?? 0,
+        killsAtLevel: myInitStat?.killsAtLevel ?? 0,
+        reachedAtMs: myInitStat?.reachedAtMs ?? nowMs
       });
       this.playerInvulnTimer = GUN_GAME_INVULN_SEC;
 
-      const startWeaponId: WeaponId = this.mode === 'awp' ? 'operator' : GUN_GAME_LADDER[0];
+      const startWeaponId: WeaponId =
+        this.mode === 'awp' ? 'operator' : this.getGunGameWeaponForLevel(initialLevel);
       if (this.mode === 'awp') {
         this.applyAwpOnlyLoadoutToPlayer(false);
       } else {
-        this.applyGunGameWeaponToPlayer(1, true, false);
+        this.applyGunGameWeaponToPlayer(initialLevel, true, false);
       }
 
       const lanes: LaneId[] = ['left', 'mid', 'right'];
-      if (this.onlineConfig && built.laneWaypoints) {
+      if (this.onlineConfig) {
         const myClientId = this.onlineConfig.clientId;
         let spawnIdx = 0;
-        this.onlineConfig.room.slots.forEach((slot, slotIdx) => {
-          if (!slot) return;
+        this.onlineConfig.room.slots.forEach((slot) => {
+          if (!slot || slot.type !== 'human') return;
           const sp = pool[spawnIdx % Math.max(1, pool.length)] ?? { x: 0, z: 0, rotY: 0 };
           spawnIdx++;
-          if (slot.type === 'human') {
-            if (slot.clientId === myClientId) {
-              initialPlayerSpawn = sp;
-            } else {
-              const rp = new RemotePlayer(slot.clientId, slot.name, 'enemy', slot.appearance);
-              rp.group.position.set(sp.x, 0, sp.z);
-              this.remotePlayers.set(slot.clientId, rp);
-              this.targetsGroup.add(rp.group);
-            }
-          } else if (slot.type === 'bot') {
-            const lane = lanes[slotIdx % lanes.length];
-            const bot = new CombatBot(
-              slot.botId,
-              slot.name,
-              'enemy',
-              sp.x,
-              sp.z,
-              sp.rotY,
-              lane,
-              built.laneWaypoints!,
-              slotIdx + 1,
-              slot.difficulty
-            );
-            if (this.mode === 'awp') {
-              bot.awpOnlyMode = true;
-            }
-            bot.respawnForGunGame(sp.x, sp.z, sp.rotY, startWeaponId, lane);
-            this.combatBots.push(bot);
-            this.targetsGroup.add(bot.group);
-            this.gunGameProgress.set(slot.botId, {
-              points: 0,
-              killsAtLevel: 0,
-              reachedAtMs: nowMs + slotIdx + 1
+          if (slot.clientId === myClientId) {
+            initialPlayerSpawn = sp;
+          } else {
+            const rp = new RemotePlayer(slot.clientId, slot.name, 'enemy', slot.appearance);
+            rp.group.position.set(sp.x, 0, sp.z);
+            this.remotePlayers.set(slot.clientId, rp);
+            this.targetsGroup.add(rp.group);
+            const st = this.onlineConfig!.room.stats?.[slot.clientId];
+            this.gunGameProgress.set(slot.clientId, {
+              points: st?.points ?? 0,
+              killsAtLevel: st?.killsAtLevel ?? 0,
+              reachedAtMs: st?.reachedAtMs ?? nowMs
             });
           }
         });
+        if (this.onlineConfig.room.phase === 'ROUND_END') {
+          this.matchPhase = 'MATCH_END';
+          this.gunGameWinnerName = this.onlineConfig.room.winnerName || 'Người chơi';
+          this.gunGameEndReason = this.onlineConfig.room.endReason || 'Đang tổng kết điểm...';
+        }
       } else if (built.laneWaypoints) {
         for (let i = 0; i < GUN_GAME_BOT_COUNT; i++) {
           const sp = pool[i + 1] ?? pool[i % Math.max(1, pool.length)] ?? { x: 0, z: 0, rotY: 0 };
@@ -1406,6 +1374,30 @@ export class ArenaEngine {
         reachedAtMs: bProg.reachedAtMs,
         totalKills: bStats.kills,
         deaths: bStats.deaths
+      });
+    }
+
+    for (const rp of this.remotePlayers.values()) {
+      const rProg = this.gunGameProgress.get(rp.id) ?? {
+        points: 0,
+        killsAtLevel: 0,
+        reachedAtMs: 0
+      };
+      const rStats = this.ensureActorStats(rp.id);
+      entries.push({
+        id: rp.id,
+        name: rp.name,
+        isPlayer: false,
+        alive: rp.alive,
+        points: rProg.points,
+        killsAtLevel: rProg.killsAtLevel,
+        killsRequired: GUN_GAME_KILLS_PER_LEVEL,
+        level: this.gunGameGlobalLevel,
+        maxLevel,
+        weaponName: sharedWeaponName,
+        reachedAtMs: rProg.reachedAtMs,
+        totalKills: rStats.kills,
+        deaths: rStats.deaths
       });
     }
 
@@ -4600,26 +4592,12 @@ export class ArenaEngine {
           }
         });
       }
-      const isOnlineHost = this.onlineConfig.room.hostId === this.onlineConfig.clientId;
-      if (isOnlineHost && this.combatBots.length > 0) {
-        this.onlineBotSyncTimer -= dt;
-        if (this.onlineBotSyncTimer <= 0) {
-          this.onlineBotSyncTimer = 0.065;
-          onlineClient.send({
-            type: 'bots_sync',
-            bots: this.combatBots.map((b) => ({
-              id: b.id,
-              x: b.group.position.x,
-              y: b.group.position.y,
-              z: b.group.position.z,
-              yaw: b.group.rotation.y,
-              hp: b.hp,
-              armor: b.armor,
-              alive: b.state === 'ALIVE',
-              weaponId: b.weaponId
-            }))
-          });
-        }
+      if (this.onlineConfig.room.phase === 'ROUND_END' && this.onlineConfig.room.roundEndsAt) {
+        const secLeft = Math.max(
+          0,
+          Math.ceil((this.onlineConfig.room.roundEndsAt - Date.now()) / 1000)
+        );
+        this.gunGameEndReason = `Hạng 1: ${this.onlineConfig.room.winnerName || 'Người chơi'} • Ván mới bắt đầu sau ${secLeft}s`;
       }
     }
 
@@ -5057,35 +5035,79 @@ export class ArenaEngine {
       this.lastIncomingWallbang = ev.wallbang;
       this.applyDamageToPlayer(ev.rawDamage, ev.attackerId, false);
     } else if (ev.type === 'player_killed') {
-      if (ev.killerId === myId) {
-        this.recordActorKill('player', ev.victimId);
-        if (this.isFfaMode()) {
-          this.handleGunGameKill('player', ev.victimId, this.weapon.id);
-        }
+      this.gunGameGlobalLevel = Math.max(1, ev.gunGameGlobalLevel || 1);
+      for (const [cid, st] of Object.entries(ev.stats || {})) {
+        const key = cid === myId ? 'player' : cid;
+        this.gunGameProgress.set(key, {
+          points: st.points,
+          killsAtLevel: st.killsAtLevel,
+          reachedAtMs: st.reachedAtMs
+        });
+        const actorStat = this.ensureActorStats(key);
+        actorStat.kills = st.kills;
+        actorStat.deaths = st.deaths;
       }
+
+      if (ev.killerId === myId && this.playerAlive) {
+        this.playerHp = this.playerMaxHp;
+        this.playerArmor = 50;
+        this.armorTier = 'heavy';
+        this.playerMaxArmor = 50;
+      }
+
+      if (ev.leveledUp) {
+        if (this.playerAlive) {
+          this.applyGunGameWeaponToPlayer(this.gunGameGlobalLevel, false, true);
+          this.sound.playReloadComplete();
+        }
+        this.gunGameBannerText = ev.levelUpBanner;
+        this.gunGameBannerTimer = 3.4;
+      }
+
       this.pushKillFeed({
         killerName: ev.killerId === myId ? 'Bạn' : ev.killerName,
         killerTeam: ev.killerTeam,
         killerIsPlayer: ev.killerId === myId,
-        victimName: ev.victimName,
+        victimName: ev.victimId === myId ? 'Bạn' : ev.victimName,
         victimTeam: ev.victimTeam,
-        victimIsPlayer: false,
+        victimIsPlayer: ev.victimId === myId,
         weaponName: ev.weaponName,
         isHeadshot: ev.isHeadshot,
         wallbang: ev.wallbang
       });
-    } else if (ev.type === 'bots_sync') {
-      if (this.onlineConfig.room.hostId === myId) return;
-      for (const bState of ev.bots) {
-        const bot = this.combatBots.find((b) => b.id === bState.id);
-        if (!bot) continue;
-        bot.group.position.set(bState.x, bState.y, bState.z);
-        bot.group.rotation.y = bState.yaw;
-        bot.hp = bState.hp;
-        bot.armor = bState.armor;
-        bot.state = bState.alive ? 'ALIVE' : 'DEAD';
-        bot.group.visible = bState.alive;
+      this.emitTelemetryNow();
+    } else if (ev.type === 'round_end') {
+      this.onlineConfig.room = ev.room;
+      this.finishGunGameMatch(ev.room.winnerName, ev.room.endReason);
+    } else if (ev.type === 'round_reset') {
+      this.onlineConfig.room = ev.room;
+      this.gunGameGlobalLevel = 1;
+      this.gunGameProgress.clear();
+      this.resetAllActorStats();
+      this.matchPhase = 'PLAYING';
+      this.gunGameWinnerName = '';
+      this.gunGameEndReason = '';
+      this.playerAlive = true;
+      this.playerRespawnTimer = 0;
+      this.playerInvulnTimer = GUN_GAME_INVULN_SEC;
+      this.playerHp = this.playerMaxHp;
+      this.playerArmor = 50;
+      this.armorTier = 'heavy';
+      this.playerMaxArmor = 50;
+      this.applyGunGameWeaponToPlayer(1, true, false);
+      const pool = this.ffaSpawns;
+      if (pool.length > 0) {
+        const sp = pool[Math.floor(Math.random() * pool.length)];
+        this.character.root.position.set(sp.x, 0, sp.z);
+        this.shadowDisc.position.set(sp.x, 0.015, sp.z);
+        this.targetYaw = sp.rotY;
+        this.cameraYaw = sp.rotY;
+        this.bodyYaw = sp.rotY;
       }
+      this.applyViewModeVisibility();
+      this.gunGameBannerText = '★ VÁN MỚI BẮT ĐẦU — CẤP 1/9!';
+      this.gunGameBannerTimer = 3.0;
+      this.emitTelemetryNow();
     }
   }
 

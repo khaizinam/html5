@@ -120,6 +120,8 @@ export const MenuPage: React.FC<MenuPageProps> = ({
         navigate(`/play/map/${ev.room.mapId}?mode=${ev.room.mode}&online=1`);
       }
     });
+    // Nếu người chơi quay về Menu chính thì giải phóng slot khỏi server ngay
+    onlineClient.leaveRoom();
     return () => {
       unsubState();
       unsubEvents();
@@ -159,13 +161,6 @@ export const MenuPage: React.FC<MenuPageProps> = ({
     return clean;
   };
 
-  const handleCreateOnlineRoom = () => {
-    const cleanName = requireValidName();
-    if (!cleanName) return;
-    const defaultMapId = battleMaps[0]?.id ?? 'de_frozen';
-    onlineClient.createRoom(cleanName, selectedMode, defaultMapId, loadSavedAppearance());
-  };
-
   const handleJoinOnlineRoom = () => {
     const cleanName = requireValidName();
     if (!cleanName) return;
@@ -174,14 +169,6 @@ export const MenuPage: React.FC<MenuPageProps> = ({
 
   const isOnline = playMode === 'online';
   const room = onlineSnap.room;
-  const isInOnlineRoom = Boolean(
-    onlineSnap.clientId &&
-      room.exists &&
-      room.slots.some((s) => s?.type === 'human' && s.clientId === onlineSnap.clientId)
-  );
-  const isOnlineHost = Boolean(
-    onlineSnap.clientId && room.exists && room.hostId === onlineSnap.clientId
-  );
   const occupiedCount = room.slots.filter((s) => s !== null).length;
 
   const setControlMode = (mode: ControlMode) => {
@@ -380,7 +367,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
             <div className="control-settings-header" style={{ flexWrap: 'wrap', gap: 12 }}>
               <div>
                 <div className="control-settings-label">
-                  PHÒNG CHƠI ONLINE (1 PHÒNG • TỐI ĐA 10 NGƯỜI)
+                  ONLINE (.IO) • MAP FROZEN • CHẾ ĐỘ TĂNG TIẾN (TỐI ĐA 5 NGƯỜI, KHÔNG BOT)
                 </div>
                 <div className="control-settings-desc">
                   Trạng thái:{' '}
@@ -438,314 +425,75 @@ export const MenuPage: React.FC<MenuPageProps> = ({
               </div>
             )}
 
-            {onlineSnap.status === 'connected' && !isInOnlineRoom && (
+            {onlineSnap.status === 'connected' && (
               <div
                 style={{
                   marginTop: 14,
                   padding: 16,
                   borderRadius: 12,
                   background: 'rgba(15, 23, 42, 0.55)',
-                  border: '1px solid rgba(148, 163, 184, 0.2)',
+                  border: '1px solid rgba(56, 189, 248, 0.25)',
                   display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
+                  flexDirection: 'column',
                   gap: 12
                 }}
               >
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 15, color: '#f8fafc' }}>
-                    {room.exists
-                      ? `Phòng #${room.id} đang mở (${occupiedCount}/10 vị trí • ${
-                          room.phase === 'IN_GAME' ? 'Đang trong trận' : 'Đang chờ'
-                        })`
-                      : 'Chưa có phòng nào trên server'}
-                  </div>
-                  <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 3 }}>
-                    {room.exists
-                      ? 'Server chỉ cho phép 1 phòng duy nhất — nút Tạo phòng đã bị khóa. Bạn có thể tham gia vị trí trống.'
-                      : 'Bấm Tạo phòng để làm Chủ phòng, chọn Map, Chế độ và thêm Bot.'}
-                  </div>
-                </div>
-                <div style={{ display: 'flex', gap: 10 }}>
-                  <button
-                    type="button"
-                    disabled={room.exists}
-                    className="btn-pill btn-primary"
-                    style={room.exists ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
-                    onClick={handleCreateOnlineRoom}
-                  >
-                    {room.exists ? '🔒 Đã khóa Tạo phòng' : '➕ Tạo phòng'}
-                  </button>
-                  {room.exists && (
-                    <button
-                      type="button"
-                      disabled={occupiedCount >= room.maxSlots}
-                      className="btn-pill btn-secondary"
-                      onClick={handleJoinOnlineRoom}
-                    >
-                      {occupiedCount >= room.maxSlots ? 'Phòng đầy (10/10)' : '🚪 Tham gia phòng'}
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {onlineSnap.status === 'connected' && isInOnlineRoom && (
-              <div style={{ marginTop: 14 }}>
                 <div
                   style={{
                     display: 'flex',
-                    justifyContent: 'space-between',
                     alignItems: 'center',
+                    justifyContent: 'space-between',
                     flexWrap: 'wrap',
-                    gap: 10,
-                    padding: '10px 14px',
-                    borderRadius: 10,
-                    background: 'rgba(15, 23, 42, 0.65)',
-                    border: '1px solid rgba(56, 189, 248, 0.35)'
+                    gap: 12
                   }}
                 >
                   <div>
-                    <b style={{ color: '#38bdf8' }}>PHÒNG #{room.id}</b> •{' '}
-                    <span>{occupiedCount}/10 vị trí</span> •{' '}
-                    <span style={{ color: isOnlineHost ? '#fde047' : '#cbd5e1' }}>
-                      {isOnlineHost ? '👑 Bạn là Chủ phòng' : '👤 Thành viên'}
-                    </span>
+                    <div style={{ fontWeight: 700, fontSize: 15, color: '#f8fafc' }}>
+                      Phòng Frozen Tăng Tiến ({occupiedCount}/5 người chơi) • Cấp hiện tại:{' '}
+                      <span style={{ color: '#facc15' }}>{room.gunGameGlobalLevel}/9</span>
+                    </div>
+                    <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 3 }}>
+                      Vào trận ngay ở cấp súng hiện tại của phòng. Đạt 9/9 cấp sẽ hiện bảng điểm 20s rồi tự động reset ván mới.
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button
-                      type="button"
-                      className="btn-pill btn-secondary"
-                      onClick={() => onlineClient.leaveRoom()}
-                    >
-                      Rời phòng
-                    </button>
-                    {isOnlineHost && (
-                      <button
-                        type="button"
-                        className="btn-pill btn-primary"
-                        onClick={() => onlineClient.startGame()}
-                      >
-                        ▶ BẮT ĐẦU GAME
-                      </button>
-                    )}
-                  </div>
+                  <button
+                    type="button"
+                    disabled={occupiedCount >= room.maxSlots}
+                    className="btn-pill btn-primary"
+                    onClick={handleJoinOnlineRoom}
+                  >
+                    {occupiedCount >= room.maxSlots
+                      ? 'Phòng đầy (5/5)'
+                      : '▶ VÀO TRẬN ONLINE NGAY'}
+                  </button>
                 </div>
 
-                {/* Chọn Chế độ & Map của phòng */}
-                <div
-                  style={{
-                    display: 'flex',
-                    gap: 12,
-                    flexWrap: 'wrap',
-                    marginTop: 12,
-                    alignItems: 'center'
-                  }}
-                >
-                  <label style={{ fontSize: 13, color: '#cbd5e1' }}>
-                    Chế độ:{' '}
-                    <select
-                      disabled={!isOnlineHost}
-                      value={room.mode}
-                      onChange={(e) =>
-                        onlineClient.updateRoomSettings(
-                          e.target.value as BattleMode,
-                          room.mapId
-                        )
-                      }
-                      style={{
-                        marginLeft: 6,
-                        padding: '6px 10px',
-                        borderRadius: 8,
-                        background: '#0f172a',
-                        color: '#f8fafc',
-                        border: '1px solid rgba(148, 163, 184, 0.35)'
-                      }}
-                    >
-                      {BATTLE_MODES.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label style={{ fontSize: 13, color: '#cbd5e1' }}>
-                    Bản đồ:{' '}
-                    <select
-                      disabled={!isOnlineHost}
-                      value={room.mapId}
-                      onChange={(e) =>
-                        onlineClient.updateRoomSettings(room.mode, e.target.value)
-                      }
-                      style={{
-                        marginLeft: 6,
-                        padding: '6px 10px',
-                        borderRadius: 8,
-                        background: '#0f172a',
-                        color: '#f8fafc',
-                        border: '1px solid rgba(148, 163, 184, 0.35)'
-                      }}
-                    >
-                      {battleMaps.map((mp) => (
-                        <option key={mp.id} value={mp.id}>
-                          {mp.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-
-                {/* 10 Slot: 5 Phe Ta + 5 Phe Địch */}
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-                    gap: 10,
-                    marginTop: 12
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+                    gap: 8
                   }}
                 >
-                  {room.slots.map((slot, idx) => {
-                    const teamLabel =
-                      room.mode === 'match'
-                        ? idx < 5
-                          ? 'Phe Ta'
-                          : 'Phe Địch'
-                        : `Slot #${idx + 1}`;
-                    const teamColor =
-                      room.mode === 'match' ? (idx < 5 ? '#38bdf8' : '#f43f5e') : '#a855f7';
-
-                    return (
-                      <div
-                        key={idx}
-                        style={{
-                          padding: '10px 12px',
-                          borderRadius: 10,
-                          background: 'rgba(15, 23, 42, 0.62)',
-                          border: `1px solid ${
-                            slot ? 'rgba(148, 163, 184, 0.28)' : 'rgba(148, 163, 184, 0.14)'
-                          }`,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 8
-                        }}
-                      >
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 11, color: teamColor, fontWeight: 700 }}>
-                            #{idx + 1} • {teamLabel}
-                          </div>
-                          {slot?.type === 'human' ? (
-                            <div
-                              style={{
-                                fontSize: 13,
-                                fontWeight: 600,
-                                color: '#f8fafc',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap'
-                              }}
-                            >
-                              {slot.name}{' '}
-                              {slot.clientId === room.hostId && (
-                                <span style={{ color: '#fde047', fontSize: 11 }}>[Chủ]</span>
-                              )}
-                              {slot.clientId === onlineSnap.clientId && (
-                                <span style={{ color: '#4ade80', fontSize: 11 }}> (Bạn)</span>
-                              )}
-                            </div>
-                          ) : slot?.type === 'bot' ? (
-                            <div style={{ fontSize: 13, fontWeight: 600, color: '#cbd5e1' }}>
-                              🤖 {slot.name}
-                            </div>
-                          ) : (
-                            <div style={{ fontSize: 12, color: '#64748b' }}>
-                              Vị trí trống (người khác có thể vào)
-                            </div>
-                          )}
-                        </div>
-
-                        <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                          {slot?.type === 'bot' && isOnlineHost && (
-                            <>
-                              <select
-                                value={slot.difficulty}
-                                onChange={(e) =>
-                                  onlineClient.setBotDifficulty(
-                                    idx,
-                                    e.target.value as BotDifficulty
-                                  )
-                                }
-                                style={{
-                                  padding: '4px 6px',
-                                  borderRadius: 6,
-                                  fontSize: 11,
-                                  background: '#1e293b',
-                                  color: '#f8fafc',
-                                  border: '1px solid rgba(148, 163, 184, 0.3)'
-                                }}
-                              >
-                                <option value="medium">Bot Vừa</option>
-                                <option value="hard">Bot Khó</option>
-                              </select>
-                              <button
-                                type="button"
-                                onClick={() => onlineClient.removeBot(idx)}
-                                style={{
-                                  padding: '4px 8px',
-                                  borderRadius: 6,
-                                  fontSize: 11,
-                                  background: 'rgba(244, 63, 94, 0.2)',
-                                  color: '#fda4af',
-                                  border: '1px solid rgba(244, 63, 94, 0.4)',
-                                  cursor: 'pointer'
-                                }}
-                              >
-                                Xóa
-                              </button>
-                            </>
-                          )}
-                          {slot === null && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => onlineClient.swapSlot(idx)}
-                                style={{
-                                  padding: '4px 7px',
-                                  borderRadius: 6,
-                                  fontSize: 11,
-                                  background: 'rgba(56, 189, 248, 0.16)',
-                                  color: '#7dd3fc',
-                                  border: '1px solid rgba(56, 189, 248, 0.35)',
-                                  cursor: 'pointer'
-                                }}
-                              >
-                                Vào ô
-                              </button>
-                              {isOnlineHost && (
-                                <button
-                                  type="button"
-                                  onClick={() => onlineClient.addBot(idx, 'medium')}
-                                  style={{
-                                    padding: '4px 7px',
-                                    borderRadius: 6,
-                                    fontSize: 11,
-                                    background: 'rgba(148, 163, 184, 0.18)',
-                                    color: '#e2e8f0',
-                                    border: '1px solid rgba(148, 163, 184, 0.35)',
-                                    cursor: 'pointer'
-                                  }}
-                                >
-                                  + Bot
-                                </button>
-                              )}
-                            </>
-                          )}
-                        </div>
+                  {room.slots.map((slot, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        background: 'rgba(15, 23, 42, 0.72)',
+                        border: `1px solid ${
+                          slot ? 'rgba(56, 189, 248, 0.35)' : 'rgba(148, 163, 184, 0.14)'
+                        }`,
+                        fontSize: 12
+                      }}
+                    >
+                      <div style={{ color: '#64748b', fontSize: 11 }}>Slot #{idx + 1}</div>
+                      <div style={{ color: slot ? '#f8fafc' : '#475569', fontWeight: 600 }}>
+                        {slot ? slot.name : 'Trống'}
                       </div>
-                    );
-                  })}
+                    </div>
+                  ))}
                 </div>
               </div>
             )}

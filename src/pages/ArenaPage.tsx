@@ -271,6 +271,9 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
       if (document.pointerLockElement === viewportRef.current) {
         document.exitPointerLock?.();
       }
+      if (isOnline) {
+        onlineClient.leaveRoom();
+      }
       engine.dispose();
       engineRef.current = null;
     };

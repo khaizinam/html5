@@ -1,31 +1,31 @@
 import { randomUUID } from 'node:crypto';
 
-export const MAX_ROOM_SLOTS = 10;
-
-const VALID_MODES = new Set(['match', 'gungame', 'awp', 'practice']);
-const VALID_BOT_DIFFS = new Set(['medium', 'hard']);
-
-function createEmptyRoom() {
-  return {
-    exists: false,
-    id: null,
-    hostId: null,
-    phase: 'LOBBY',
-    mode: 'match',
-    mapId: 'de_frozen',
-    slots: Array.from({ length: MAX_ROOM_SLOTS }, () => null)
-  };
-}
-
-function slotTeamForIndex(index) {
-  return index < 5 ? 'ally' : 'enemy';
-}
+export const MAX_ROOM_SLOTS = 5;
+export const GUN_GAME_MAX_LEVEL = 9;
+export const GUN_GAME_KILLS_PER_LEVEL = 4;
+export const ROUND_END_DURATION_MS = 20_000;
 
 export class SingleRoomManager {
   constructor() {
     this.clients = new Map(); // clientId -> { id, ws, name, appearance }
-    this.room = createEmptyRoom();
-    this.botCounter = 1;
+    this.room = this.createFreshRoom();
+    this.roundResetTimer = null;
+  }
+
+  createFreshRoom() {
+    return {
+      exists: true,
+      id: 'FROZEN-IO',
+      phase: 'PLAYING', // 'PLAYING' | 'ROUND_END'
+      mode: 'gungame',
+      mapId: 'de_frozen',
+      gunGameGlobalLevel: 1,
+      roundEndsAt: null,
+      winnerName: '',
+      endReason: '',
+      slots: Array.from({ length: MAX_ROOM_SLOTS }, () => null),
+      stats: {} // clientId -> { points, killsAtLevel, kills, deaths, reachedAtMs }
+    };
   }
 
   addClient(ws) {
@@ -79,45 +79,7 @@ export class SingleRoomManager {
         break;
       }
 
-      case 'create_room': {
-        if (this.room.exists) {
-          this.sendError(client, 'Đã có phòng đang hoạt động trên server (tối đa 1 phòng). Hãy bấm Tham gia phòng!');
-          return;
-        }
-        const cleanName = typeof msg.name === 'string' ? msg.name.trim().slice(0, 20) : '';
-        if (cleanName) client.name = cleanName;
-        if (msg.appearance && typeof msg.appearance === 'object') {
-          client.appearance = msg.appearance;
-        }
-
-        const mode = VALID_MODES.has(msg.mode) ? msg.mode : 'match';
-        const mapId = typeof msg.mapId === 'string' && msg.mapId.trim() ? msg.mapId.trim() : 'de_frozen';
-
-        this.room = createEmptyRoom();
-        this.room.exists = true;
-        this.room.id = randomUUID().slice(0, 6).toUpperCase();
-        this.room.hostId = client.id;
-        this.room.phase = 'LOBBY';
-        this.room.mode = mode;
-        this.room.mapId = mapId;
-        this.botCounter = 1;
-
-        this.room.slots[0] = {
-          type: 'human',
-          clientId: client.id,
-          name: client.name,
-          team: slotTeamForIndex(0),
-          appearance: client.appearance
-        };
-        this.broadcastRoomState();
-        break;
-      }
-
       case 'join_room': {
-        if (!this.room.exists) {
-          this.sendError(client, 'Chưa có phòng nào được tạo.');
-          return;
-        }
         const cleanName = typeof msg.name === 'string' ? msg.name.trim().slice(0, 20) : '';
         if (cleanName) client.name = cleanName;
         if (msg.appearance && typeof msg.appearance === 'object') {
@@ -127,15 +89,13 @@ export class SingleRoomManager {
         const existingIdx = this.findHumanSlot(client.id);
         if (existingIdx !== -1) {
           this.broadcastRoomState();
-          if (this.room.phase === 'IN_GAME') {
-            this.sendTo(client, { type: 'game_started', room: this.getPublicRoomState() });
-          }
+          this.sendTo(client, { type: 'game_started', room: this.getPublicRoomState() });
           return;
         }
 
-        const emptyIdx = this.findBalancedEmptySlot();
+        const emptyIdx = this.room.slots.findIndex((s) => s === null);
         if (emptyIdx === -1) {
-          this.sendError(client, 'Phòng đã đầy (tối đa 10 vị trí).');
+          this.sendError(client, 'Phòng đã đầy (tối đa 5 người chơi).');
           return;
         }
 
@@ -143,13 +103,19 @@ export class SingleRoomManager {
           type: 'human',
           clientId: client.id,
           name: client.name,
-          team: slotTeamForIndex(emptyIdx),
+          team: 'enemy',
           appearance: client.appearance
         };
+        this.room.stats[client.id] = {
+          points: 0,
+          killsAtLevel: 0,
+          kills: 0,
+          deaths: 0,
+          reachedAtMs: Date.now()
+        };
+
         this.broadcastRoomState();
-        if (this.room.phase === 'IN_GAME') {
-          this.sendTo(client, { type: 'game_started', room: this.getPublicRoomState() });
-        }
+        this.sendTo(client, { type: 'game_started', room: this.getPublicRoomState() });
         break;
       }
 
@@ -157,117 +123,8 @@ export class SingleRoomManager {
         this.removeClientFromRoom(client.id);
         break;
 
-      case 'update_room_settings': {
-        if (!this.isHost(client.id) || !this.room.exists) return;
-        if (VALID_MODES.has(msg.mode)) this.room.mode = msg.mode;
-        if (typeof msg.mapId === 'string' && msg.mapId.trim()) this.room.mapId = msg.mapId.trim();
-        this.broadcastRoomState();
-        break;
-      }
-
-      case 'add_bot': {
-        if (!this.isHost(client.id) || !this.room.exists) return;
-        const idx =
-          typeof msg.slotIndex === 'number' &&
-          msg.slotIndex >= 0 &&
-          msg.slotIndex < MAX_ROOM_SLOTS &&
-          this.room.slots[msg.slotIndex] === null
-            ? msg.slotIndex
-            : this.room.slots.findIndex((s) => s === null);
-        if (idx === -1) {
-          this.sendError(client, 'Không còn vị trí trống để thêm Bot.');
-          return;
-        }
-        const difficulty = VALID_BOT_DIFFS.has(msg.difficulty) ? msg.difficulty : 'medium';
-        const botNum = this.botCounter++;
-        this.room.slots[idx] = {
-          type: 'bot',
-          botId: `bot-${botNum}`,
-          name: `Bot ${botNum}`,
-          team: slotTeamForIndex(idx),
-          difficulty
-        };
-        this.broadcastRoomState();
-        break;
-      }
-
-      case 'remove_bot': {
-        if (!this.isHost(client.id) || !this.room.exists) return;
-        const idx = msg.slotIndex;
-        if (
-          typeof idx === 'number' &&
-          idx >= 0 &&
-          idx < MAX_ROOM_SLOTS &&
-          this.room.slots[idx]?.type === 'bot'
-        ) {
-          this.room.slots[idx] = null;
-          this.broadcastRoomState();
-        }
-        break;
-      }
-
-      case 'set_bot_difficulty': {
-        if (!this.isHost(client.id) || !this.room.exists) return;
-        const idx = msg.slotIndex;
-        const difficulty = VALID_BOT_DIFFS.has(msg.difficulty) ? msg.difficulty : null;
-        if (
-          difficulty &&
-          typeof idx === 'number' &&
-          idx >= 0 &&
-          idx < MAX_ROOM_SLOTS &&
-          this.room.slots[idx]?.type === 'bot'
-        ) {
-          this.room.slots[idx].difficulty = difficulty;
-          this.broadcastRoomState();
-        }
-        break;
-      }
-
-      case 'swap_slot': {
-        if (!this.room.exists || this.room.phase !== 'LOBBY') return;
-        const targetIdx = msg.targetIndex;
-        if (
-          typeof targetIdx !== 'number' ||
-          targetIdx < 0 ||
-          targetIdx >= MAX_ROOM_SLOTS ||
-          this.room.slots[targetIdx] !== null
-        ) {
-          return;
-        }
-        const currentIdx = this.findHumanSlot(client.id);
-        if (currentIdx === -1) return;
-        const slot = this.room.slots[currentIdx];
-        this.room.slots[currentIdx] = null;
-        slot.team = slotTeamForIndex(targetIdx);
-        this.room.slots[targetIdx] = slot;
-        this.broadcastRoomState();
-        break;
-      }
-
-      case 'start_game': {
-        if (!this.isHost(client.id) || !this.room.exists) return;
-        this.room.phase = 'IN_GAME';
-        this.broadcastRoom({
-          type: 'game_started',
-          room: this.getPublicRoomState()
-        });
-        this.broadcastRoomState();
-        break;
-      }
-
-      case 'return_to_lobby': {
-        if (!this.isHost(client.id) || !this.room.exists) return;
-        this.room.phase = 'LOBBY';
-        this.broadcastRoom({
-          type: 'returned_to_lobby',
-          room: this.getPublicRoomState()
-        });
-        this.broadcastRoomState();
-        break;
-      }
-
       case 'player_state': {
-        if (!this.room.exists || this.findHumanSlot(client.id) === -1) return;
+        if (this.findHumanSlot(client.id) === -1) return;
         this.broadcastRoom(
           {
             type: 'player_state',
@@ -280,7 +137,7 @@ export class SingleRoomManager {
       }
 
       case 'player_fire': {
-        if (!this.room.exists || this.findHumanSlot(client.id) === -1) return;
+        if (this.findHumanSlot(client.id) === -1) return;
         this.broadcastRoom(
           {
             type: 'player_fire',
@@ -295,7 +152,7 @@ export class SingleRoomManager {
       }
 
       case 'player_hit': {
-        if (!this.room.exists || this.findHumanSlot(client.id) === -1) return;
+        if (this.room.phase !== 'PLAYING' || this.findHumanSlot(client.id) === -1) return;
         const targetClient = this.clients.get(msg.targetId);
         if (!targetClient) return;
         this.sendTo(targetClient, {
@@ -312,34 +169,59 @@ export class SingleRoomManager {
       }
 
       case 'player_killed': {
-        if (!this.room.exists || this.findHumanSlot(client.id) === -1) return;
-        this.broadcastRoom(
-          {
-            type: 'player_killed',
-            killerId: msg.killerId,
-            killerName: msg.killerName,
-            killerTeam: msg.killerTeam,
-            victimId: client.id,
-            victimName: client.name,
-            victimTeam: msg.victimTeam,
-            weaponName: msg.weaponName,
-            isHeadshot: Boolean(msg.isHeadshot),
-            wallbang: Boolean(msg.wallbang)
-          },
-          client.id
-        );
-        break;
-      }
+        if (this.findHumanSlot(client.id) === -1) return;
+        const victimId = client.id;
+        const killerId = typeof msg.killerId === 'string' ? msg.killerId : '';
 
-      case 'bots_sync': {
-        if (!this.isHost(client.id) || !this.room.exists) return;
-        this.broadcastRoom(
-          {
-            type: 'bots_sync',
-            bots: msg.bots
-          },
-          client.id
-        );
+        if (this.room.stats[victimId]) {
+          this.room.stats[victimId].deaths += 1;
+        }
+
+        let leveledUp = false;
+        let levelUpBanner = '';
+        const killerClient = this.clients.get(killerId);
+        const killerName = killerClient ? killerClient.name : (msg.killerName || 'Người chơi');
+
+        if (this.room.phase === 'PLAYING' && killerId && killerId !== victimId && this.room.stats[killerId]) {
+          const ks = this.room.stats[killerId];
+          ks.kills += 1;
+          ks.killsAtLevel += 1;
+
+          if (ks.killsAtLevel >= GUN_GAME_KILLS_PER_LEVEL) {
+            ks.points += 1;
+            ks.reachedAtMs = Date.now();
+
+            if (this.room.gunGameGlobalLevel >= GUN_GAME_MAX_LEVEL) {
+              // Hết round -> Show bảng điểm 20s rồi reset game
+              this.triggerRoundEnd(killerName, ks.points);
+            } else {
+              this.room.gunGameGlobalLevel += 1;
+              for (const st of Object.values(this.room.stats)) {
+                st.killsAtLevel = 0;
+              }
+              leveledUp = true;
+              levelUpBanner = `★ ${killerName} đạt ${GUN_GAME_KILLS_PER_LEVEL} mạng (+1 ĐIỂM) → Cả phòng lên Cấp ${this.room.gunGameGlobalLevel}/${GUN_GAME_MAX_LEVEL}!`;
+            }
+          }
+        }
+
+        this.broadcastRoom({
+          type: 'player_killed',
+          killerId,
+          killerName,
+          killerTeam: 'enemy',
+          victimId,
+          victimName: client.name,
+          victimTeam: 'enemy',
+          weaponName: msg.weaponName || 'Súng',
+          isHeadshot: Boolean(msg.isHeadshot),
+          wallbang: Boolean(msg.wallbang),
+          gunGameGlobalLevel: this.room.gunGameGlobalLevel,
+          leveledUp,
+          levelUpBanner,
+          stats: this.room.stats
+        });
+        this.broadcastRoomState();
         break;
       }
 
@@ -348,47 +230,86 @@ export class SingleRoomManager {
     }
   }
 
-  isHost(clientId) {
-    return this.room.exists && this.room.hostId === clientId;
+  triggerRoundEnd(triggerKillerName, triggerPoints) {
+    if (this.room.phase === 'ROUND_END') return;
+
+    // Tìm người điểm cao nhất
+    let topName = triggerKillerName;
+    let topPoints = triggerPoints;
+    for (const slot of this.room.slots) {
+      if (!slot || slot.type !== 'human') continue;
+      const st = this.room.stats[slot.clientId];
+      if (st && st.points > topPoints) {
+        topPoints = st.points;
+        topName = slot.name;
+      }
+    }
+
+    this.room.phase = 'ROUND_END';
+    this.room.roundEndsAt = Date.now() + ROUND_END_DURATION_MS;
+    this.room.winnerName = topName;
+    this.room.endReason = `Hoàn tất ${GUN_GAME_MAX_LEVEL}/${GUN_GAME_MAX_LEVEL} cấp súng! Hạng 1: ${topName} (${topPoints} điểm). Ván mới sau 20s!`;
+
+    this.broadcastRoom({
+      type: 'round_end',
+      room: this.getPublicRoomState()
+    });
+    this.broadcastRoomState();
+
+    if (this.roundResetTimer) clearTimeout(this.roundResetTimer);
+    this.roundResetTimer = setTimeout(() => {
+      this.resetRound();
+    }, ROUND_END_DURATION_MS);
+  }
+
+  resetRound() {
+    if (this.roundResetTimer) {
+      clearTimeout(this.roundResetTimer);
+      this.roundResetTimer = null;
+    }
+    this.room.phase = 'PLAYING';
+    this.room.gunGameGlobalLevel = 1;
+    this.room.roundEndsAt = null;
+    this.room.winnerName = '';
+    this.room.endReason = '';
+
+    const now = Date.now();
+    for (const slot of this.room.slots) {
+      if (!slot || slot.type !== 'human') continue;
+      this.room.stats[slot.clientId] = {
+        points: 0,
+        killsAtLevel: 0,
+        kills: 0,
+        deaths: 0,
+        reachedAtMs: now
+      };
+    }
+
+    this.broadcastRoom({
+      type: 'round_reset',
+      room: this.getPublicRoomState()
+    });
+    this.broadcastRoomState();
   }
 
   findHumanSlot(clientId) {
     return this.room.slots.findIndex((s) => s && s.type === 'human' && s.clientId === clientId);
   }
 
-  findBalancedEmptySlot() {
-    let allyCount = 0;
-    let enemyCount = 0;
-    for (let i = 0; i < MAX_ROOM_SLOTS; i++) {
-      if (this.room.slots[i]) {
-        if (i < 5) allyCount++;
-        else enemyCount++;
-      }
-    }
-    if (enemyCount < allyCount) {
-      for (let i = 5; i < MAX_ROOM_SLOTS; i++) {
-        if (!this.room.slots[i]) return i;
-      }
-    }
-    for (let i = 0; i < MAX_ROOM_SLOTS; i++) {
-      if (!this.room.slots[i]) return i;
-    }
-    return -1;
-  }
-
   removeClientFromRoom(clientId) {
-    if (!this.room.exists) return;
     const idx = this.findHumanSlot(clientId);
     if (idx === -1) return;
 
     this.room.slots[idx] = null;
+    delete this.room.stats[clientId];
 
-    // Tìm người chơi còn lại để chuyển quyền chủ phòng; nếu hết người thì giải phóng phòng
-    const nextHuman = this.room.slots.find((s) => s && s.type === 'human');
-    if (!nextHuman) {
-      this.room = createEmptyRoom();
-    } else if (this.room.hostId === clientId) {
-      this.room.hostId = nextHuman.clientId;
+    const anyHuman = this.room.slots.some((s) => s && s.type === 'human');
+    if (!anyHuman) {
+      if (this.roundResetTimer) {
+        clearTimeout(this.roundResetTimer);
+        this.roundResetTimer = null;
+      }
+      this.room = this.createFreshRoom();
     }
 
     this.broadcastRoomState();
@@ -398,12 +319,16 @@ export class SingleRoomManager {
     return {
       exists: this.room.exists,
       id: this.room.id,
-      hostId: this.room.hostId,
       phase: this.room.phase,
       mode: this.room.mode,
       mapId: this.room.mapId,
       maxSlots: MAX_ROOM_SLOTS,
-      slots: this.room.slots
+      gunGameGlobalLevel: this.room.gunGameGlobalLevel,
+      roundEndsAt: this.room.roundEndsAt,
+      winnerName: this.room.winnerName,
+      endReason: this.room.endReason,
+      slots: this.room.slots,
+      stats: this.room.stats
     };
   }
 

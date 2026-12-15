@@ -1,4 +1,3 @@
-import type { BotDifficulty } from '../state/controlSettingsStore';
 import type { CharacterAppearance } from '../three/character/types';
 import type { GameMode } from '../three/ArenaEngine';
 import type { HitboxZone, WeaponId } from '../three/weapons/weaponConfigs';
@@ -11,25 +10,29 @@ export interface HumanRoomSlot {
   appearance: CharacterAppearance | null;
 }
 
-export interface BotRoomSlot {
-  type: 'bot';
-  botId: string;
-  name: string;
-  team: 'ally' | 'enemy';
-  difficulty: BotDifficulty;
-}
+export type RoomSlot = HumanRoomSlot | null;
 
-export type RoomSlot = HumanRoomSlot | BotRoomSlot | null;
+export interface OnlinePlayerStat {
+  points: number;
+  killsAtLevel: number;
+  kills: number;
+  deaths: number;
+  reachedAtMs: number;
+}
 
 export interface PublicRoomState {
   exists: boolean;
   id: string | null;
-  hostId: string | null;
-  phase: 'LOBBY' | 'IN_GAME';
+  phase: 'PLAYING' | 'ROUND_END';
   mode: GameMode;
   mapId: string;
   maxSlots: number;
+  gunGameGlobalLevel: number;
+  roundEndsAt: number | null;
+  winnerName: string;
+  endReason: string;
   slots: RoomSlot[];
+  stats: Record<string, OnlinePlayerStat>;
 }
 
 export interface RemotePlayerSyncState {
@@ -56,7 +59,8 @@ export interface OnlineSnapshot {
 
 export type OnlineGameEvent =
   | { type: 'game_started'; room: PublicRoomState }
-  | { type: 'returned_to_lobby'; room: PublicRoomState }
+  | { type: 'round_end'; room: PublicRoomState }
+  | { type: 'round_reset'; room: PublicRoomState }
   | { type: 'player_state'; clientId: string; state: RemotePlayerSyncState }
   | {
       type: 'player_fire';
@@ -86,31 +90,25 @@ export type OnlineGameEvent =
       weaponName: string;
       isHeadshot: boolean;
       wallbang: boolean;
-    }
-  | {
-      type: 'bots_sync';
-      bots: Array<{
-        id: string;
-        x: number;
-        y: number;
-        z: number;
-        yaw: number;
-        hp: number;
-        armor: number;
-        alive: boolean;
-        weaponId: WeaponId;
-      }>;
+      gunGameGlobalLevel: number;
+      leveledUp: boolean;
+      levelUpBanner: string;
+      stats: Record<string, OnlinePlayerStat>;
     };
 
 const EMPTY_ROOM: PublicRoomState = {
   exists: false,
   id: null,
-  hostId: null,
-  phase: 'LOBBY',
-  mode: 'match',
+  phase: 'PLAYING',
+  mode: 'gungame',
   mapId: 'de_frozen',
-  maxSlots: 10,
-  slots: Array.from({ length: 10 }, () => null)
+  maxSlots: 5,
+  gunGameGlobalLevel: 1,
+  roundEndsAt: null,
+  winnerName: '',
+  endReason: '',
+  slots: Array.from({ length: 5 }, () => null),
+  stats: {}
 };
 
 class OnlineClient {
@@ -209,7 +207,7 @@ class OnlineClient {
         this.emitState({ room: (msg.room as PublicRoomState) ?? EMPTY_ROOM, error: null });
       } else if (type === 'error') {
         this.emitState({ error: String(msg.message ?? 'Lỗi kết nối server.') });
-      } else if (type === 'game_started' || type === 'returned_to_lobby') {
+      } else if (type === 'game_started' || type === 'round_end' || type === 'round_reset') {
         const room = (msg.room as PublicRoomState) ?? this.snapshot.room;
         this.emitState({ room, error: null });
         this.emitGameEvent({ type, room } as OnlineGameEvent);
@@ -217,8 +215,7 @@ class OnlineClient {
         type === 'player_state' ||
         type === 'player_fire' ||
         type === 'player_hit' ||
-        type === 'player_killed' ||
-        type === 'bots_sync'
+        type === 'player_killed'
       ) {
         this.emitGameEvent(msg as unknown as OnlineGameEvent);
       }
@@ -272,64 +269,12 @@ class OnlineClient {
     }
   }
 
-  public isInRoom(): boolean {
-    const cid = this.snapshot.clientId;
-    if (!cid || !this.snapshot.room.exists) return false;
-    return this.snapshot.room.slots.some((s) => s?.type === 'human' && s.clientId === cid);
-  }
-
-  public isHost(): boolean {
-    return (
-      Boolean(this.snapshot.clientId) &&
-      this.snapshot.room.exists &&
-      this.snapshot.room.hostId === this.snapshot.clientId
-    );
-  }
-
-  public getMyTeam(): 'ally' | 'enemy' {
-    const cid = this.snapshot.clientId;
-    const slot = this.snapshot.room.slots.find((s) => s?.type === 'human' && s.clientId === cid);
-    return slot?.type === 'human' ? slot.team : 'ally';
-  }
-
-  public createRoom(name: string, mode: GameMode, mapId: string, appearance: CharacterAppearance): void {
-    this.send({ type: 'create_room', name, mode, mapId, appearance });
-  }
-
   public joinRoom(name: string, appearance: CharacterAppearance): void {
     this.send({ type: 'join_room', name, appearance });
   }
 
   public leaveRoom(): void {
     this.send({ type: 'leave_room' });
-  }
-
-  public updateRoomSettings(mode: GameMode, mapId: string): void {
-    this.send({ type: 'update_room_settings', mode, mapId });
-  }
-
-  public addBot(slotIndex: number, difficulty: BotDifficulty): void {
-    this.send({ type: 'add_bot', slotIndex, difficulty });
-  }
-
-  public removeBot(slotIndex: number): void {
-    this.send({ type: 'remove_bot', slotIndex });
-  }
-
-  public setBotDifficulty(slotIndex: number, difficulty: BotDifficulty): void {
-    this.send({ type: 'set_bot_difficulty', slotIndex, difficulty });
-  }
-
-  public swapSlot(targetIndex: number): void {
-    this.send({ type: 'swap_slot', targetIndex });
-  }
-
-  public startGame(): void {
-    this.send({ type: 'start_game' });
-  }
-
-  public returnToLobby(): void {
-    this.send({ type: 'return_to_lobby' });
   }
 }
 

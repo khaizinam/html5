@@ -35,5 +35,5 @@ wss.on('connection', (ws) => {
 });
 
 httpServer.listen(PORT, '0.0.0.0', () => {
-  console.log(`[Socket Server] Dang chay tai ws://localhost:${PORT} (toi da 1 phong / 10 nguoi)`);
+  console.log(`[Socket Server] Dang chay tai ws://localhost:${PORT} (toi da 5 nguoi, map de_frozen, Tang Tien)`);
 });
