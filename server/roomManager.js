@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const MAX_ROOM_SLOTS = 5;
 export const GUN_GAME_MAX_LEVEL = 9;
@@ -6,12 +9,57 @@ export const GUN_GAME_KILLS_PER_LEVEL = 4;
 export const ROUND_END_DURATION_MS = 20_000;
 export const RESPAWN_DELAY_MS = 3_000;
 export const SPAWN_INVULN_MS = 3_000;
+export const SAFE_SPAWN_MIN_DIST = 26;
 export const IDLE_SLEEP_TIMEOUT_MS = 5 * 60_000;
 // Cấu hình map cho server Online: 'de_construction' | 'de_frozen' (hoặc qua biến môi trường MAP_ID)
 export const SERVER_MAP_ID = process.env.MAP_ID || 'de_construction';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const MAPS_DIR = path.resolve(__dirname, '..', 'public', 'maps');
+
+function loadMapSpawnConfig(mapId) {
+  const fallbackBounds = { minX: -43, maxX: 43, minZ: -47, maxZ: 47 };
+  const fallbackSpawns = [
+    { x: 0, z: 43, rotY: 0 },
+    { x: 0, z: -43, rotY: Math.PI },
+    { x: -30, z: 42, rotY: 0 },
+    { x: 35, z: -42, rotY: Math.PI },
+    { x: 35, z: 42, rotY: 0 }
+  ];
+  try {
+    const filePath = path.join(MAPS_DIR, `${mapId}.map.json`);
+    const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    const bounds =
+      raw?.bounds &&
+      Number.isFinite(raw.bounds.minX) &&
+      Number.isFinite(raw.bounds.maxX) &&
+      Number.isFinite(raw.bounds.minZ) &&
+      Number.isFinite(raw.bounds.maxZ)
+        ? raw.bounds
+        : fallbackBounds;
+    const rawSpawns = Array.isArray(raw?.ffaSpawns) && raw.ffaSpawns.length > 0 ? raw.ffaSpawns : fallbackSpawns;
+    const ffaSpawns = rawSpawns
+      .filter((s) => s && Number.isFinite(s.x) && Number.isFinite(s.z))
+      .map((s) => ({
+        x: Number(s.x),
+        z: Number(s.z),
+        rotY: Number.isFinite(s.rotY) ? Number(s.rotY) : Number(Math.atan2(Number(s.x), Number(s.z)).toFixed(2))
+      }));
+    console.log(
+      `[Socket Server] Da nap map "${mapId}": ${ffaSpawns.length} diem hoi sinh FFA, bounds [${bounds.minX}..${bounds.maxX}, ${bounds.minZ}..${bounds.maxZ}].`
+    );
+    return { bounds, ffaSpawns: ffaSpawns.length > 0 ? ffaSpawns : fallbackSpawns };
+  } catch (err) {
+    console.warn(`[Socket Server] Khong doc duoc map "${mapId}", dung cau hinh mac dinh:`, err?.message || err);
+    return { bounds: fallbackBounds, ffaSpawns: fallbackSpawns };
+  }
+}
+
 export class SingleRoomManager {
   constructor() {
+    const mapCfg = loadMapSpawnConfig(SERVER_MAP_ID);
+    this.mapBounds = mapCfg.bounds;
+    this.ffaSpawns = mapCfg.ffaSpawns;
     this.clients = new Map(); // clientId -> { id, ws, name, appearance }
     this.room = this.createFreshRoom();
     this.roundResetTimer = null;
@@ -34,8 +82,58 @@ export class SingleRoomManager {
       endReason: '',
       slots: Array.from({ length: MAX_ROOM_SLOTS }, () => null),
       stats: {}, // clientId -> { points, killsAtLevel, kills, deaths, reachedAtMs }
-      vitals: {} // clientId -> { hp, armor, alive, invulnUntil }
+      vitals: {}, // clientId -> { hp, armor, alive, invulnUntil }
+      positions: {}, // clientId -> { x, y, z }
+      spawns: {} // clientId -> { x, z, rotY }
     };
+  }
+
+  clampToMapBounds(x, z) {
+    const cx = Math.max(this.mapBounds.minX, Math.min(this.mapBounds.maxX, Number(x) || 0));
+    const cz = Math.max(this.mapBounds.minZ, Math.min(this.mapBounds.maxZ, Number(z) || 0));
+    return { x: cx, z: cz };
+  }
+
+  pickSafeSpawn(excludeClientId = null, extraBlockedPositions = []) {
+    const spawns = this.ffaSpawns;
+    if (!spawns || spawns.length === 0) {
+      return { x: 0, z: 0, rotY: 0 };
+    }
+
+    const occupied = [...extraBlockedPositions];
+    for (const slot of this.room.slots) {
+      if (!slot || slot.type !== 'human') continue;
+      if (excludeClientId && slot.clientId === excludeClientId) continue;
+      const v = this.room.vitals[slot.clientId];
+      if (v && !v.alive) continue;
+      const pos = this.room.positions[slot.clientId];
+      if (pos) occupied.push(pos);
+    }
+
+    if (occupied.length === 0) {
+      const sp = spawns[Math.floor(Math.random() * spawns.length)];
+      return { x: sp.x, z: sp.z, rotY: sp.rotY };
+    }
+
+    const scored = spawns.map((sp) => {
+      let minDist = Infinity;
+      for (const pos of occupied) {
+        const d = Math.hypot(sp.x - pos.x, sp.z - pos.z);
+        if (d < minDist) minDist = d;
+      }
+      return { sp, minDist };
+    });
+
+    const safePool = scored.filter((item) => item.minDist >= SAFE_SPAWN_MIN_DIST);
+    let chosen;
+    if (safePool.length > 0) {
+      chosen = safePool[Math.floor(Math.random() * safePool.length)].sp;
+    } else {
+      scored.sort((a, b) => b.minDist - a.minDist);
+      const topK = scored.slice(0, Math.min(3, scored.length));
+      chosen = topK[Math.floor(Math.random() * topK.length)].sp;
+    }
+    return { x: chosen.x, z: chosen.z, rotY: chosen.rotY };
   }
 
   cancelIdleSleepTimer() {
@@ -157,7 +255,11 @@ export class SingleRoomManager {
         const existingIdx = this.findHumanSlot(client.id);
         if (existingIdx !== -1) {
           this.broadcastRoomState();
-          this.sendTo(client, { type: 'game_started', room: this.getPublicRoomState() });
+          this.sendTo(client, {
+            type: 'game_started',
+            room: this.getPublicRoomState(),
+            spawn: this.room.spawns[client.id]
+          });
           return;
         }
 
@@ -167,6 +269,7 @@ export class SingleRoomManager {
           return;
         }
 
+        const assignedSpawn = this.pickSafeSpawn(client.id);
         this.room.slots[emptyIdx] = {
           type: 'human',
           clientId: client.id,
@@ -187,9 +290,15 @@ export class SingleRoomManager {
           alive: true,
           invulnUntil: Date.now() + SPAWN_INVULN_MS
         };
+        this.room.spawns[client.id] = assignedSpawn;
+        this.room.positions[client.id] = { x: assignedSpawn.x, y: 0, z: assignedSpawn.z };
 
         this.broadcastRoomState();
-        this.sendTo(client, { type: 'game_started', room: this.getPublicRoomState() });
+        this.sendTo(client, {
+          type: 'game_started',
+          room: this.getPublicRoomState(),
+          spawn: assignedSpawn
+        });
         break;
       }
 
@@ -202,15 +311,18 @@ export class SingleRoomManager {
         const v = this.room.vitals[client.id] ?? { hp: 100, armor: 50, alive: true };
         const s = msg.state && typeof msg.state === 'object' ? msg.state : null;
         if (!s) return;
+        const clamped = this.clampToMapBounds(s.x, s.z);
+        const py = Number(s.y) || 0;
+        this.room.positions[client.id] = { x: clamped.x, y: py, z: clamped.z };
         // Server ghi đè hp/armor/alive chuẩn từ server để tránh client tự hồi sinh hoặc lệch trạng thái
         this.broadcastRoom(
           {
             type: 'player_state',
             clientId: client.id,
             state: {
-              x: Number(s.x) || 0,
-              y: Number(s.y) || 0,
-              z: Number(s.z) || 0,
+              x: clamped.x,
+              y: py,
+              z: clamped.z,
               yaw: Number(s.yaw) || 0,
               pitch: Number(s.pitch) || 0,
               isCrouching: Boolean(s.isCrouching),
@@ -411,17 +523,21 @@ export class SingleRoomManager {
       const timer = setTimeout(() => {
         this.respawnTimers.delete(victimId);
         if (this.findHumanSlot(victimId) === -1 || this.room.phase !== 'PLAYING') return;
+        const respawnPoint = this.pickSafeSpawn(victimId);
         this.room.vitals[victimId] = {
           hp: 100,
           armor: 50,
           alive: true,
           invulnUntil: Date.now() + SPAWN_INVULN_MS
         };
+        this.room.spawns[victimId] = respawnPoint;
+        this.room.positions[victimId] = { x: respawnPoint.x, y: 0, z: respawnPoint.z };
         const victimClient = this.clients.get(victimId);
         if (victimClient) {
           this.sendTo(victimClient, {
             type: 'player_respawn',
-            gunGameGlobalLevel: this.room.gunGameGlobalLevel
+            gunGameGlobalLevel: this.room.gunGameGlobalLevel,
+            spawn: respawnPoint
           });
         }
       }, RESPAWN_DELAY_MS);
@@ -480,8 +596,15 @@ export class SingleRoomManager {
     this.room.endReason = '';
 
     const now = Date.now();
+    this.room.spawns = {};
+    this.room.positions = {};
+    const assignedPositions = [];
     for (const slot of this.room.slots) {
       if (!slot || slot.type !== 'human') continue;
+      const sp = this.pickSafeSpawn(slot.clientId, assignedPositions);
+      assignedPositions.push({ x: sp.x, z: sp.z });
+      this.room.spawns[slot.clientId] = sp;
+      this.room.positions[slot.clientId] = { x: sp.x, y: 0, z: sp.z };
       this.room.stats[slot.clientId] = {
         points: 0,
         killsAtLevel: 0,
@@ -497,10 +620,18 @@ export class SingleRoomManager {
       };
     }
 
-    this.broadcastRoom({
-      type: 'round_reset',
-      room: this.getPublicRoomState()
-    });
+    const publicRoom = this.getPublicRoomState();
+    for (const slot of this.room.slots) {
+      if (!slot || slot.type !== 'human') continue;
+      const client = this.clients.get(slot.clientId);
+      if (client) {
+        this.sendTo(client, {
+          type: 'round_reset',
+          room: publicRoom,
+          spawn: this.room.spawns[slot.clientId]
+        });
+      }
+    }
     this.broadcastRoomState();
   }
 
@@ -516,6 +647,8 @@ export class SingleRoomManager {
     this.room.slots[idx] = null;
     delete this.room.stats[clientId];
     delete this.room.vitals[clientId];
+    delete this.room.positions[clientId];
+    delete this.room.spawns[clientId];
 
     const anyHuman = this.room.slots.some((s) => s && s.type === 'human');
     if (!anyHuman) {
@@ -542,7 +675,8 @@ export class SingleRoomManager {
       winnerName: this.room.winnerName,
       endReason: this.room.endReason,
       slots: this.room.slots,
-      stats: this.room.stats
+      stats: this.room.stats,
+      spawns: this.room.spawns
     };
   }
 

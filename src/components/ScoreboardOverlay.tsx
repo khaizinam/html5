@@ -213,7 +213,7 @@ export const ScoreboardOverlay: React.FC<ScoreboardOverlayProps> = ({
           <div>
             <div className="scoreboard-kicker">
               {mode === 'match'
-                ? `CHẾ ĐỘ SINH TỬ 10v10 • ROUND ${roundNumber}/${maxRounds}`
+                ? `CHẾ ĐỘ SINH TỬ 10v10 • ROUND ${roundNumber} (CHẠM MỐC ${maxRounds} THẮNG)`
                 : 'BẢNG ĐIỂM LUYỆN TẬP'}
             </div>
             <div className="scoreboard-title">{mapName}</div>

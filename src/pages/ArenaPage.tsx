@@ -168,6 +168,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
     maxRounds: 5,
     buyTimeLeftSec: mode === 'match' ? 18 : 0,
     roundTimeLeftSec: 120,
+    roundEndTimeLeftSec: 0,
     canOpenShop: true,
     paidThisRoundPrimary: 0,
     paidThisRoundSidearm: 0,
@@ -1284,8 +1285,10 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
           <span style={{ fontWeight: 800 }}>{telemetry.allyScore}</span>
           <span style={{ opacity: 0.78, fontSize: 12, padding: '0 6px' }}>
             {telemetry.matchPhase === 'BUY_PHASE'
-              ? `R${telemetry.roundNumber}/${telemetry.maxRounds} • MUA ĐỒ ${telemetry.buyTimeLeftSec}s`
-              : `R${telemetry.roundNumber}/${telemetry.maxRounds} • ${formatTime(telemetry.roundTimeLeftSec)}`}
+              ? `R${telemetry.roundNumber} (ĐẾN ${telemetry.maxRounds} THẮNG) • MUA ĐỒ ${telemetry.buyTimeLeftSec}s`
+              : telemetry.matchPhase === 'ROUND_END'
+              ? `R${telemetry.roundNumber} KẾT THÚC • ROUND MỚI SAU ${telemetry.roundEndTimeLeftSec}s`
+              : `R${telemetry.roundNumber} (ĐẾN ${telemetry.maxRounds} THẮNG) • ${formatTime(telemetry.roundTimeLeftSec)}`}
           </span>
           <span style={{ fontWeight: 800 }}>{telemetry.enemyScore}</span>
           <span style={{ opacity: 0.55 }}>|</span>
@@ -1691,6 +1694,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
         <div
           className="round-banner"
           style={{
+            pointerEvents: 'none',
             borderColor:
               telemetry.roundWinner === 'ally'
                 ? 'rgba(56, 189, 248, 0.6)'
@@ -1720,6 +1724,9 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
           <div style={{ fontSize: 13, color: '#cbd5e1', marginTop: 4 }}>{telemetry.roundEndReason}</div>
           <div style={{ fontSize: 14, fontWeight: 800, color: '#fde047', marginTop: 6 }}>
             +${telemetry.roundRewardCreds.toLocaleString()} cho round tiếp theo
+          </div>
+          <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 6, fontWeight: 600 }}>
+            Round mới sau {telemetry.roundEndTimeLeftSec}s • Vẫn có thể chạy, bắn &amp; nhặt súng [E]
           </div>
         </div>
       )}
@@ -1827,7 +1834,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
         <div className="shop-backdrop" onPointerDown={(e) => e.stopPropagation()}>
           <div className="shop-modal" style={{ maxWidth: 460, textAlign: 'center' }}>
             <div style={{ fontSize: 12, fontWeight: 800, color: '#38bdf8', letterSpacing: '0.08em' }}>
-              SINH TỬ • KẾT THÚC 5 ROUND • {(telemetry.mapName || targetMapId).toUpperCase()}
+              SINH TỬ • CHẠM MỐC {telemetry.maxRounds} THẮNG • {(telemetry.mapName || targetMapId).toUpperCase()}
             </div>
             <div
               style={{
@@ -1864,7 +1871,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
                 className="btn-pill btn-primary"
                 onClick={() => engineRef.current?.restartMatch()}
               >
-                Chơi Lại 5 Round
+                Chơi Lại (Đến {telemetry.maxRounds} Thắng)
               </button>
               <button
                 type="button"

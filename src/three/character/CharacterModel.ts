@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createClothMaterial, disposeGroupResources, makeBoxMesh } from './materials';
+import { createClothMaterial, disposeGroupResources, makeCylinderMesh } from './materials';
 import { buildHairPart, type HairBuild } from './parts/hair';
 import { buildHeadPart, type HeadBuild } from './parts/head';
 import { buildPantsPart } from './parts/pants';
@@ -135,24 +135,26 @@ export class CharacterModel {
     const skinMat = createClothMaterial(skinColor, { roughness: 0.58, metalness: 0.02 });
     this.skinMaterials.push(skinMat);
 
-    const baseTorso = makeBoxMesh(0.74, 0.86, 0.42, skinMat);
+    // Thân, tay, chân dạng khối trụ tròn (dễ đọc silhouette và hitbox ổn định 360°)
+    const baseTorso = makeCylinderMesh(0.36, 0.32, 0.86, skinMat, 16);
+    baseTorso.scale.set(1.06, 1, 0.68);
     baseTorso.position.y = 0.45;
     this.upperBody.add(baseTorso);
     this.baseBodyGroup.add(baseTorso);
 
-    const baseArmL = makeBoxMesh(0.22, 0.68, 0.22, skinMat);
+    const baseArmL = makeCylinderMesh(0.12, 0.105, 0.68, skinMat, 12);
     baseArmL.position.y = -0.35;
     this.leftArmPivot.add(baseArmL);
 
-    const baseArmR = makeBoxMesh(0.22, 0.68, 0.22, skinMat);
+    const baseArmR = makeCylinderMesh(0.12, 0.105, 0.68, skinMat, 12);
     baseArmR.position.y = -0.35;
     this.rightArmPivot.add(baseArmR);
 
-    const baseLegL = makeBoxMesh(0.26, 0.68, 0.28, skinMat);
+    const baseLegL = makeCylinderMesh(0.145, 0.13, 0.68, skinMat, 12);
     baseLegL.position.y = -0.36;
     this.leftLegPivot.add(baseLegL);
 
-    const baseLegR = makeBoxMesh(0.26, 0.68, 0.28, skinMat);
+    const baseLegR = makeCylinderMesh(0.145, 0.13, 0.68, skinMat, 12);
     baseLegR.position.y = -0.36;
     this.rightLegPivot.add(baseLegR);
   }

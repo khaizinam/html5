@@ -59,9 +59,12 @@ export type WorldObjectType =
   | 'barrel'
   | 'container'
   | 'spray_wall'
-  | 'counter';
+  | 'counter'
+  | 'sign';
 
 export type TopCapStyle = 'none' | 'snow' | 'trim_orange' | 'sand';
+export type WallPattern = 'none' | 'checker' | 'stripe_hazard' | 'stripe_band' | 'grid_tile';
+export type SignDirection = 'left' | 'right' | 'both' | 'up';
 
 export interface MapObjectDef {
   type: WorldObjectType;
@@ -75,8 +78,16 @@ export interface MapObjectDef {
   rotY?: number;
   material?: WorldMaterialId;
   color?: string;
+  /** Họa tiết kẻ sọc / ô caro vẽ trực tiếp lên tường để dễ phân biệt khối và chiều sâu. */
+  pattern?: WallPattern;
+  /** Màu phụ cho họa tiết sọc/caro (tùy chọn). */
+  accentColor?: string;
+  /** Dành cho type === 'sign': hướng mũi tên chỉ đường tại góc quẹo. */
+  signDirection?: SignDirection;
+  /** Dành cho type === 'sign': chữ ngắn hiển thị dưới mũi tên (vd: "RẼ TRÁI", "2 CỬA"). */
+  signLabel?: string;
   topCap?: TopCapStyle;
-  /** Whether this object blocks movement and bot line-of-sight. Defaults to true. */
+  /** Whether this object blocks movement and bot line-of-sight. Defaults to true (false for 'sign'). */
   collider?: boolean;
   castShadow?: boolean;
   receiveShadow?: boolean;

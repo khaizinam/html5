@@ -1,6 +1,22 @@
 import * as THREE from 'three';
-import { createClothMaterial, disposeGroupResources, makeBoxMesh } from '../materials';
+import {
+  createClothMaterial,
+  disposeGroupResources,
+  makeBoxMesh,
+  makeCylinderMesh
+} from '../materials';
 import type { ShirtBuild, ShirtStyleId } from '../types';
+
+function makeTorsoCylinder(
+  rTop: number,
+  rBot: number,
+  h: number,
+  mat: THREE.Material
+): THREE.Mesh {
+  const m = makeCylinderMesh(rTop, rBot, h, mat, 16);
+  m.scale.set(1.06, 1, 0.70);
+  return m;
+}
 
 /**
  * Tạo áo & tay áo rời để gắn vào upperBody, leftArmPivot và rightArmPivot.
@@ -28,131 +44,122 @@ export function buildShirtPart(
   const innerTeeMat = createClothMaterial('#f8fafc', { roughness: 0.75 });
 
   if (style === 'tshirt') {
-    const body = makeBoxMesh(0.80, 0.91, 0.48, mainMat);
+    const body = makeTorsoCylinder(0.39, 0.35, 0.91, mainMat);
     body.position.y = 0.455;
 
-    const chestStripe = makeBoxMesh(0.82, 0.16, 0.50, accentMat);
+    const chestStripe = makeTorsoCylinder(0.402, 0.396, 0.16, accentMat);
     chestStripe.position.y = 0.58;
 
-    const collar = makeBoxMesh(0.36, 0.06, 0.36, accentMat);
+    const collar = makeCylinderMesh(0.20, 0.21, 0.06, accentMat, 14);
     collar.position.y = 0.91;
 
-    const sleeveL = makeBoxMesh(0.28, 0.32, 0.28, mainMat);
+    const sleeveL = makeCylinderMesh(0.145, 0.135, 0.32, mainMat, 12);
     sleeveL.position.y = -0.14;
-    const sleeveR = makeBoxMesh(0.28, 0.32, 0.28, mainMat);
+    const sleeveR = makeCylinderMesh(0.145, 0.135, 0.32, mainMat, 12);
     sleeveR.position.y = -0.14;
 
     torsoGroup.add(body, chestStripe, collar);
     leftSleeveGroup.add(sleeveL);
     rightSleeveGroup.add(sleeveR);
   } else if (style === 'hoodie') {
-    const body = makeBoxMesh(0.82, 0.93, 0.50, mainMat);
+    const body = makeTorsoCylinder(0.40, 0.37, 0.93, mainMat);
     body.position.y = 0.46;
 
     // Túi trước (-Z)
-    const pocket = makeBoxMesh(0.56, 0.26, 0.06, accentMat);
-    pocket.position.set(0, 0.22, -0.26);
+    const pocket = makeBoxMesh(0.46, 0.24, 0.08, accentMat);
+    pocket.position.set(0, 0.22, -0.25);
 
     // Dây áo (-Z)
-    const drawL = makeBoxMesh(0.04, 0.26, 0.04, innerTeeMat);
-    drawL.position.set(-0.12, 0.72, -0.26);
-    const drawR = makeBoxMesh(0.04, 0.26, 0.04, innerTeeMat);
-    drawR.position.set(0.12, 0.72, -0.26);
+    const drawL = makeCylinderMesh(0.018, 0.018, 0.26, innerTeeMat, 8);
+    drawL.position.set(-0.11, 0.72, -0.26);
+    const drawR = makeCylinderMesh(0.018, 0.018, 0.26, innerTeeMat, 8);
+    drawR.position.set(0.11, 0.72, -0.26);
 
-    // Mũ trùm xếp phía sau gáy (+Z) - nhìn cực rõ ở góc camera TPS!
-    const backHood = makeBoxMesh(0.68, 0.30, 0.24, accentMat);
-    backHood.position.set(0, 0.86, 0.28);
+    // Mũ trùm xếp phía sau gáy (+Z)
+    const backHood = makeCylinderMesh(0.28, 0.32, 0.26, accentMat, 14);
+    backHood.scale.set(1.05, 1, 0.65);
+    backHood.position.set(0, 0.86, 0.25);
     backHood.rotation.x = -0.22;
 
-    const sleeveL = makeBoxMesh(0.29, 0.56, 0.29, mainMat);
+    const sleeveL = makeCylinderMesh(0.15, 0.135, 0.56, mainMat, 12);
     sleeveL.position.y = -0.26;
-    const cuffL = makeBoxMesh(0.30, 0.10, 0.30, accentMat);
+    const cuffL = makeCylinderMesh(0.142, 0.142, 0.10, accentMat, 12);
     cuffL.position.y = -0.58;
 
-    const sleeveR = makeBoxMesh(0.29, 0.56, 0.29, mainMat);
+    const sleeveR = makeCylinderMesh(0.15, 0.135, 0.56, mainMat, 12);
     sleeveR.position.y = -0.26;
-    const cuffR = makeBoxMesh(0.30, 0.10, 0.30, accentMat);
+    const cuffR = makeCylinderMesh(0.142, 0.142, 0.10, accentMat, 12);
     cuffR.position.y = -0.58;
 
     torsoGroup.add(body, pocket, drawL, drawR, backHood);
     leftSleeveGroup.add(sleeveL, cuffL);
     rightSleeveGroup.add(sleeveR, cuffR);
   } else if (style === 'jacket') {
-    // Áo trong sáng màu (nhỏ hơn lớp áo khoác ở mọi chiều để không trùng mặt)
-    const innerShirt = makeBoxMesh(0.78, 0.88, 0.46, innerTeeMat);
+    const innerShirt = makeTorsoCylinder(0.38, 0.34, 0.88, innerTeeMat);
     innerShirt.position.y = 0.45;
 
-    // Thân áo khoác phía sau (+Z) và hai vạt mở trước (-Z), tách khoảng hở Z=[0.01..0.02]
-    const backPanel = makeBoxMesh(0.84, 0.92, 0.24, mainMat);
-    backPanel.position.set(0, 0.46, 0.14);
+    const jacketShell = makeTorsoCylinder(0.41, 0.38, 0.92, mainMat);
+    jacketShell.position.y = 0.46;
 
-    const lapelL = makeBoxMesh(0.26, 0.91, 0.26, mainMat);
-    lapelL.position.set(-0.285, 0.46, -0.12);
-    const lapelR = makeBoxMesh(0.26, 0.91, 0.26, mainMat);
-    lapelR.position.set(0.285, 0.46, -0.12);
+    const collarBack = makeCylinderMesh(0.24, 0.26, 0.14, accentMat, 14);
+    collarBack.position.set(0, 0.94, 0.06);
+    const backStripe = makeBoxMesh(0.22, 0.62, 0.05, accentMat);
+    backStripe.position.set(0, 0.48, 0.27);
 
-    // Cổ áo & sọc lưng nổi bật cho góc TPS
-    const collarBack = makeBoxMesh(0.68, 0.14, 0.18, accentMat);
-    collarBack.position.set(0, 0.95, 0.16);
-    const backStripe = makeBoxMesh(0.24, 0.62, 0.04, accentMat);
-    backStripe.position.set(0, 0.48, 0.28);
-
-    const sleeveL = makeBoxMesh(0.29, 0.56, 0.29, mainMat);
+    const sleeveL = makeCylinderMesh(0.15, 0.135, 0.56, mainMat, 12);
     sleeveL.position.y = -0.26;
-    const bandL = makeBoxMesh(0.30, 0.10, 0.30, accentMat);
+    const bandL = makeCylinderMesh(0.148, 0.148, 0.10, accentMat, 12);
     bandL.position.y = -0.45;
 
-    const sleeveR = makeBoxMesh(0.29, 0.56, 0.29, mainMat);
+    const sleeveR = makeCylinderMesh(0.15, 0.135, 0.56, mainMat, 12);
     sleeveR.position.y = -0.26;
-    const bandR = makeBoxMesh(0.30, 0.10, 0.30, accentMat);
+    const bandR = makeCylinderMesh(0.148, 0.148, 0.10, accentMat, 12);
     bandR.position.y = -0.45;
 
-    torsoGroup.add(innerShirt, backPanel, lapelL, lapelR, collarBack, backStripe);
+    torsoGroup.add(innerShirt, jacketShell, collarBack, backStripe);
     leftSleeveGroup.add(sleeveL, bandL);
     rightSleeveGroup.add(sleeveR, bandR);
   } else if (style === 'armor') {
-    const underSuit = makeBoxMesh(0.78, 0.88, 0.46, darkMat);
+    const underSuit = makeTorsoCylinder(0.38, 0.34, 0.88, darkMat);
     underSuit.position.y = 0.45;
 
-    const chestPlate = makeBoxMesh(0.84, 0.56, 0.52, mainMat);
+    const chestPlate = makeTorsoCylinder(0.42, 0.39, 0.56, mainMat);
     chestPlate.position.y = 0.58;
 
-    const coreTrim = makeBoxMesh(0.46, 0.34, 0.55, accentMat);
+    const coreTrim = makeTorsoCylinder(0.43, 0.41, 0.26, accentMat);
     coreTrim.position.y = 0.62;
 
-    const belt = makeBoxMesh(0.83, 0.16, 0.50, darkMat);
+    const belt = makeTorsoCylinder(0.405, 0.395, 0.16, darkMat);
     belt.position.y = 0.14;
-    const buckle = makeBoxMesh(0.20, 0.18, 0.52, accentMat);
-    buckle.position.y = 0.14;
+    const buckle = makeBoxMesh(0.20, 0.18, 0.08, accentMat);
+    buckle.position.set(0, 0.14, -0.26);
 
-    // Cầu vai hai bên
-    const pauldronL = makeBoxMesh(0.34, 0.28, 0.36, accentMat);
+    const pauldronL = makeCylinderMesh(0.175, 0.165, 0.28, accentMat, 12);
     pauldronL.position.y = -0.06;
-    const armGuardL = makeBoxMesh(0.27, 0.28, 0.27, mainMat);
+    const armGuardL = makeCylinderMesh(0.14, 0.13, 0.28, mainMat, 12);
     armGuardL.position.y = -0.44;
 
-    const pauldronR = makeBoxMesh(0.34, 0.28, 0.36, accentMat);
+    const pauldronR = makeCylinderMesh(0.175, 0.165, 0.28, accentMat, 12);
     pauldronR.position.y = -0.06;
-    const armGuardR = makeBoxMesh(0.27, 0.28, 0.27, mainMat);
+    const armGuardR = makeCylinderMesh(0.14, 0.13, 0.28, mainMat, 12);
     armGuardR.position.y = -0.44;
 
     torsoGroup.add(underSuit, chestPlate, coreTrim, belt, buckle);
     leftSleeveGroup.add(pauldronL, armGuardL);
     rightSleeveGroup.add(pauldronR, armGuardR);
   } else if (style === 'tank') {
-    const body = makeBoxMesh(0.79, 0.90, 0.47, mainMat);
+    const body = makeTorsoCylinder(0.39, 0.35, 0.90, mainMat);
     body.position.y = 0.45;
 
-    const numberPatch = makeBoxMesh(0.38, 0.38, 0.50, accentMat);
+    const numberPatch = makeTorsoCylinder(0.40, 0.39, 0.28, accentMat);
     numberPatch.position.y = 0.54;
 
-    const trimTop = makeBoxMesh(0.80, 0.08, 0.48, accentMat);
+    const trimTop = makeTorsoCylinder(0.398, 0.395, 0.08, accentMat);
     trimTop.position.y = 0.87;
 
-    // Áo ba lỗ: không tạo tay áo, chỉ có vòng tay thể thao nhỏ
-    const wristL = makeBoxMesh(0.26, 0.10, 0.26, accentMat);
+    const wristL = makeCylinderMesh(0.135, 0.135, 0.10, accentMat, 12);
     wristL.position.y = -0.52;
-    const wristR = makeBoxMesh(0.26, 0.10, 0.26, accentMat);
+    const wristR = makeCylinderMesh(0.135, 0.135, 0.10, accentMat, 12);
     wristR.position.y = -0.52;
 
     torsoGroup.add(body, numberPatch, trimTop);

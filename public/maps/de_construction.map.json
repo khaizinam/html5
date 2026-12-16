@@ -3,18 +3,18 @@
   "id": "de_construction",
   "name": "Construction",
   "mode": "gungame",
-  "description": "Đấu trường công trường (88m × 96m): trung tâm rộng cho OP/Vandal kê góc và 4 góc là 4 mê cung nhỏ cận chiến.",
+  "description": "Công trường 3 làn chiến thuật (88m × 96m): hành lang hẹp có tường chắn giữa, Mid đọ xa kèm bệ cao & làn 2 cửa cân bằng góc bắn.",
   "theme": {
-    "skyColor": "#94a3b8",
-    "fogColor": "#64748b",
-    "fogNear": 42,
-    "fogFar": 150,
-    "ambientIntensity": 0.54,
-    "hemiSkyColor": "#cbd5e1",
-    "hemiGroundColor": "#1e293b",
-    "hemiIntensity": 0.56,
-    "sunColor": "#e2e8f0",
-    "sunIntensity": 0.76
+    "skyColor": "#bae6fd",
+    "fogColor": "#cbd5e1",
+    "fogNear": 46,
+    "fogFar": 165,
+    "ambientIntensity": 0.62,
+    "hemiSkyColor": "#e0f2fe",
+    "hemiGroundColor": "#475569",
+    "hemiIntensity": 0.65,
+    "sunColor": "#fff7ed",
+    "sunIntensity": 0.88
   },
   "bounds": {
     "minX": -43,
@@ -28,1542 +28,58 @@
     "minZ": -48,
     "maxZ": 48,
     "tileSize": 2,
-    "foundationColor": "#0f172a",
+    "foundationColor": "#1e293b",
     "baseColors": [
-      "#475569",
-      "#3f4c5e"
+      "#d6cfc2",
+      "#c8c0b1"
     ],
     "zones": [
       {
         "kind": "rect",
-        "minX": -19,
-        "maxX": 19,
-        "minZ": -21,
-        "maxZ": 21,
+        "minX": -14,
+        "maxX": 14,
+        "minZ": -28,
+        "maxZ": 28,
         "colors": [
-          "#334155",
-          "#2b3648"
+          "#cbd5e1",
+          "#b8c5d6"
         ]
       },
       {
         "kind": "rect",
         "minX": -44,
-        "maxX": -19,
-        "minZ": -48,
-        "maxZ": -21,
+        "maxX": -38.4,
+        "minZ": -28,
+        "maxZ": 28,
         "colors": [
-          "#404d5f",
-          "#374455"
+          "#c2d3e0",
+          "#b0c4d4"
         ]
       },
       {
         "kind": "rect",
-        "minX": 19,
+        "minX": 26,
         "maxX": 44,
-        "minZ": 21,
-        "maxZ": 48,
+        "minZ": -24,
+        "maxZ": 24,
         "colors": [
-          "#404d5f",
-          "#374455"
+          "#dfd1b8",
+          "#d2c2a4"
         ]
+      },
+      {
+        "kind": "lineZ",
+        "zValues": [
+          0
+        ],
+        "color": "#f59e0b"
       }
     ]
   },
-  "objects": [
-    {
-      "type": "wall",
-      "x": 0,
-      "z": -48.5,
-      "w": 90,
-      "h": 5.8,
-      "d": 1,
-      "material": "backstop_dark",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": 0,
-      "z": 48.5,
-      "w": 90,
-      "h": 5.8,
-      "d": 1,
-      "material": "backstop_dark",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": -44.5,
-      "z": 0,
-      "w": 1,
-      "h": 5.8,
-      "d": 96,
-      "material": "backstop_dark",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": 44.5,
-      "z": 0,
-      "w": 1,
-      "h": 5.8,
-      "d": 96,
-      "material": "backstop_dark",
-      "topCap": "none"
-    },
-    {
-      "type": "pillar",
-      "x": 0,
-      "z": 0,
-      "w": 4.4,
-      "h": 4.2,
-      "d": 4.4,
-      "material": "backstop_dark",
-      "topCap": "none"
-    },
-    {
-      "type": "bunker",
-      "x": -10.5,
-      "z": -11.5,
-      "w": 4.6,
-      "h": 2.3,
-      "d": 1.8,
-      "material": "bunker_concrete",
-      "topCap": "none"
-    },
-    {
-      "type": "bunker",
-      "x": 10.5,
-      "z": -11.5,
-      "w": 4.6,
-      "h": 2.3,
-      "d": 1.8,
-      "material": "bunker_concrete",
-      "topCap": "none"
-    },
-    {
-      "type": "bunker",
-      "x": -10.5,
-      "z": 11.5,
-      "w": 4.6,
-      "h": 2.3,
-      "d": 1.8,
-      "material": "bunker_concrete",
-      "topCap": "none"
-    },
-    {
-      "type": "bunker",
-      "x": 10.5,
-      "z": 11.5,
-      "w": 4.6,
-      "h": 2.3,
-      "d": 1.8,
-      "material": "bunker_concrete",
-      "topCap": "none"
-    },
-    {
-      "type": "crate",
-      "x": 0,
-      "z": -14,
-      "w": 3.4,
-      "h": 2.2,
-      "d": 2,
-      "material": "wood_crate"
-    },
-    {
-      "type": "crate",
-      "x": 0,
-      "z": 14,
-      "w": 3.4,
-      "h": 2.2,
-      "d": 2,
-      "material": "wood_crate"
-    },
-    {
-      "type": "crate",
-      "x": -13,
-      "z": 0,
-      "w": 2,
-      "h": 2.2,
-      "d": 3.4,
-      "material": "wood_crate"
-    },
-    {
-      "type": "crate",
-      "x": 13,
-      "z": 0,
-      "w": 2,
-      "h": 2.2,
-      "d": 3.4,
-      "material": "wood_crate"
-    },
-    {
-      "type": "wall",
-      "x": 0,
-      "z": -34.5,
-      "w": 12,
-      "h": 4.2,
-      "d": 2.4,
-      "material": "slate_wall",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": 0,
-      "z": 34.5,
-      "w": 12,
-      "h": 4.2,
-      "d": 2.4,
-      "material": "slate_wall",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": -31.5,
-      "z": 0,
-      "w": 2.4,
-      "h": 4.2,
-      "d": 12,
-      "material": "slate_wall",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": 31.5,
-      "z": 0,
-      "w": 2.4,
-      "h": 4.2,
-      "d": 12,
-      "material": "slate_wall",
-      "topCap": "none"
-    },
-    {
-      "type": "crate",
-      "x": 0,
-      "z": -26.5,
-      "w": 2.6,
-      "h": 2.1,
-      "d": 2,
-      "material": "wood_crate"
-    },
-    {
-      "type": "crate",
-      "x": 0,
-      "z": 26.5,
-      "w": 2.6,
-      "h": 2.1,
-      "d": 2,
-      "material": "wood_crate"
-    },
-    {
-      "type": "crate",
-      "x": -24.5,
-      "z": 0,
-      "w": 2,
-      "h": 2.1,
-      "d": 2.6,
-      "material": "wood_crate"
-    },
-    {
-      "type": "crate",
-      "x": 24.5,
-      "z": 0,
-      "w": 2,
-      "h": 2.1,
-      "d": 2.6,
-      "material": "wood_crate"
-    },
-    {
-      "type": "wall",
-      "x": -19,
-      "z": -32.5,
-      "w": 2.6,
-      "h": 4.5,
-      "d": 11,
-      "material": "bunker_concrete",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": -31,
-      "z": -21,
-      "w": 10.6,
-      "h": 4.5,
-      "d": 2.6,
-      "material": "bunker_concrete",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": -31.5,
-      "z": -34.5,
-      "w": 11.4,
-      "h": 4.3,
-      "d": 2.4,
-      "material": "slate_wall",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": -32,
-      "z": -40.5,
-      "w": 2.4,
-      "h": 4.3,
-      "d": 9.6,
-      "material": "bunker_concrete",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": -27.2,
-      "z": -27.8,
-      "w": 2.2,
-      "h": 4.2,
-      "d": 6.4,
-      "material": "slate_wall",
-      "topCap": "none"
-    },
-    {
-      "type": "crate",
-      "x": -38.2,
-      "z": -28.5,
-      "w": 3.4,
-      "h": 2.5,
-      "d": 2.2,
-      "material": "wood_crate"
-    },
-    {
-      "type": "wall",
-      "x": 19,
-      "z": -32.5,
-      "w": 2.6,
-      "h": 4.5,
-      "d": 11,
-      "material": "slate_wall",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": 31,
-      "z": -21,
-      "w": 10.6,
-      "h": 4.5,
-      "d": 2.6,
-      "material": "slate_wall",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": 31.5,
-      "z": -34.5,
-      "w": 11.4,
-      "h": 4.3,
-      "d": 2.4,
-      "material": "bunker_concrete",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": 32,
-      "z": -40.5,
-      "w": 2.4,
-      "h": 4.3,
-      "d": 9.6,
-      "material": "slate_wall",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": 27.2,
-      "z": -27.8,
-      "w": 2.2,
-      "h": 4.2,
-      "d": 6.4,
-      "material": "bunker_concrete",
-      "topCap": "none"
-    },
-    {
-      "type": "crate",
-      "x": 38.2,
-      "z": -28.5,
-      "w": 3.4,
-      "h": 2.5,
-      "d": 2.2,
-      "material": "wood_crate"
-    },
-    {
-      "type": "wall",
-      "x": -19,
-      "z": 32.5,
-      "w": 2.6,
-      "h": 4.5,
-      "d": 11,
-      "material": "slate_wall",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": -31,
-      "z": 21,
-      "w": 10.6,
-      "h": 4.5,
-      "d": 2.6,
-      "material": "slate_wall",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": -31.5,
-      "z": 34.5,
-      "w": 11.4,
-      "h": 4.3,
-      "d": 2.4,
-      "material": "bunker_concrete",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": -32,
-      "z": 40.5,
-      "w": 2.4,
-      "h": 4.3,
-      "d": 9.6,
-      "material": "slate_wall",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": -27.2,
-      "z": 27.8,
-      "w": 2.2,
-      "h": 4.2,
-      "d": 6.4,
-      "material": "bunker_concrete",
-      "topCap": "none"
-    },
-    {
-      "type": "crate",
-      "x": -38.2,
-      "z": 28.5,
-      "w": 3.4,
-      "h": 2.5,
-      "d": 2.2,
-      "material": "wood_crate"
-    },
-    {
-      "type": "wall",
-      "x": 19,
-      "z": 32.5,
-      "w": 2.6,
-      "h": 4.5,
-      "d": 11,
-      "material": "bunker_concrete",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": 31,
-      "z": 21,
-      "w": 10.6,
-      "h": 4.5,
-      "d": 2.6,
-      "material": "bunker_concrete",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": 31.5,
-      "z": 34.5,
-      "w": 11.4,
-      "h": 4.3,
-      "d": 2.4,
-      "material": "slate_wall",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": 32,
-      "z": 40.5,
-      "w": 2.4,
-      "h": 4.3,
-      "d": 9.6,
-      "material": "bunker_concrete",
-      "topCap": "none"
-    },
-    {
-      "type": "wall",
-      "x": 27.2,
-      "z": 27.8,
-      "w": 2.2,
-      "h": 4.2,
-      "d": 6.4,
-      "material": "slate_wall",
-      "topCap": "none"
-    },
-    {
-      "type": "crate",
-      "x": 38.2,
-      "z": 28.5,
-      "w": 3.4,
-      "h": 2.5,
-      "d": 2.2,
-      "material": "wood_crate"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": -24.85,
-      "w": 2.6,
-      "h": 0.42,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": -25.95,
-      "w": 2.6,
-      "h": 0.84,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": -27.05,
-      "w": 2.6,
-      "h": 1.26,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": -28.15,
-      "w": 2.6,
-      "h": 1.68,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": -29.25,
-      "w": 2.6,
-      "h": 2.1,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": -30.35,
-      "w": 2.6,
-      "h": 2.52,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": -31.45,
-      "w": 2.6,
-      "h": 2.94,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": -32.55,
-      "w": 2.6,
-      "h": 3.36,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": -33.65,
-      "w": 2.6,
-      "h": 3.78,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": -34.75,
-      "w": 2.6,
-      "h": 4.2,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -38.2,
-      "y": 0,
-      "z": -37.8,
-      "w": 8.4,
-      "h": 4.62,
-      "d": 5,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -31.5,
-      "y": 4.3,
-      "z": -34.5,
-      "w": 11.4,
-      "h": 0.32,
-      "d": 2.4,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "wall",
-      "x": -34.3,
-      "y": 4.62,
-      "z": -38,
-      "w": 0.55,
-      "h": 0.9,
-      "d": 3,
-      "material": "steel_dark",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "crate",
-      "x": -12.5,
-      "y": 0,
-      "z": -14.5,
-      "w": 2,
-      "h": 1,
-      "d": 2,
-      "material": "wood_crate",
-      "topCap": "none"
-    },
-    {
-      "type": "crate",
-      "x": -38.2,
-      "y": 0,
-      "z": -22.8,
-      "w": 1.8,
-      "h": 1.05,
-      "d": 1.8,
-      "material": "crate_amber",
-      "topCap": "none"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": -24.85,
-      "w": 2.6,
-      "h": 0.42,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": -25.95,
-      "w": 2.6,
-      "h": 0.84,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": -27.05,
-      "w": 2.6,
-      "h": 1.26,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": -28.15,
-      "w": 2.6,
-      "h": 1.68,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": -29.25,
-      "w": 2.6,
-      "h": 2.1,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": -30.35,
-      "w": 2.6,
-      "h": 2.52,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": -31.45,
-      "w": 2.6,
-      "h": 2.94,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": -32.55,
-      "w": 2.6,
-      "h": 3.36,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": -33.65,
-      "w": 2.6,
-      "h": 3.78,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": -34.75,
-      "w": 2.6,
-      "h": 4.2,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 38.2,
-      "y": 0,
-      "z": -37.8,
-      "w": 8.4,
-      "h": 4.62,
-      "d": 5,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 31.5,
-      "y": 4.3,
-      "z": -34.5,
-      "w": 11.4,
-      "h": 0.32,
-      "d": 2.4,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "wall",
-      "x": 34.3,
-      "y": 4.62,
-      "z": -38,
-      "w": 0.55,
-      "h": 0.9,
-      "d": 3,
-      "material": "steel_dark",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "crate",
-      "x": 12.5,
-      "y": 0,
-      "z": -14.5,
-      "w": 2,
-      "h": 1,
-      "d": 2,
-      "material": "wood_crate",
-      "topCap": "none"
-    },
-    {
-      "type": "crate",
-      "x": 38.2,
-      "y": 0,
-      "z": -22.8,
-      "w": 1.8,
-      "h": 1.05,
-      "d": 1.8,
-      "material": "crate_amber",
-      "topCap": "none"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": 24.85,
-      "w": 2.6,
-      "h": 0.42,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": 25.95,
-      "w": 2.6,
-      "h": 0.84,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": 27.05,
-      "w": 2.6,
-      "h": 1.26,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": 28.15,
-      "w": 2.6,
-      "h": 1.68,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": 29.25,
-      "w": 2.6,
-      "h": 2.1,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": 30.35,
-      "w": 2.6,
-      "h": 2.52,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": 31.45,
-      "w": 2.6,
-      "h": 2.94,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": 32.55,
-      "w": 2.6,
-      "h": 3.36,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": 33.65,
-      "w": 2.6,
-      "h": 3.78,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -41.4,
-      "y": 0,
-      "z": 34.75,
-      "w": 2.6,
-      "h": 4.2,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -38.2,
-      "y": 0,
-      "z": 37.8,
-      "w": 8.4,
-      "h": 4.62,
-      "d": 5,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": -31.5,
-      "y": 4.3,
-      "z": 34.5,
-      "w": 11.4,
-      "h": 0.32,
-      "d": 2.4,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "wall",
-      "x": -34.3,
-      "y": 4.62,
-      "z": 38,
-      "w": 0.55,
-      "h": 0.9,
-      "d": 3,
-      "material": "steel_dark",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "crate",
-      "x": -12.5,
-      "y": 0,
-      "z": 14.5,
-      "w": 2,
-      "h": 1,
-      "d": 2,
-      "material": "wood_crate",
-      "topCap": "none"
-    },
-    {
-      "type": "crate",
-      "x": -38.2,
-      "y": 0,
-      "z": 22.8,
-      "w": 1.8,
-      "h": 1.05,
-      "d": 1.8,
-      "material": "crate_amber",
-      "topCap": "none"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": 24.85,
-      "w": 2.6,
-      "h": 0.42,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": 25.95,
-      "w": 2.6,
-      "h": 0.84,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": 27.05,
-      "w": 2.6,
-      "h": 1.26,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": 28.15,
-      "w": 2.6,
-      "h": 1.68,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": 29.25,
-      "w": 2.6,
-      "h": 2.1,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": 30.35,
-      "w": 2.6,
-      "h": 2.52,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": 31.45,
-      "w": 2.6,
-      "h": 2.94,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": 32.55,
-      "w": 2.6,
-      "h": 3.36,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": 33.65,
-      "w": 2.6,
-      "h": 3.78,
-      "d": 1.12,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 41.4,
-      "y": 0,
-      "z": 34.75,
-      "w": 2.6,
-      "h": 4.2,
-      "d": 1.12,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 38.2,
-      "y": 0,
-      "z": 37.8,
-      "w": 8.4,
-      "h": 4.62,
-      "d": 5,
-      "material": "bunker_concrete",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "platform",
-      "x": 31.5,
-      "y": 4.3,
-      "z": 34.5,
-      "w": 11.4,
-      "h": 0.32,
-      "d": 2.4,
-      "material": "slate_wall",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "wall",
-      "x": 34.3,
-      "y": 4.62,
-      "z": 38,
-      "w": 0.55,
-      "h": 0.9,
-      "d": 3,
-      "material": "steel_dark",
-      "topCap": "trim_orange"
-    },
-    {
-      "type": "crate",
-      "x": 12.5,
-      "y": 0,
-      "z": 14.5,
-      "w": 2,
-      "h": 1,
-      "d": 2,
-      "material": "wood_crate",
-      "topCap": "none"
-    },
-    {
-      "type": "crate",
-      "x": 38.2,
-      "y": 0,
-      "z": 22.8,
-      "w": 1.8,
-      "h": 1.05,
-      "d": 1.8,
-      "material": "crate_amber",
-      "topCap": "none"
-    }
-  ],
-  "playerSpawn": {
-    "x": 0,
-    "z": 44,
-    "rotY": 0
-  },
-  "ffaSpawns": [
-    {
-      "x": -23.2,
-      "z": -26.8,
-      "rotY": 0.71
-    },
-    {
-      "x": -35,
-      "z": -24,
-      "rotY": 1.02
-    },
-    {
-      "x": -24.2,
-      "z": -42.5,
-      "rotY": 0.52
-    },
-    {
-      "x": -27.5,
-      "z": -42.5,
-      "rotY": 0.75
-    },
-    {
-      "x": 23.2,
-      "z": -26.8,
-      "rotY": -0.71
-    },
-    {
-      "x": 35,
-      "z": -24,
-      "rotY": -1.02
-    },
-    {
-      "x": 24.2,
-      "z": -42.5,
-      "rotY": -0.52
-    },
-    {
-      "x": 27.5,
-      "z": -42.5,
-      "rotY": -0.75
-    },
-    {
-      "x": -23.2,
-      "z": 26.8,
-      "rotY": 2.43
-    },
-    {
-      "x": -35,
-      "z": 24,
-      "rotY": 2.12
-    },
-    {
-      "x": -24.2,
-      "z": 42.5,
-      "rotY": 2.62
-    },
-    {
-      "x": -27.5,
-      "z": 42.5,
-      "rotY": 2.39
-    },
-    {
-      "x": 23.2,
-      "z": 26.8,
-      "rotY": -2.43
-    },
-    {
-      "x": 35,
-      "z": 24,
-      "rotY": -2.12
-    },
-    {
-      "x": 24.2,
-      "z": 42.5,
-      "rotY": -2.62
-    },
-    {
-      "x": 27.5,
-      "z": 42.5,
-      "rotY": -2.39
-    },
-    {
-      "x": 0,
-      "z": -42.5,
-      "rotY": 0
-    },
-    {
-      "x": 0,
-      "z": 42.5,
-      "rotY": -3.14
-    },
-    {
-      "x": -38.5,
-      "z": 0,
-      "rotY": 1.57
-    },
-    {
-      "x": 38.5,
-      "z": 0,
-      "rotY": -1.57
-    }
-  ],
-  "laneWaypoints": {
-    "left": {
-      "ally": [
-        [
-          -39.5,
-          42.5
-        ],
-        [
-          -24.2,
-          42.5
-        ],
-        [
-          -23.2,
-          26.8
-        ],
-        [
-          -38.5,
-          0
-        ],
-        [
-          -23.2,
-          -26.8
-        ],
-        [
-          -24.2,
-          -42.5
-        ],
-        [
-          -39.5,
-          -42.5
-        ]
-      ],
-      "enemy": [
-        [
-          -39.5,
-          -42.5
-        ],
-        [
-          -24.2,
-          -42.5
-        ],
-        [
-          -23.2,
-          -26.8
-        ],
-        [
-          -38.5,
-          0
-        ],
-        [
-          -23.2,
-          26.8
-        ],
-        [
-          -24.2,
-          42.5
-        ],
-        [
-          -39.5,
-          42.5
-        ]
-      ]
-    },
-    "mid": {
-      "ally": [
-        [
-          0,
-          42.5
-        ],
-        [
-          -10.5,
-          17
-        ],
-        [
-          -6.5,
-          6.5
-        ],
-        [
-          6.5,
-          -6.5
-        ],
-        [
-          10.5,
-          -17
-        ],
-        [
-          0,
-          -42.5
-        ]
-      ],
-      "enemy": [
-        [
-          0,
-          -42.5
-        ],
-        [
-          10.5,
-          -17
-        ],
-        [
-          6.5,
-          -6.5
-        ],
-        [
-          -6.5,
-          6.5
-        ],
-        [
-          -10.5,
-          17
-        ],
-        [
-          0,
-          42.5
-        ]
-      ]
-    },
-    "right": {
-      "ally": [
-        [
-          39.5,
-          42.5
-        ],
-        [
-          24.2,
-          42.5
-        ],
-        [
-          23.2,
-          26.8
-        ],
-        [
-          38.5,
-          0
-        ],
-        [
-          23.2,
-          -26.8
-        ],
-        [
-          24.2,
-          -42.5
-        ],
-        [
-          39.5,
-          -42.5
-        ]
-      ],
-      "enemy": [
-        [
-          39.5,
-          -42.5
-        ],
-        [
-          24.2,
-          -42.5
-        ],
-        [
-          23.2,
-          -26.8
-        ],
-        [
-          38.5,
-          0
-        ],
-        [
-          23.2,
-          26.8
-        ],
-        [
-          24.2,
-          42.5
-        ],
-        [
-          39.5,
-          42.5
-        ]
-      ]
-    }
-  },
   "navGridConfig": {
-    "cellSize": 1.5,
+    "cellSize": 1.25,
     "agentRadius": 0.55
   },
-  "allySpawns": [
-    {
-      "x": 0,
-      "z": 44,
-      "rotY": 0
-    },
-    {
-      "x": -5,
-      "z": 44,
-      "rotY": 0
-    },
-    {
-      "x": 5,
-      "z": 44,
-      "rotY": 0
-    },
-    {
-      "x": -10,
-      "z": 44,
-      "rotY": 0
-    },
-    {
-      "x": 10,
-      "z": 44,
-      "rotY": 0
-    },
-    {
-      "x": -15,
-      "z": 43,
-      "rotY": 0
-    },
-    {
-      "x": 15,
-      "z": 43,
-      "rotY": 0
-    },
-    {
-      "x": -24,
-      "z": 43,
-      "rotY": 0
-    },
-    {
-      "x": 24,
-      "z": 43,
-      "rotY": 0
-    },
-    {
-      "x": -39,
-      "z": 43,
-      "rotY": 0
-    }
-  ],
-  "enemySpawns": [
-    {
-      "x": 0,
-      "z": -44,
-      "rotY": 3.141592653589793
-    },
-    {
-      "x": -5,
-      "z": -44,
-      "rotY": 3.141592653589793
-    },
-    {
-      "x": 5,
-      "z": -44,
-      "rotY": 3.141592653589793
-    },
-    {
-      "x": -10,
-      "z": -44,
-      "rotY": 3.141592653589793
-    },
-    {
-      "x": 10,
-      "z": -44,
-      "rotY": 3.141592653589793
-    },
-    {
-      "x": -15,
-      "z": -43,
-      "rotY": 3.141592653589793
-    },
-    {
-      "x": 15,
-      "z": -43,
-      "rotY": 3.141592653589793
-    },
-    {
-      "x": -24,
-      "z": -43,
-      "rotY": 3.141592653589793
-    },
-    {
-      "x": 24,
-      "z": -43,
-      "rotY": 3.141592653589793
-    },
-    {
-      "x": 39,
-      "z": -43,
-      "rotY": 3.141592653589793
-    }
-  ],
   "buyBarriers": [
     {
       "team": "ally",
@@ -1606,6 +122,1631 @@
       "targetZ": 4.5,
       "peakHeight": 11,
       "color": "#22d3ee"
+    }
+  ],
+  "allySpawns": [
+    {
+      "x": 0,
+      "z": 44,
+      "rotY": 0
+    },
+    {
+      "x": -5,
+      "z": 44,
+      "rotY": 0
+    },
+    {
+      "x": 5,
+      "z": 44,
+      "rotY": 0
+    },
+    {
+      "x": -10,
+      "z": 44,
+      "rotY": 0
+    },
+    {
+      "x": 10,
+      "z": 44,
+      "rotY": 0
+    },
+    {
+      "x": -16,
+      "z": 43,
+      "rotY": 0
+    },
+    {
+      "x": 16,
+      "z": 43,
+      "rotY": 0
+    },
+    {
+      "x": -26,
+      "z": 43,
+      "rotY": 0
+    },
+    {
+      "x": 26,
+      "z": 43,
+      "rotY": 0
+    },
+    {
+      "x": 35,
+      "z": 43,
+      "rotY": 0
+    }
+  ],
+  "enemySpawns": [
+    {
+      "x": 0,
+      "z": -44,
+      "rotY": 3.141592653589793
+    },
+    {
+      "x": -5,
+      "z": -44,
+      "rotY": 3.141592653589793
+    },
+    {
+      "x": 5,
+      "z": -44,
+      "rotY": 3.141592653589793
+    },
+    {
+      "x": -10,
+      "z": -44,
+      "rotY": 3.141592653589793
+    },
+    {
+      "x": 10,
+      "z": -44,
+      "rotY": 3.141592653589793
+    },
+    {
+      "x": -16,
+      "z": -43,
+      "rotY": 3.141592653589793
+    },
+    {
+      "x": 16,
+      "z": -43,
+      "rotY": 3.141592653589793
+    },
+    {
+      "x": -26,
+      "z": -43,
+      "rotY": 3.141592653589793
+    },
+    {
+      "x": 26,
+      "z": -43,
+      "rotY": 3.141592653589793
+    },
+    {
+      "x": 35,
+      "z": -43,
+      "rotY": 3.141592653589793
+    }
+  ],
+  "ffaSpawns": [
+    {
+      "x": -30,
+      "z": 42,
+      "rotY": 0
+    },
+    {
+      "x": -14,
+      "z": 42,
+      "rotY": 0
+    },
+    {
+      "x": 0,
+      "z": 43,
+      "rotY": 0
+    },
+    {
+      "x": 18,
+      "z": 42,
+      "rotY": 0
+    },
+    {
+      "x": 35,
+      "z": 42,
+      "rotY": 0
+    },
+    {
+      "x": -30,
+      "z": -42,
+      "rotY": -3.14
+    },
+    {
+      "x": -14,
+      "z": -42,
+      "rotY": -3.14
+    },
+    {
+      "x": 0,
+      "z": -43,
+      "rotY": -3.14
+    },
+    {
+      "x": 18,
+      "z": -42,
+      "rotY": -3.14
+    },
+    {
+      "x": 35,
+      "z": -42,
+      "rotY": -3.14
+    },
+    {
+      "x": -41.2,
+      "z": 23.5,
+      "rotY": 0
+    },
+    {
+      "x": -41.2,
+      "z": -23.5,
+      "rotY": -3.14
+    },
+    {
+      "x": -11.5,
+      "z": 6,
+      "rotY": -1.09
+    },
+    {
+      "x": 11.5,
+      "z": -6,
+      "rotY": 2.05
+    },
+    {
+      "x": 11.5,
+      "z": 16.5,
+      "rotY": 0.83
+    },
+    {
+      "x": -11.5,
+      "z": -16.5,
+      "rotY": -2.31
+    },
+    {
+      "x": 30,
+      "z": 19.5,
+      "rotY": 0
+    },
+    {
+      "x": 40,
+      "z": 19.5,
+      "rotY": 0
+    },
+    {
+      "x": 30,
+      "z": -19.5,
+      "rotY": -3.14
+    },
+    {
+      "x": 40,
+      "z": -19.5,
+      "rotY": -3.14
+    }
+  ],
+  "laneWaypoints": {
+    "left": {
+      "ally": [
+        [
+          -32,
+          34
+        ],
+        [
+          -33,
+          26
+        ],
+        [
+          -41.2,
+          24
+        ],
+        [
+          -41.2,
+          11
+        ],
+        [
+          -39.6,
+          3.5
+        ],
+        [
+          -42.8,
+          -3.5
+        ],
+        [
+          -41.2,
+          -11
+        ],
+        [
+          -41.2,
+          -24
+        ],
+        [
+          -33,
+          -26
+        ],
+        [
+          -32,
+          -34
+        ]
+      ],
+      "enemy": [
+        [
+          -32,
+          -34
+        ],
+        [
+          -33,
+          -26
+        ],
+        [
+          -41.2,
+          -24
+        ],
+        [
+          -41.2,
+          -11
+        ],
+        [
+          -42.8,
+          -3.5
+        ],
+        [
+          -39.6,
+          3.5
+        ],
+        [
+          -41.2,
+          11
+        ],
+        [
+          -41.2,
+          24
+        ],
+        [
+          -33,
+          26
+        ],
+        [
+          -32,
+          34
+        ]
+      ]
+    },
+    "mid": {
+      "ally": [
+        [
+          12.5,
+          34
+        ],
+        [
+          8.5,
+          25
+        ],
+        [
+          6.5,
+          11
+        ],
+        [
+          5.5,
+          0
+        ],
+        [
+          -5.5,
+          0
+        ],
+        [
+          -6.5,
+          -11
+        ],
+        [
+          8.5,
+          -25
+        ],
+        [
+          12.5,
+          -34
+        ]
+      ],
+      "enemy": [
+        [
+          12.5,
+          -34
+        ],
+        [
+          8.5,
+          -25
+        ],
+        [
+          -6.5,
+          -11
+        ],
+        [
+          -5.5,
+          0
+        ],
+        [
+          5.5,
+          0
+        ],
+        [
+          6.5,
+          11
+        ],
+        [
+          8.5,
+          25
+        ],
+        [
+          12.5,
+          34
+        ]
+      ]
+    },
+    "right": {
+      "ally": [
+        [
+          35,
+          34
+        ],
+        [
+          35,
+          24.5
+        ],
+        [
+          30,
+          14
+        ],
+        [
+          30,
+          0
+        ],
+        [
+          30,
+          -14
+        ],
+        [
+          35,
+          -24.5
+        ],
+        [
+          35,
+          -34
+        ]
+      ],
+      "enemy": [
+        [
+          35,
+          -34
+        ],
+        [
+          35,
+          -24.5
+        ],
+        [
+          40,
+          -14
+        ],
+        [
+          40,
+          0
+        ],
+        [
+          40,
+          14
+        ],
+        [
+          35,
+          24.5
+        ],
+        [
+          35,
+          34
+        ]
+      ]
+    }
+  },
+  "objects": [
+    {
+      "type": "wall",
+      "x": 0,
+      "z": -48.5,
+      "w": 90,
+      "h": 5.8,
+      "d": 1,
+      "material": "backstop_dark",
+      "color": "#1e293b",
+      "pattern": "grid_tile",
+      "accentColor": "#0f172a",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 0,
+      "z": 48.5,
+      "w": 90,
+      "h": 5.8,
+      "d": 1,
+      "material": "backstop_dark",
+      "color": "#1e293b",
+      "pattern": "grid_tile",
+      "accentColor": "#0f172a",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": -44.5,
+      "z": 0,
+      "w": 1,
+      "h": 5.8,
+      "d": 96,
+      "material": "backstop_dark",
+      "color": "#1e293b",
+      "pattern": "grid_tile",
+      "accentColor": "#0f172a",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 44.5,
+      "z": 0,
+      "w": 1,
+      "h": 5.8,
+      "d": 96,
+      "material": "backstop_dark",
+      "color": "#1e293b",
+      "pattern": "grid_tile",
+      "accentColor": "#0f172a",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "pillar",
+      "x": 0,
+      "z": 0,
+      "w": 4.4,
+      "h": 4.4,
+      "d": 4.4,
+      "material": "steel_dark",
+      "color": "#334155",
+      "pattern": "stripe_band",
+      "accentColor": "#f59e0b",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": -37.6,
+      "z": 0,
+      "w": 1.6,
+      "h": 4.8,
+      "d": 28,
+      "material": "slate_wall",
+      "color": "#2d5a7b",
+      "pattern": "stripe_band",
+      "accentColor": "#38bdf8",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": -42.4,
+      "z": 3.5,
+      "w": 3.2,
+      "h": 4.6,
+      "d": 1.4,
+      "material": "bunker_concrete",
+      "color": "#1e293b",
+      "pattern": "stripe_hazard",
+      "accentColor": "#facc15",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": -40,
+      "z": -3.5,
+      "w": 3.2,
+      "h": 4.6,
+      "d": 1.4,
+      "material": "bunker_concrete",
+      "color": "#1e293b",
+      "pattern": "stripe_hazard",
+      "accentColor": "#facc15",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 27.2,
+      "z": 0,
+      "w": 2.4,
+      "h": 4.8,
+      "d": 1.6,
+      "material": "brick_wall",
+      "color": "#9a3412",
+      "pattern": "checker",
+      "accentColor": "#7c2d12",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 35,
+      "z": 0,
+      "w": 6.8,
+      "h": 4.8,
+      "d": 1.6,
+      "material": "brick_wall",
+      "color": "#9a3412",
+      "pattern": "checker",
+      "accentColor": "#7c2d12",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 42.8,
+      "z": 0,
+      "w": 2.4,
+      "h": 4.8,
+      "d": 1.6,
+      "material": "brick_wall",
+      "color": "#9a3412",
+      "pattern": "checker",
+      "accentColor": "#7c2d12",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 0.5,
+      "z": 29.25,
+      "w": 21,
+      "h": 4.8,
+      "d": 1.5,
+      "material": "bunker_concrete",
+      "color": "#334155",
+      "pattern": "stripe_band",
+      "accentColor": "#f97316",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 0.5,
+      "z": -29.25,
+      "w": 21,
+      "h": 4.8,
+      "d": 1.5,
+      "material": "bunker_concrete",
+      "color": "#334155",
+      "pattern": "stripe_band",
+      "accentColor": "#f97316",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "bunker",
+      "x": 12.5,
+      "z": 22,
+      "w": 3,
+      "h": 3,
+      "d": 2,
+      "material": "bunker_concrete",
+      "color": "#3f4e63",
+      "pattern": "checker",
+      "accentColor": "#2a3545",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "bunker",
+      "x": 12.5,
+      "z": -22,
+      "w": 3,
+      "h": 3,
+      "d": 2,
+      "material": "bunker_concrete",
+      "color": "#3f4e63",
+      "pattern": "checker",
+      "accentColor": "#2a3545",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": -39.9,
+      "z": 28.75,
+      "w": 8.2,
+      "h": 4.8,
+      "d": 1.5,
+      "material": "slate_wall",
+      "color": "#2d5a7b",
+      "pattern": "stripe_band",
+      "accentColor": "#38bdf8",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": -39.9,
+      "z": -28.75,
+      "w": 8.2,
+      "h": 4.8,
+      "d": 1.5,
+      "material": "slate_wall",
+      "color": "#2d5a7b",
+      "pattern": "stripe_band",
+      "accentColor": "#38bdf8",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": -37.6,
+      "z": 20.7,
+      "w": 1.6,
+      "h": 4.8,
+      "d": 6.6,
+      "material": "slate_wall",
+      "color": "#2d5a7b",
+      "pattern": "stripe_band",
+      "accentColor": "#38bdf8",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": -37.6,
+      "z": -20.7,
+      "w": 1.6,
+      "h": 4.8,
+      "d": 6.6,
+      "material": "slate_wall",
+      "color": "#2d5a7b",
+      "pattern": "stripe_band",
+      "accentColor": "#38bdf8",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": -25.4,
+      "z": 4,
+      "w": 22.8,
+      "h": 4.8,
+      "d": 8,
+      "material": "sandstone",
+      "color": "#b47448",
+      "pattern": "checker",
+      "accentColor": "#8f5834",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": -25.4,
+      "z": -4,
+      "w": 22.8,
+      "h": 4.8,
+      "d": 8,
+      "material": "sandstone",
+      "color": "#b47448",
+      "pattern": "checker",
+      "accentColor": "#8f5834",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": -33.4,
+      "z": 11.1,
+      "w": 6.8,
+      "h": 4.8,
+      "d": 6.2,
+      "material": "sandstone",
+      "color": "#b47448",
+      "pattern": "checker",
+      "accentColor": "#8f5834",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": -33.4,
+      "z": -11.1,
+      "w": 6.8,
+      "h": 4.8,
+      "d": 6.2,
+      "material": "sandstone",
+      "color": "#b47448",
+      "pattern": "checker",
+      "accentColor": "#8f5834",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": -20.4,
+      "z": 17.6,
+      "w": 12.8,
+      "h": 4.8,
+      "d": 12.8,
+      "material": "sandstone",
+      "color": "#b47448",
+      "pattern": "checker",
+      "accentColor": "#8f5834",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": -20.4,
+      "z": -17.6,
+      "w": 12.8,
+      "h": 4.8,
+      "d": 12.8,
+      "material": "sandstone",
+      "color": "#b47448",
+      "pattern": "checker",
+      "accentColor": "#8f5834",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": -31.8,
+      "z": 20.7,
+      "w": 10,
+      "h": 4.8,
+      "d": 6.6,
+      "material": "sandstone",
+      "color": "#b47448",
+      "pattern": "checker",
+      "accentColor": "#8f5834",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": -31.8,
+      "z": -20.7,
+      "w": 10,
+      "h": 4.8,
+      "d": 6.6,
+      "material": "sandstone",
+      "color": "#b47448",
+      "pattern": "checker",
+      "accentColor": "#8f5834",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -11,
+      "z": 22,
+      "w": 6,
+      "h": 2.8,
+      "d": 8,
+      "material": "cover_cyan",
+      "color": "#0369a1",
+      "pattern": "grid_tile",
+      "accentColor": "#0c4a6e",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -11,
+      "z": -22,
+      "w": 6,
+      "h": 2.8,
+      "d": 8,
+      "material": "cover_cyan",
+      "color": "#0369a1",
+      "pattern": "grid_tile",
+      "accentColor": "#0c4a6e",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": -11.9,
+      "z": 18.275,
+      "w": 4.2,
+      "h": 2,
+      "d": 0.55,
+      "y": 2.8,
+      "material": "steel_dark",
+      "color": "#1e293b",
+      "pattern": "stripe_hazard",
+      "accentColor": "#facc15"
+    },
+    {
+      "type": "wall",
+      "x": -11.9,
+      "z": -18.275,
+      "w": 4.2,
+      "h": 2,
+      "d": 0.55,
+      "y": 2.8,
+      "material": "steel_dark",
+      "color": "#1e293b",
+      "pattern": "stripe_hazard",
+      "accentColor": "#facc15"
+    },
+    {
+      "type": "wall",
+      "x": -8.275,
+      "z": 21,
+      "w": 0.55,
+      "h": 2,
+      "d": 6,
+      "y": 2.8,
+      "material": "steel_dark",
+      "color": "#1e293b",
+      "pattern": "stripe_hazard",
+      "accentColor": "#facc15"
+    },
+    {
+      "type": "wall",
+      "x": -8.275,
+      "z": -21,
+      "w": 0.55,
+      "h": 2,
+      "d": 6,
+      "y": 2.8,
+      "material": "steel_dark",
+      "color": "#1e293b",
+      "pattern": "stripe_hazard",
+      "accentColor": "#facc15"
+    },
+    {
+      "type": "platform",
+      "x": -12.2,
+      "z": 26.375,
+      "w": 3.6,
+      "h": 2.4,
+      "d": 0.75,
+      "material": "steel_dark",
+      "color": "#0369a1",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -12.2,
+      "z": -26.375,
+      "w": 3.6,
+      "h": 2.4,
+      "d": 0.75,
+      "material": "steel_dark",
+      "color": "#0369a1",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -12.2,
+      "z": 27.125,
+      "w": 3.6,
+      "h": 2,
+      "d": 0.75,
+      "material": "steel_dark",
+      "color": "#0284c7",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -12.2,
+      "z": -27.125,
+      "w": 3.6,
+      "h": 2,
+      "d": 0.75,
+      "material": "steel_dark",
+      "color": "#0284c7",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -12.2,
+      "z": 27.875,
+      "w": 3.6,
+      "h": 1.6,
+      "d": 0.75,
+      "material": "steel_dark",
+      "color": "#0369a1",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -12.2,
+      "z": -27.875,
+      "w": 3.6,
+      "h": 1.6,
+      "d": 0.75,
+      "material": "steel_dark",
+      "color": "#0369a1",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -12.2,
+      "z": 28.625,
+      "w": 3.6,
+      "h": 1.2,
+      "d": 0.75,
+      "material": "steel_dark",
+      "color": "#0284c7",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -12.2,
+      "z": -28.625,
+      "w": 3.6,
+      "h": 1.2,
+      "d": 0.75,
+      "material": "steel_dark",
+      "color": "#0284c7",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -12.2,
+      "z": 29.375,
+      "w": 3.6,
+      "h": 0.8,
+      "d": 0.75,
+      "material": "steel_dark",
+      "color": "#0369a1",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -12.2,
+      "z": -29.375,
+      "w": 3.6,
+      "h": 0.8,
+      "d": 0.75,
+      "material": "steel_dark",
+      "color": "#0369a1",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -12.2,
+      "z": 30.125,
+      "w": 3.6,
+      "h": 0.4,
+      "d": 0.75,
+      "material": "steel_dark",
+      "color": "#0284c7",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "platform",
+      "x": -12.2,
+      "z": -30.125,
+      "w": 3.6,
+      "h": 0.4,
+      "d": 0.75,
+      "material": "steel_dark",
+      "color": "#0284c7",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "crate",
+      "x": -7.9,
+      "z": 14.8,
+      "w": 2.6,
+      "h": 2.05,
+      "d": 2,
+      "material": "wood_crate",
+      "color": "#b45309",
+      "pattern": "grid_tile",
+      "accentColor": "#78350f"
+    },
+    {
+      "type": "crate",
+      "x": -7.9,
+      "z": -14.8,
+      "w": 2.6,
+      "h": 2.05,
+      "d": 2,
+      "material": "wood_crate",
+      "color": "#b45309",
+      "pattern": "grid_tile",
+      "accentColor": "#78350f"
+    },
+    {
+      "type": "crate",
+      "x": 6.8,
+      "z": 15.8,
+      "w": 2.6,
+      "h": 2.05,
+      "d": 2,
+      "material": "wood_crate",
+      "color": "#b45309",
+      "pattern": "grid_tile",
+      "accentColor": "#78350f"
+    },
+    {
+      "type": "crate",
+      "x": 6.8,
+      "z": -15.8,
+      "w": 2.6,
+      "h": 2.05,
+      "d": 2,
+      "material": "wood_crate",
+      "color": "#b45309",
+      "pattern": "grid_tile",
+      "accentColor": "#78350f"
+    },
+    {
+      "type": "crate",
+      "x": 0,
+      "z": 20.4,
+      "w": 4,
+      "h": 2.05,
+      "d": 1.8,
+      "material": "crate_amber",
+      "color": "#d97706",
+      "pattern": "grid_tile",
+      "accentColor": "#92400e"
+    },
+    {
+      "type": "crate",
+      "x": 0,
+      "z": -20.4,
+      "w": 4,
+      "h": 2.05,
+      "d": 1.8,
+      "material": "crate_amber",
+      "color": "#d97706",
+      "pattern": "grid_tile",
+      "accentColor": "#92400e"
+    },
+    {
+      "type": "wall",
+      "x": 20,
+      "z": 4,
+      "w": 12,
+      "h": 4.8,
+      "d": 8,
+      "material": "container_green",
+      "color": "#2f6f4e",
+      "pattern": "checker",
+      "accentColor": "#215239",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 20,
+      "z": -4,
+      "w": 12,
+      "h": 4.8,
+      "d": 8,
+      "material": "container_green",
+      "color": "#2f6f4e",
+      "pattern": "checker",
+      "accentColor": "#215239",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 23.8,
+      "z": 10.6,
+      "w": 4.4,
+      "h": 4.8,
+      "d": 5.2,
+      "material": "container_green",
+      "color": "#2f6f4e",
+      "pattern": "checker",
+      "accentColor": "#215239",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 23.8,
+      "z": -10.6,
+      "w": 4.4,
+      "h": 4.8,
+      "d": 5.2,
+      "material": "container_green",
+      "color": "#2f6f4e",
+      "pattern": "checker",
+      "accentColor": "#215239",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 16.2,
+      "z": 17.6,
+      "w": 4.4,
+      "h": 4.8,
+      "d": 12.8,
+      "material": "container_green",
+      "color": "#2f6f4e",
+      "pattern": "checker",
+      "accentColor": "#215239",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 16.2,
+      "z": -17.6,
+      "w": 4.4,
+      "h": 4.8,
+      "d": 12.8,
+      "material": "container_green",
+      "color": "#2f6f4e",
+      "pattern": "checker",
+      "accentColor": "#215239",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 22.2,
+      "z": 20.2,
+      "w": 7.6,
+      "h": 4.8,
+      "d": 7.6,
+      "material": "container_green",
+      "color": "#2f6f4e",
+      "pattern": "checker",
+      "accentColor": "#215239",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 22.2,
+      "z": -20.2,
+      "w": 7.6,
+      "h": 4.8,
+      "d": 7.6,
+      "material": "container_green",
+      "color": "#2f6f4e",
+      "pattern": "checker",
+      "accentColor": "#215239",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 29.25,
+      "z": 24.75,
+      "w": 6.5,
+      "h": 4.8,
+      "d": 1.5,
+      "material": "brick_wall",
+      "color": "#9a3412",
+      "pattern": "stripe_band",
+      "accentColor": "#facc15",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 29.25,
+      "z": -24.75,
+      "w": 6.5,
+      "h": 4.8,
+      "d": 1.5,
+      "material": "brick_wall",
+      "color": "#9a3412",
+      "pattern": "stripe_band",
+      "accentColor": "#facc15",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 40.75,
+      "z": 24.75,
+      "w": 6.5,
+      "h": 4.8,
+      "d": 1.5,
+      "material": "brick_wall",
+      "color": "#9a3412",
+      "pattern": "stripe_band",
+      "accentColor": "#facc15",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "wall",
+      "x": 40.75,
+      "z": -24.75,
+      "w": 6.5,
+      "h": 4.8,
+      "d": 1.5,
+      "material": "brick_wall",
+      "color": "#9a3412",
+      "pattern": "stripe_band",
+      "accentColor": "#facc15",
+      "topCap": "trim_orange"
+    },
+    {
+      "type": "crate",
+      "x": 35,
+      "z": 7.2,
+      "w": 3.2,
+      "h": 2.05,
+      "d": 2,
+      "material": "wood_crate",
+      "color": "#b45309",
+      "pattern": "grid_tile",
+      "accentColor": "#78350f"
+    },
+    {
+      "type": "crate",
+      "x": 35,
+      "z": -7.2,
+      "w": 3.2,
+      "h": 2.05,
+      "d": 2,
+      "material": "wood_crate",
+      "color": "#b45309",
+      "pattern": "grid_tile",
+      "accentColor": "#78350f"
+    },
+    {
+      "type": "crate",
+      "x": 27.4,
+      "z": 10.5,
+      "w": 2,
+      "h": 2.05,
+      "d": 2,
+      "material": "crate_amber",
+      "color": "#d97706",
+      "pattern": "grid_tile",
+      "accentColor": "#92400e"
+    },
+    {
+      "type": "crate",
+      "x": 27.4,
+      "z": -10.5,
+      "w": 2,
+      "h": 2.05,
+      "d": 2,
+      "material": "crate_amber",
+      "color": "#d97706",
+      "pattern": "grid_tile",
+      "accentColor": "#92400e"
+    },
+    {
+      "type": "crate",
+      "x": 42.6,
+      "z": 10.5,
+      "w": 2,
+      "h": 2.05,
+      "d": 2,
+      "material": "crate_amber",
+      "color": "#d97706",
+      "pattern": "grid_tile",
+      "accentColor": "#92400e"
+    },
+    {
+      "type": "crate",
+      "x": 42.6,
+      "z": -10.5,
+      "w": 2,
+      "h": 2.05,
+      "d": 2,
+      "material": "crate_amber",
+      "color": "#d97706",
+      "pattern": "grid_tile",
+      "accentColor": "#92400e"
+    },
+    {
+      "type": "sign",
+      "x": -40.2,
+      "y": 2.35,
+      "z": 29.55,
+      "w": 2.1,
+      "h": 1.05,
+      "d": 0.08,
+      "rotY": 0,
+      "signDirection": "right",
+      "signLabel": "HÀNH LANG",
+      "accentColor": "#38bdf8",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": -40.2,
+      "y": 2.35,
+      "z": 27.95,
+      "w": 2.1,
+      "h": 1.05,
+      "d": 0.08,
+      "rotY": 3.1416,
+      "signDirection": "left",
+      "signLabel": "RẼ TRÁI",
+      "accentColor": "#38bdf8",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": -40.2,
+      "y": 2.35,
+      "z": -29.55,
+      "w": 2.1,
+      "h": 1.05,
+      "d": 0.08,
+      "rotY": 3.1416,
+      "signDirection": "left",
+      "signLabel": "HÀNH LANG",
+      "accentColor": "#38bdf8",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": -40.2,
+      "y": 2.35,
+      "z": -27.95,
+      "w": 2.1,
+      "h": 1.05,
+      "d": 0.08,
+      "rotY": 0,
+      "signDirection": "right",
+      "signLabel": "RẼ PHẢI",
+      "accentColor": "#38bdf8",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": -42.4,
+      "y": 2.35,
+      "z": 4.25,
+      "w": 1.9,
+      "h": 0.95,
+      "d": 0.08,
+      "rotY": 0,
+      "signDirection": "right",
+      "signLabel": "LÁCH PHẢI",
+      "accentColor": "#facc15",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": -42.4,
+      "y": 2.35,
+      "z": 2.75,
+      "w": 1.9,
+      "h": 0.95,
+      "d": 0.08,
+      "rotY": 3.1416,
+      "signDirection": "left",
+      "signLabel": "LÁCH TRÁI",
+      "accentColor": "#facc15",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": -40,
+      "y": 2.35,
+      "z": -2.75,
+      "w": 1.9,
+      "h": 0.95,
+      "d": 0.08,
+      "rotY": 0,
+      "signDirection": "left",
+      "signLabel": "LÁCH TRÁI",
+      "accentColor": "#facc15",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": -40,
+      "y": 2.35,
+      "z": -4.25,
+      "w": 1.9,
+      "h": 0.95,
+      "d": 0.08,
+      "rotY": 3.1416,
+      "signDirection": "right",
+      "signLabel": "LÁCH PHẢI",
+      "accentColor": "#facc15",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": -29.95,
+      "y": 2.35,
+      "z": 9.6,
+      "w": 1.8,
+      "h": 0.9,
+      "d": 0.08,
+      "rotY": 1.5708,
+      "signDirection": "left",
+      "signLabel": "RẼ TRÁI",
+      "accentColor": "#f97316",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": -28.4,
+      "y": 2.35,
+      "z": 17.35,
+      "w": 1.8,
+      "h": 0.9,
+      "d": 0.08,
+      "rotY": 3.1416,
+      "signDirection": "right",
+      "signLabel": "RẼ PHẢI",
+      "accentColor": "#f97316",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": -26.85,
+      "y": 2.35,
+      "z": 15.8,
+      "w": 1.8,
+      "h": 0.9,
+      "d": 0.08,
+      "rotY": -1.5708,
+      "signDirection": "left",
+      "signLabel": "RA MID",
+      "accentColor": "#f97316",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": -29.95,
+      "y": 2.35,
+      "z": -9.6,
+      "w": 1.8,
+      "h": 0.9,
+      "d": 0.08,
+      "rotY": 1.5708,
+      "signDirection": "right",
+      "signLabel": "RẼ PHẢI",
+      "accentColor": "#f97316",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": -28.4,
+      "y": 2.35,
+      "z": -17.35,
+      "w": 1.8,
+      "h": 0.9,
+      "d": 0.08,
+      "rotY": 0,
+      "signDirection": "left",
+      "signLabel": "RẼ TRÁI",
+      "accentColor": "#f97316",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": -26.85,
+      "y": 2.35,
+      "z": -15.8,
+      "w": 1.8,
+      "h": 0.9,
+      "d": 0.08,
+      "rotY": -1.5708,
+      "signDirection": "right",
+      "signLabel": "RA MID",
+      "accentColor": "#f97316",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": 21.55,
+      "y": 2.35,
+      "z": 9.6,
+      "w": 1.8,
+      "h": 0.9,
+      "d": 0.08,
+      "rotY": -1.5708,
+      "signDirection": "right",
+      "signLabel": "RẼ PHẢI",
+      "accentColor": "#4ade80",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": 20,
+      "y": 2.35,
+      "z": 16.35,
+      "w": 1.8,
+      "h": 0.9,
+      "d": 0.08,
+      "rotY": 3.1416,
+      "signDirection": "left",
+      "signLabel": "RẼ TRÁI",
+      "accentColor": "#4ade80",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": 18.45,
+      "y": 2.35,
+      "z": 14.8,
+      "w": 1.8,
+      "h": 0.9,
+      "d": 0.08,
+      "rotY": 1.5708,
+      "signDirection": "right",
+      "signLabel": "RA MID",
+      "accentColor": "#4ade80",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": 21.55,
+      "y": 2.35,
+      "z": -9.6,
+      "w": 1.8,
+      "h": 0.9,
+      "d": 0.08,
+      "rotY": -1.5708,
+      "signDirection": "left",
+      "signLabel": "RẼ TRÁI",
+      "accentColor": "#4ade80",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": 20,
+      "y": 2.35,
+      "z": -16.35,
+      "w": 1.8,
+      "h": 0.9,
+      "d": 0.08,
+      "rotY": 0,
+      "signDirection": "right",
+      "signLabel": "RẼ PHẢI",
+      "accentColor": "#4ade80",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": 18.45,
+      "y": 2.35,
+      "z": -14.8,
+      "w": 1.8,
+      "h": 0.9,
+      "d": 0.08,
+      "rotY": 1.5708,
+      "signDirection": "left",
+      "signLabel": "RA MID",
+      "accentColor": "#4ade80",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": 0,
+      "y": 2.35,
+      "z": 30.05,
+      "w": 2.8,
+      "h": 1.15,
+      "d": 0.08,
+      "rotY": 0,
+      "signDirection": "both",
+      "signLabel": "BỆ CAO | MID",
+      "accentColor": "#facc15",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": 0,
+      "y": 2.35,
+      "z": -30.05,
+      "w": 2.8,
+      "h": 1.15,
+      "d": 0.08,
+      "rotY": 3.1416,
+      "signDirection": "both",
+      "signLabel": "MID | BỆ CAO",
+      "accentColor": "#facc15",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": 29.8,
+      "y": 2.35,
+      "z": 25.55,
+      "w": 2.2,
+      "h": 1.05,
+      "d": 0.08,
+      "rotY": 0,
+      "signDirection": "right",
+      "signLabel": "VÀO 2 CỬA",
+      "accentColor": "#facc15",
+      "collider": false
+    },
+    {
+      "type": "sign",
+      "x": 29.8,
+      "y": 2.35,
+      "z": -25.55,
+      "w": 2.2,
+      "h": 1.05,
+      "d": 0.08,
+      "rotY": 3.1416,
+      "signDirection": "left",
+      "signLabel": "VÀO 2 CỬA",
+      "accentColor": "#facc15",
+      "collider": false
     }
   ]
 }

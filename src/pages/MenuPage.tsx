@@ -39,7 +39,7 @@ const BATTLE_MODES: BattleModeOption[] = [
     icon: '⚔️',
     name: 'Sinh Tử',
     tag: 'ĐẤU ĐỘI 10v10 • SHOP',
-    desc: '5 Round × 2 phút • Khởi đầu $800, mua súng & giáp ở Shop [B], đấu chiến thuật 3 đường.',
+    desc: 'Chạm mốc 5 điểm thắng trước • Mỗi round 2 phút • Khởi đầu $800, mua súng & giáp ở Shop [B], đấu chiến thuật 3 đường.',
     accent: '#38bdf8'
   },
   {
@@ -382,10 +382,10 @@ export const MenuPage: React.FC<MenuPageProps> = ({
               <div className="control-settings-label">CHẤT LƯỢNG ĐỒ HỌA (TỐI ƯU FPS)</div>
               <div className="control-settings-desc">
                 {controlSettings.graphicsQuality === 'low'
-                  ? 'Thấp: Giữ viền sáng Outline & hiệu ứng sát thương, giảm tầm nhìn xa để đạt FPS tối đa.'
+                  ? 'Thấp: PixelRatio 1x, tắt khử răng cưa, tầm nhìn 135m, giảm vết đạn & tia lửa để đạt FPS tối đa.'
                   : controlSettings.graphicsQuality === 'medium'
-                  ? 'Trung bình: Cân bằng mượt mà (giới hạn PixelRatio 1.25x, bật Outline).'
-                  : 'Cao: Độ nét tối đa (PixelRatio lên tới 2x, hiệu ứng đầy đủ).'}
+                  ? 'Trung bình: Cân bằng (PixelRatio tối đa 1.25x, khử răng cưa MSAA 2x, tầm nhìn 185m).'
+                  : 'Cao: Độ nét tối đa (PixelRatio tối đa 2x, MSAA 4x, tầm nhìn 220m, hiệu ứng đầy đủ).'}
               </div>
             </div>
             <div className="control-mode-switch" role="group" aria-label="Chất lượng đồ họa">

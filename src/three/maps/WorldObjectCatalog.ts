@@ -1,5 +1,12 @@
 import * as THREE from 'three';
-import type { BoxCollider, MapObjectDef, TopCapStyle, WorldMaterialId } from './MapSchema';
+import type {
+  BoxCollider,
+  MapObjectDef,
+  SignDirection,
+  TopCapStyle,
+  WallPattern,
+  WorldMaterialId
+} from './MapSchema';
 
 interface MaterialPreset {
   color: number;
@@ -43,8 +50,220 @@ const DEFAULT_MATERIAL_BY_TYPE: Record<MapObjectDef['type'], WorldMaterialId> = 
   barrel: 'barrel_metal',
   container: 'container_blue',
   spray_wall: 'spray_board',
-  counter: 'counter_body'
+  counter: 'counter_body',
+  sign: 'steel_dark'
 };
+
+/**
+ * Căn lại UV của BoxGeometry theo kích thước thực (mét) để họa tiết caro/sọc lặp đều,
+ * không bị kéo giãn trên tường dài hay trụ hẹp.
+ */
+function applyWorldBoxUVs(
+  geo: THREE.BoxGeometry,
+  w: number,
+  h: number,
+  d: number,
+  tileMeters = 2.0
+): void {
+  const uv = geo.attributes.uv;
+  if (!uv) return;
+  // 6 mặt của Three.js BoxGeometry theo thứ tự: +X, -X, +Y, -Y, +Z, -Z (mỗi mặt 4 đỉnh)
+  const faceDims: Array<[number, number]> = [
+    [d, h],
+    [d, h],
+    [w, d],
+    [w, d],
+    [w, h],
+    [w, h]
+  ];
+  for (let f = 0; f < 6; f++) {
+    const [fw, fh] = faceDims[f];
+    const uScale = Math.max(0.5, fw / tileMeters);
+    const vScale = Math.max(0.5, fh / tileMeters);
+    const base = f * 4;
+    for (let i = 0; i < 4; i++) {
+      uv.setXY(base + i, uv.getX(base + i) * uScale, uv.getY(base + i) * vScale);
+    }
+  }
+  uv.needsUpdate = true;
+}
+
+function createPatternTexture(
+  pattern: Exclude<WallPattern, 'none'>,
+  baseHex: string,
+  accentHex?: string
+): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const baseColor = new THREE.Color(baseHex);
+  const darker = baseColor.clone().multiplyScalar(0.76);
+  const lighter = baseColor.clone().lerp(new THREE.Color('#ffffff'), 0.2);
+
+  ctx.fillStyle = `#${baseColor.getHexString()}`;
+  ctx.fillRect(0, 0, size, size);
+
+  if (pattern === 'checker') {
+    const alt = accentHex ?? `#${darker.getHexString()}`;
+    const cell = size / 2;
+    ctx.fillStyle = alt;
+    ctx.fillRect(0, 0, cell, cell);
+    ctx.fillRect(cell, cell, cell, cell);
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.38)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, cell - 2, cell - 2);
+    ctx.strokeRect(cell + 1, 1, cell - 2, cell - 2);
+    ctx.strokeRect(1, cell + 1, cell - 2, cell - 2);
+    ctx.strokeRect(cell + 1, cell + 1, cell - 2, cell - 2);
+  } else if (pattern === 'stripe_hazard') {
+    ctx.fillStyle = accentHex ?? '#facc15';
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#1e293b';
+    const stripeW = 24;
+    for (let offset = -size; offset < size * 2; offset += stripeW * 2) {
+      ctx.beginPath();
+      ctx.moveTo(offset, 0);
+      ctx.lineTo(offset + stripeW, 0);
+      ctx.lineTo(offset + stripeW - size, size);
+      ctx.lineTo(offset - size, size);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.5)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(1.5, 1.5, size - 3, size - 3);
+  } else if (pattern === 'stripe_band') {
+    ctx.fillStyle = `#${lighter.getHexString()}`;
+    ctx.fillRect(0, 0, size, size * 0.42);
+    ctx.fillStyle = accentHex ?? '#f59e0b';
+    ctx.fillRect(0, size * 0.42, size, size * 0.16);
+    ctx.fillStyle = `#${darker.getHexString()}`;
+    ctx.fillRect(0, size * 0.58, size, size * 0.42);
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.25)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(size / 2, 0);
+    ctx.lineTo(size / 2, size);
+    ctx.moveTo(0, size * 0.42);
+    ctx.lineTo(size, size * 0.42);
+    ctx.moveTo(0, size * 0.58);
+    ctx.lineTo(size, size * 0.58);
+    ctx.stroke();
+  } else if (pattern === 'grid_tile') {
+    const cell = size / 2;
+    ctx.fillStyle = `#${lighter.getHexString()}`;
+    ctx.fillRect(0, 0, cell, cell);
+    ctx.fillRect(cell, cell, cell, cell);
+    ctx.strokeStyle = accentHex ?? 'rgba(15, 23, 42, 0.45)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(1.5, 1.5, cell - 3, cell - 3);
+    ctx.strokeRect(cell + 1.5, 1.5, cell - 3, cell - 3);
+    ctx.strokeRect(1.5, cell + 1.5, cell - 3, cell - 3);
+    ctx.strokeRect(cell + 1.5, cell + 1.5, cell - 3, cell - 3);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 2;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createSignTexture(
+  direction: SignDirection,
+  label: string,
+  accentHex = '#facc15'
+): THREE.CanvasTexture {
+  const w = 256;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(0.5, 0.5);
+  const vw = 512;
+  const vh = 256;
+
+  // Nền bảng tối + viền vàng/cam nổi bật
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, vw, vh);
+
+  // Dải sọc cảnh báo nhỏ ở 2 mép trên/dưới
+  ctx.fillStyle = accentHex;
+  ctx.fillRect(0, 0, vw, 16);
+  ctx.fillRect(0, vh - 16, vw, 16);
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 10;
+  ctx.strokeRect(10, 10, vw - 20, vh - 20);
+
+  // Vẽ mũi tên vector sắc nét
+  ctx.fillStyle = accentHex;
+  const drawArrowLeft = (cx: number, cy: number, len: number) => {
+    ctx.beginPath();
+    ctx.moveTo(cx - len / 2, cy);
+    ctx.lineTo(cx - len / 2 + 54, cy - 46);
+    ctx.lineTo(cx - len / 2 + 54, cy - 18);
+    ctx.lineTo(cx + len / 2, cy - 18);
+    ctx.lineTo(cx + len / 2, cy + 18);
+    ctx.lineTo(cx - len / 2 + 54, cy + 18);
+    ctx.lineTo(cx - len / 2 + 54, cy + 46);
+    ctx.closePath();
+    ctx.fill();
+  };
+  const drawArrowRight = (cx: number, cy: number, len: number) => {
+    ctx.beginPath();
+    ctx.moveTo(cx + len / 2, cy);
+    ctx.lineTo(cx + len / 2 - 54, cy - 46);
+    ctx.lineTo(cx + len / 2 - 54, cy - 18);
+    ctx.lineTo(cx - len / 2, cy - 18);
+    ctx.lineTo(cx - len / 2, cy + 18);
+    ctx.lineTo(cx + len / 2 - 54, cy + 18);
+    ctx.lineTo(cx + len / 2 - 54, cy + 46);
+    ctx.closePath();
+    ctx.fill();
+  };
+  const drawArrowUp = (cx: number, cy: number) => {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 48);
+    ctx.lineTo(cx + 52, cy + 6);
+    ctx.lineTo(cx + 20, cy + 6);
+    ctx.lineTo(cx + 20, cy + 48);
+    ctx.lineTo(cx - 20, cy + 48);
+    ctx.lineTo(cx - 20, cy + 6);
+    ctx.lineTo(cx - 52, cy + 6);
+    ctx.closePath();
+    ctx.fill();
+  };
+
+  if (direction === 'left') {
+    drawArrowLeft(vw / 2, 98, 220);
+  } else if (direction === 'right') {
+    drawArrowRight(vw / 2, 98, 220);
+  } else if (direction === 'both') {
+    drawArrowLeft(vw * 0.28, 98, 160);
+    drawArrowRight(vw * 0.72, 98, 160);
+  } else {
+    drawArrowUp(vw / 2, 98);
+  }
+
+  // Nhãn chữ trắng to rõ bên dưới
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 46px "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, vw / 2, 198);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 2;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 /**
  * Thư viện vật thể & vật liệu dựng sẵn của lõi game (giống bộ prefab/texture cốt lõi của CS 1.6).
@@ -52,19 +271,55 @@ const DEFAULT_MATERIAL_BY_TYPE: Record<MapObjectDef['type'], WorldMaterialId> = 
  * và tái sử dụng material cache theo từng map để tránh tốn bộ nhớ GPU.
  */
 export class WorldObjectCatalog {
-  private materialCache = new Map<string, THREE.MeshStandardMaterial>();
+  private materialCache = new Map<string, THREE.Material>();
+  private textureCache = new Map<string, THREE.Texture>();
 
-  public getMaterial(id: WorldMaterialId, colorOverride?: string): THREE.MeshStandardMaterial {
-    const key = colorOverride ? `${id}:${colorOverride.toLowerCase()}` : id;
+  public getMaterial(
+    id: WorldMaterialId,
+    colorOverride?: string,
+    pattern?: WallPattern,
+    accentColor?: string
+  ): THREE.MeshStandardMaterial {
+    const activePattern = pattern && pattern !== 'none' ? pattern : 'none';
+    const key = `${id}:${(colorOverride ?? '').toLowerCase()}:${activePattern}:${(accentColor ?? '').toLowerCase()}`;
     const cached = this.materialCache.get(key);
-    if (cached) return cached;
+    if (cached && cached instanceof THREE.MeshStandardMaterial) return cached;
 
     const preset = MATERIAL_PRESETS[id] ?? MATERIAL_PRESETS.slate_wall;
+    const baseColor = colorOverride ? new THREE.Color(colorOverride) : new THREE.Color(preset.color);
+
+    let map: THREE.Texture | undefined;
+    if (activePattern !== 'none') {
+      const texKey = `pat:${activePattern}:${baseColor.getHexString()}:${(accentColor ?? '').toLowerCase()}`;
+      map = this.textureCache.get(texKey);
+      if (!map) {
+        map = createPatternTexture(activePattern, `#${baseColor.getHexString()}`, accentColor);
+        this.textureCache.set(texKey, map);
+      }
+    }
+
     const mat = new THREE.MeshStandardMaterial({
-      color: colorOverride ? new THREE.Color(colorOverride) : preset.color,
+      color: map ? 0xffffff : baseColor,
+      map,
       roughness: preset.roughness,
       metalness: preset.metalness ?? 0
     });
+    this.materialCache.set(key, mat);
+    return mat;
+  }
+
+  private getSignMaterial(
+    direction: SignDirection,
+    label: string,
+    accentColor?: string
+  ): THREE.MeshBasicMaterial {
+    const key = `sign:${direction}:${label}:${(accentColor ?? '').toLowerCase()}`;
+    const cached = this.materialCache.get(key);
+    if (cached && cached instanceof THREE.MeshBasicMaterial) return cached;
+
+    const tex = createSignTexture(direction, label, accentColor ?? '#facc15');
+    this.textureCache.set(key, tex);
+    const mat = new THREE.MeshBasicMaterial({ map: tex });
     this.materialCache.set(key, mat);
     return mat;
   }
@@ -76,7 +331,7 @@ export class WorldObjectCatalog {
   ): void {
     const baseY = def.y ?? 0;
     const matId = def.material ?? DEFAULT_MATERIAL_BY_TYPE[def.type];
-    const mainMat = this.getMaterial(matId, def.color);
+    const mainMat = this.getMaterial(matId, def.color, def.pattern, def.accentColor);
     const castShadow = def.castShadow ?? true;
     const receiveShadow = def.receiveShadow ?? false;
     const rotY = def.rotY ?? 0;
@@ -116,7 +371,25 @@ export class WorldObjectCatalog {
     };
     const objTagId = `${def.type}:${def.x}:${def.z}:${def.w}:${def.d}`;
 
-    if (def.type === 'barrel') {
+    if (def.type === 'sign') {
+      // Biển chỉ hướng gắn tường (mặt trước hướng +Z khi rotY = 0; không tạo collider mặc định)
+      const dir: SignDirection = def.signDirection ?? 'right';
+      const defaultLabel =
+        dir === 'left' ? 'RẼ TRÁI' : dir === 'right' ? 'RẼ PHẢI' : dir === 'both' ? 'TRÁI / PHẢI' : 'ĐI THẲNG';
+      const label = def.signLabel ?? defaultLabel;
+      const sideMat = this.getMaterial('steel_dark');
+      const frontMat = this.getSignMaterial(dir, label, def.accentColor ?? def.color);
+      const thickness = Math.max(0.06, def.d);
+      const geo = new THREE.BoxGeometry(def.w, def.h, thickness);
+      // Mặt index 4 của BoxGeometry là +Z (mặt trước)
+      const mesh = new THREE.Mesh(geo, [sideMat, sideMat, sideMat, sideMat, frontMat, sideMat]);
+      mesh.position.set(def.x, baseY + def.h / 2, def.z);
+      mesh.rotation.y = rotY;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      tagWallMesh(mesh, objTagId, true);
+      targetGroup.add(mesh);
+    } else if (def.type === 'barrel') {
       const radius = Math.max(0.25, Math.min(def.w, def.d) * 0.5);
       const mesh = new THREE.Mesh(
         new THREE.CylinderGeometry(radius, radius, def.h, 12),
@@ -247,7 +520,12 @@ export class WorldObjectCatalog {
       containerGroup.add(topFrame, botFrame);
       targetGroup.add(containerGroup);
     } else {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), mainMat);
+      const boxGeo = new THREE.BoxGeometry(def.w, def.h, def.d);
+      if (def.pattern && def.pattern !== 'none') {
+        const tileMeters = def.pattern === 'stripe_band' ? Math.max(2.4, def.h) : 2.0;
+        applyWorldBoxUVs(boxGeo, def.w, def.h, def.d, tileMeters);
+      }
+      const mesh = new THREE.Mesh(boxGeo, mainMat);
       mesh.position.set(def.x, baseY + def.h / 2, def.z);
       mesh.rotation.y = rotY;
       mesh.castShadow = castShadow;
@@ -275,7 +553,8 @@ export class WorldObjectCatalog {
       }
     }
 
-    if (def.collider !== false) {
+    const hasCollider = def.collider ?? def.type !== 'sign';
+    if (hasCollider) {
       if (def.type === 'ice_block' && Math.abs(rotY) < 1e-4) {
         // Khối băng bát giác vát 4 góc: tách thành 2 hộp chữ thập + 1 hộp trung tâm để không tạo góc vuông tàng hình ở 4 mép vát
         const bevel = Math.min(def.w / 2, def.d / 2) * 0.24;
@@ -327,5 +606,7 @@ export class WorldObjectCatalog {
   public dispose(): void {
     this.materialCache.forEach((mat) => mat.dispose());
     this.materialCache.clear();
+    this.textureCache.forEach((tex) => tex.dispose());
+    this.textureCache.clear();
   }
 }

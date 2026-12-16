@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { BotDifficulty } from '../../state/controlSettingsStore';
-import { createClothMaterial, disposeGroupResources, makeBoxMesh } from '../character/materials';
+import { createClothMaterial, disposeGroupResources } from '../character/materials';
 import {
   computeBackwardFallQuaternion,
   CORPSE_LIFETIME_SEC,
@@ -27,6 +27,22 @@ import {
 
 export type BotTeam = 'ally' | 'enemy';
 export type BotTacticalRole = 'mid_duelist' | 'ambush' | 'lurker' | 'patrol';
+
+function markShared<T extends THREE.BufferGeometry>(geo: T): T {
+  geo.userData.shared = true;
+  return geo;
+}
+
+// Dùng chung 1 bộ BufferGeometry tĩnh cho cả 19 bot (giảm 19x VRAM & tăng tốc raycast, không ảnh hưởng AI riêng từng bot)
+const SHARED_BOT_GEOS = {
+  leg: markShared(new THREE.CylinderGeometry(0.165, 0.145, 1.12, 10)),
+  stomach: markShared(new THREE.CylinderGeometry(0.34, 0.31, 0.46, 12)),
+  chest: markShared(new THREE.CylinderGeometry(0.36, 0.34, 0.64, 12)),
+  armR: markShared(new THREE.CylinderGeometry(0.125, 0.115, 0.72, 10).rotateX(Math.PI / 2)),
+  armL: markShared(new THREE.CylinderGeometry(0.125, 0.115, 0.74, 10).rotateX(Math.PI / 2)),
+  head: markShared(new THREE.SphereGeometry(0.24, 12, 10)),
+  eye: markShared(new THREE.SphereGeometry(0.036, 6, 5))
+};
 
 export interface CombatActorView {
   id: string;
@@ -222,41 +238,44 @@ export class CombatBot {
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
 
     this.leftLegPivot.position.set(-0.21, 1.12, 0);
-    const legL = this.createZoneMesh(0.30, 1.12, 0.32, 'leg');
+    const legL = this.createSharedZoneMesh(SHARED_BOT_GEOS.leg, 'leg');
     legL.position.set(0, -0.56, 0);
     this.leftLegPivot.add(legL);
 
     this.rightLegPivot.position.set(0.21, 1.12, 0);
-    const legR = this.createZoneMesh(0.30, 1.12, 0.32, 'leg');
+    const legR = this.createSharedZoneMesh(SHARED_BOT_GEOS.leg, 'leg');
     legR.position.set(0, -0.56, 0);
     this.rightLegPivot.add(legR);
 
-    const stomach = this.createZoneMesh(0.78, 0.46, 0.44, 'stomach');
+    const stomach = this.createSharedZoneMesh(SHARED_BOT_GEOS.stomach, 'stomach');
+    stomach.scale.set(1.15, 1, 0.8);
     stomach.position.set(0, 1.35, 0);
 
-    const chest = this.createZoneMesh(0.86, 0.64, 0.50, 'chest');
+    const chest = this.createSharedZoneMesh(SHARED_BOT_GEOS.chest, 'chest');
+    chest.scale.set(1.18, 1, 0.8);
     chest.position.set(0, 1.90, 0);
 
-    const armR = this.createZoneMesh(0.23, 0.23, 0.72, 'arm');
+    const armR = this.createSharedZoneMesh(SHARED_BOT_GEOS.armR, 'arm');
     armR.position.set(-0.46, 1.84, 0.30);
 
-    const armL = this.createZoneMesh(0.23, 0.23, 0.74, 'arm');
+    const armL = this.createSharedZoneMesh(SHARED_BOT_GEOS.armL, 'arm');
     armL.position.set(0.30, 1.82, 0.36);
     armL.rotation.y = -0.52;
 
     this.weaponBuild = buildWeaponPart(this.weaponId);
     this.attachWeaponMesh(this.weaponBuild);
 
-    const head = this.createZoneMesh(0.38, 0.38, 0.38, 'head');
-    head.position.set(0, 2.43, 0);
+    // Đầu hình cầu (bán kính 0.24 -> hitbox tròn đều từ mọi góc bắn)
+    const head = this.createSharedZoneMesh(SHARED_BOT_GEOS.head, 'head');
+    head.position.set(0, 2.45, 0);
 
-    const eyeL = makeBoxMesh(0.06, 0.06, 0.03, eyeMat, false, false);
-    eyeL.position.set(-0.085, 2.45, 0.20);
+    const eyeL = new THREE.Mesh(SHARED_BOT_GEOS.eye, eyeMat);
+    eyeL.position.set(-0.085, 2.47, 0.22);
     eyeL.userData.hitboxZone = 'head';
     eyeL.userData.combatBot = this;
 
-    const eyeR = makeBoxMesh(0.06, 0.06, 0.03, eyeMat, false, false);
-    eyeR.position.set(0.085, 2.45, 0.20);
+    const eyeR = new THREE.Mesh(SHARED_BOT_GEOS.eye, eyeMat);
+    eyeR.position.set(0.085, 2.47, 0.22);
     eyeR.userData.hitboxZone = 'head';
     eyeR.userData.combatBot = this;
 
@@ -274,7 +293,7 @@ export class CombatBot {
     this.group.add(this.leftLegPivot, this.rightLegPivot, this.upperBodyGroup);
 
     // Khởi tạo Round 1 với đúng $800 giống người chơi
-    this.buyForRound();
+    this.buyForRound({ allowSniper: false, roundNumber: 1, isMatchPoint: false });
     const initCfg = WEAPON_CONFIGS[this.weaponId];
     this.ammoInMag = initCfg.magazineSize;
     this.reserveAmmo = Math.max(0, initCfg.totalMagazines - 1) * initCfg.magazineSize;
@@ -316,9 +335,20 @@ export class CombatBot {
   }
 
   /**
-   * Bot tự mua trang bị đầu mỗi round dựa trên số tiền thực có ($800 ở Round 1).
+   * Kịch bản mua đồ kinh tế chuẩn (KHÔNG random) cho Bot:
+   * - Round 1 ($800 - Pistol): chia cố định Glock + giáp nhẹ / Classic + giáp nhẹ / Eagle.
+   * - Match Point (1 trong 2 phe chạm 4 điểm): dồn toàn lực mua đồ mạnh nhất có thể (không eco).
+   * - Round thường:
+   *   + Full Buy (>= $3400): mua Rifle (Vandal/Phantom) + Giáp nặng $1000; tối đa 2 bot sniper mỗi phe mua AWP khi >= $4900.
+   *   + Half Buy ($2800–$3399): bot thường mua Phantom + Giáp nhẹ; bot sniper (>= $2900) mua Scout + Giáp nặng.
+   *   + Eco (< $2800): giữ lại tối thiểu $1500 (cộng $1900 tiền thua = $3400 Full Buy round sau),
+   *     chỉ trích phần dư mua Glock / Giáp nhẹ rồi cầm lục tiết kiệm.
    */
-  public buyForRound(): void {
+  public buyForRound(options?: {
+    allowSniper?: boolean;
+    roundNumber?: number;
+    isMatchPoint?: boolean;
+  }): void {
     if (this.awpOnlyMode) {
       this.primaryWeapon = 'operator';
       this.maxArmor = 50;
@@ -329,44 +359,139 @@ export class CombatBot {
       this.reserveAmmo = Math.max(0, opCfg.totalMagazines - 1) * opCfg.magazineSize;
       return;
     }
-    if (!this.primaryWeapon) {
-      if (this.creds >= WEAPON_CONFIGS.operator.price && Math.random() < 0.22) {
-        this.creds -= WEAPON_CONFIGS.operator.price;
-        this.primaryWeapon = 'operator';
-      } else if (this.creds >= WEAPON_CONFIGS.vandal.price) {
-        const choice: WeaponId = Math.random() < 0.55 ? 'vandal' : 'phantom';
-        this.creds -= WEAPON_CONFIGS[choice].price;
-        this.primaryWeapon = choice;
-      } else if (this.creds >= WEAPON_CONFIGS.odin.price && Math.random() < 0.25) {
-        this.creds -= WEAPON_CONFIGS.odin.price;
-        this.primaryWeapon = 'odin';
-      } else if (this.creds >= WEAPON_CONFIGS.scout.price && Math.random() < 0.45) {
-        this.creds -= WEAPON_CONFIGS.scout.price;
-        this.primaryWeapon = 'scout';
-      } else if (this.creds >= WEAPON_CONFIGS.spectre.price) {
-        this.creds -= WEAPON_CONFIGS.spectre.price;
-        this.primaryWeapon = 'spectre';
-      }
-    }
 
-    if (this.creds >= 1000 && this.armor < 50) {
-      this.creds -= 1000;
-      this.maxArmor = 50;
-      this.armor = 50;
-    } else if (this.creds >= 400 && this.armor < 25) {
-      const roll = Math.random();
-      if (this.primaryWeapon || roll < 0.55) {
-        this.creds -= 400;
+    const allowSniper = options?.allowSniper ?? false;
+    const roundNumber = options?.roundNumber ?? 1;
+    const isMatchPoint = options?.isMatchPoint ?? false;
+
+    const LIGHT_ARMOR_COST = 400;
+    const HEAVY_ARMOR_COST = 1000;
+    const ECO_SAVE_FLOOR = 1500; // $1500 + $1900 (thưởng thua) = $3400 -> đảm bảo Full Buy round sau
+
+    const buyHeavyArmorIfPossible = () => {
+      if (this.armor < 50 && this.creds >= HEAVY_ARMOR_COST) {
+        this.creds -= HEAVY_ARMOR_COST;
+        this.maxArmor = 50;
+        this.armor = 50;
+      }
+    };
+    const buyLightArmorIfNeeded = () => {
+      if (this.armor < 25 && this.creds >= LIGHT_ARMOR_COST) {
+        this.creds -= LIGHT_ARMOR_COST;
         this.maxArmor = 25;
         this.armor = 25;
       }
-    }
+    };
 
-    if (!this.primaryWeapon && this.sidearmWeapon === 'classic') {
-      if (this.creds >= WEAPON_CONFIGS.eagle.price && Math.random() < 0.45) {
+    // 1. Round 1 ($800 Pistol Round) - kịch bản cố định theo vai trò bot
+    if (roundNumber === 1 && !this.primaryWeapon) {
+      const role = this.staggerIndex % 6;
+      if (role === 0 && this.creds >= WEAPON_CONFIGS.eagle.price) {
         this.creds -= WEAPON_CONFIGS.eagle.price;
         this.sidearmWeapon = 'eagle';
-      } else if (this.creds >= WEAPON_CONFIGS.glock.price && Math.random() < 0.55) {
+      } else if (role <= 3 && this.creds >= WEAPON_CONFIGS.glock.price + LIGHT_ARMOR_COST) {
+        this.creds -= WEAPON_CONFIGS.glock.price;
+        this.sidearmWeapon = 'glock';
+        buyLightArmorIfNeeded();
+      } else {
+        // Classic + Giáp nhẹ, để dành $400 cho round 2
+        buyLightArmorIfNeeded();
+      }
+      this.setWeapon(this.sidearmWeapon);
+      return;
+    }
+
+    // 2. Nếu bot sống sót từ round trước và đã có súng chính -> giữ súng, chỉ nạp thêm giáp
+    if (this.primaryWeapon) {
+      buyHeavyArmorIfPossible();
+      buyLightArmorIfNeeded();
+      this.setWeapon(this.primaryWeapon);
+      return;
+    }
+
+    // 3. Match Point (round quyết định) -> Force Buy toàn lực, không tiết kiệm
+    if (isMatchPoint) {
+      if (allowSniper && this.creds >= WEAPON_CONFIGS.operator.price + LIGHT_ARMOR_COST) {
+        this.creds -= WEAPON_CONFIGS.operator.price;
+        this.primaryWeapon = 'operator';
+      } else if (this.creds >= WEAPON_CONFIGS.vandal.price + HEAVY_ARMOR_COST) {
+        this.creds -= WEAPON_CONFIGS.vandal.price;
+        this.primaryWeapon = 'vandal';
+      } else if (this.creds >= WEAPON_CONFIGS.phantom.price + LIGHT_ARMOR_COST) {
+        this.creds -= WEAPON_CONFIGS.phantom.price;
+        this.primaryWeapon = 'phantom';
+      } else if (allowSniper && this.creds >= WEAPON_CONFIGS.scout.price + LIGHT_ARMOR_COST) {
+        this.creds -= WEAPON_CONFIGS.scout.price;
+        this.primaryWeapon = 'scout';
+      } else if (this.creds >= WEAPON_CONFIGS.spectre.price + LIGHT_ARMOR_COST) {
+        this.creds -= WEAPON_CONFIGS.spectre.price;
+        this.primaryWeapon = 'spectre';
+      }
+
+      buyHeavyArmorIfPossible();
+      buyLightArmorIfNeeded();
+
+      if (!this.primaryWeapon && this.sidearmWeapon === 'classic') {
+        if (this.creds >= WEAPON_CONFIGS.eagle.price) {
+          this.creds -= WEAPON_CONFIGS.eagle.price;
+          this.sidearmWeapon = 'eagle';
+        } else if (this.creds >= WEAPON_CONFIGS.glock.price) {
+          this.creds -= WEAPON_CONFIGS.glock.price;
+          this.sidearmWeapon = 'glock';
+        }
+      }
+      this.setWeapon(this.primaryWeapon ?? this.sidearmWeapon);
+      return;
+    }
+
+    // 4. Round thường — phân tầng kinh tế rõ ràng: Full Buy / Half Buy / Eco
+    if (this.creds >= 3400) {
+      // FULL BUY (súng mạnh + giáp mạnh)
+      if (allowSniper && this.creds >= WEAPON_CONFIGS.operator.price + LIGHT_ARMOR_COST) {
+        this.creds -= WEAPON_CONFIGS.operator.price;
+        this.primaryWeapon = 'operator';
+      } else if (
+        this.staggerIndex % 5 === 4 &&
+        this.creds >= WEAPON_CONFIGS.odin.price + HEAVY_ARMOR_COST
+      ) {
+        this.creds -= WEAPON_CONFIGS.odin.price;
+        this.primaryWeapon = 'odin';
+      } else if (this.creds >= WEAPON_CONFIGS.vandal.price + HEAVY_ARMOR_COST) {
+        // Đủ $3900+: luân phiên cố định Vandal / Phantom kèm Giáp nặng
+        const rifle: WeaponId = this.staggerIndex % 2 === 0 ? 'vandal' : 'phantom';
+        this.creds -= WEAPON_CONFIGS[rifle].price;
+        this.primaryWeapon = rifle;
+      } else {
+        // $3400–$3899: Phantom ($2400) + Giáp nặng ($1000)
+        this.creds -= WEAPON_CONFIGS.phantom.price;
+        this.primaryWeapon = 'phantom';
+      }
+      buyHeavyArmorIfPossible();
+      buyLightArmorIfNeeded();
+    } else if (this.creds >= 2800) {
+      // HALF BUY ($2800–$3399)
+      if (allowSniper && this.creds >= WEAPON_CONFIGS.scout.price + HEAVY_ARMOR_COST) {
+        // Tối đa 2 bot sniper: mua Scout ($1900) + Giáp nặng ($1000)
+        this.creds -= WEAPON_CONFIGS.scout.price;
+        this.primaryWeapon = 'scout';
+        buyHeavyArmorIfPossible();
+      } else {
+        // Bot thường: Phantom ($2400) + Giáp nhẹ ($400)
+        this.creds -= WEAPON_CONFIGS.phantom.price;
+        this.primaryWeapon = 'phantom';
+        buyLightArmorIfNeeded();
+      }
+    } else {
+      // ECO ROUND (< $2800): để dành ít nhất $1500 cho round sau Full Buy ($3400+)
+      // Chỉ dùng phần dư trên $1500 để mua Glock ($400) và/hoặc Giáp nhẹ ($400)
+      let ecoBudget = Math.max(0, this.creds - ECO_SAVE_FLOOR);
+      if (this.armor < 25 && ecoBudget >= LIGHT_ARMOR_COST) {
+        this.creds -= LIGHT_ARMOR_COST;
+        ecoBudget -= LIGHT_ARMOR_COST;
+        this.maxArmor = 25;
+        this.armor = 25;
+      }
+      if (this.sidearmWeapon === 'classic' && ecoBudget >= WEAPON_CONFIGS.glock.price) {
         this.creds -= WEAPON_CONFIGS.glock.price;
         this.sidearmWeapon = 'glock';
       }
@@ -375,9 +500,10 @@ export class CombatBot {
     this.setWeapon(this.primaryWeapon ?? this.sidearmWeapon);
   }
 
-  private createZoneMesh(w: number, h: number, d: number, zone: HitboxZone): THREE.Mesh {
-    // Tắt castShadow trên 19 bot để giữ 60fps ổn định
-    const mesh = makeBoxMesh(w, h, d, this.zoneMaterials[zone], false, false);
+  private createSharedZoneMesh(geo: THREE.BufferGeometry, zone: HitboxZone): THREE.Mesh {
+    const mesh = new THREE.Mesh(geo, this.zoneMaterials[zone]);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
     mesh.userData.hitboxZone = zone;
     mesh.userData.combatBot = this;
     return mesh;
@@ -454,7 +580,13 @@ export class CombatBot {
     }
   }
 
-  public resetForRound(x: number, z: number, rotY: number, lane?: LaneId): void {
+  public resetForRound(
+    x: number,
+    z: number,
+    rotY: number,
+    lane?: LaneId,
+    buyOptions?: { allowSniper?: boolean; roundNumber?: number; isMatchPoint?: boolean }
+  ): void {
     const survived = this.state === 'ALIVE';
     if (!survived) {
       this.primaryWeapon = null;
@@ -528,7 +660,7 @@ export class CombatBot {
     this.underFireTimer = 0;
     this.fireCooldown = 0.35 + Math.random() * 0.45;
     this.setLane(lane ?? this.assignedLane, false);
-    this.buyForRound();
+    this.buyForRound(buyOptions);
     const resetCfg = WEAPON_CONFIGS[this.weaponId];
     this.ammoInMag = resetCfg.magazineSize;
     this.reserveAmmo = Math.max(0, resetCfg.totalMagazines - 1) * resetCfg.magazineSize;

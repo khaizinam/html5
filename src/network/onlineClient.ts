@@ -20,6 +20,12 @@ export interface OnlinePlayerStat {
   reachedAtMs: number;
 }
 
+export interface OnlineSpawnPoint {
+  x: number;
+  z: number;
+  rotY: number;
+}
+
 export interface PublicRoomState {
   exists: boolean;
   id: string | null;
@@ -33,6 +39,7 @@ export interface PublicRoomState {
   endReason: string;
   slots: RoomSlot[];
   stats: Record<string, OnlinePlayerStat>;
+  spawns?: Record<string, OnlineSpawnPoint>;
 }
 
 export interface RemotePlayerSyncState {
@@ -58,9 +65,9 @@ export interface OnlineSnapshot {
 }
 
 export type OnlineGameEvent =
-  | { type: 'game_started'; room: PublicRoomState }
+  | { type: 'game_started'; room: PublicRoomState; spawn?: OnlineSpawnPoint }
   | { type: 'round_end'; room: PublicRoomState }
-  | { type: 'round_reset'; room: PublicRoomState }
+  | { type: 'round_reset'; room: PublicRoomState; spawn?: OnlineSpawnPoint }
   | { type: 'player_state'; clientId: string; state: RemotePlayerSyncState }
   | {
       type: 'player_fire';
@@ -112,6 +119,7 @@ export type OnlineGameEvent =
   | {
       type: 'player_respawn';
       gunGameGlobalLevel: number;
+      spawn?: OnlineSpawnPoint;
     }
   | {
       type: 'player_killed';
@@ -245,8 +253,9 @@ class OnlineClient {
         this.emitState({ error: String(msg.message ?? 'Lỗi kết nối server.') });
       } else if (type === 'game_started' || type === 'round_end' || type === 'round_reset') {
         const room = (msg.room as PublicRoomState) ?? this.snapshot.room;
+        const spawn = msg.spawn as OnlineSpawnPoint | undefined;
         this.emitState({ room, error: null });
-        this.emitGameEvent({ type, room } as OnlineGameEvent);
+        this.emitGameEvent({ type, room, ...(spawn ? { spawn } : {}) } as OnlineGameEvent);
       } else if (
         type === 'player_state' ||
         type === 'player_fire' ||

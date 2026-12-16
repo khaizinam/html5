@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { createClothMaterial, disposeGroupResources, makeBoxMesh } from '../materials';
+import {
+  createClothMaterial,
+  disposeGroupResources,
+  makeBoxMesh,
+  makeCylinderMesh
+} from '../materials';
 import type { PantsBuild, PantsStyleId } from '../types';
 
 /**
@@ -29,41 +34,43 @@ export function buildPantsPart(
 
   function populateLeg(target: THREE.Group, sideSign: -1 | 1) {
     if (style === 'shorts') {
-      const shortLeg = makeBoxMesh(0.32, 0.36, 0.34, pantsMat);
+      const shortLeg = makeCylinderMesh(0.165, 0.16, 0.36, pantsMat, 12);
       shortLeg.position.y = -0.18;
       target.add(shortLeg);
     } else if (style === 'jeans') {
-      const legCloth = makeBoxMesh(0.31, 0.70, 0.33, pantsMat);
+      const legCloth = makeCylinderMesh(0.16, 0.145, 0.70, pantsMat, 12);
       legCloth.position.y = -0.35;
-      const cuff = makeBoxMesh(0.32, 0.08, 0.34, trimMat);
+      const cuff = makeCylinderMesh(0.152, 0.152, 0.08, trimMat, 12);
       cuff.position.y = -0.66;
       target.add(legCloth, cuff);
     } else if (style === 'cargo') {
-      const legCloth = makeBoxMesh(0.32, 0.70, 0.34, pantsMat);
+      const legCloth = makeCylinderMesh(0.165, 0.15, 0.70, pantsMat, 12);
       legCloth.position.y = -0.35;
-      const pocket = makeBoxMesh(0.08, 0.22, 0.22, trimMat);
-      pocket.position.set(sideSign * 0.17, -0.34, 0);
+      const pocket = makeBoxMesh(0.06, 0.22, 0.18, trimMat);
+      pocket.position.set(sideSign * 0.16, -0.34, 0);
       target.add(legCloth, pocket);
     } else if (style === 'trackpants') {
-      const legCloth = makeBoxMesh(0.31, 0.70, 0.33, pantsMat);
+      const legCloth = makeCylinderMesh(0.16, 0.145, 0.70, pantsMat, 12);
       legCloth.position.y = -0.35;
-      const stripe = makeBoxMesh(0.04, 0.68, 0.10, soleMat);
-      stripe.position.set(sideSign * 0.16, -0.35, 0);
+      const stripe = makeBoxMesh(0.04, 0.68, 0.08, soleMat);
+      stripe.position.set(sideSign * 0.155, -0.35, 0);
       target.add(legCloth, stripe);
     } else if (style === 'greaves') {
-      const thigh = makeBoxMesh(0.31, 0.35, 0.33, pantsMat);
+      const thigh = makeCylinderMesh(0.16, 0.15, 0.35, pantsMat, 12);
       thigh.position.y = -0.175;
-      const shinPlate = makeBoxMesh(0.34, 0.36, 0.36, trimMat);
+      const shinPlate = makeCylinderMesh(0.172, 0.158, 0.36, trimMat, 12);
       shinPlate.position.y = -0.53;
-      const kneeGuard = makeBoxMesh(0.24, 0.14, 0.08, soleMat);
-      kneeGuard.position.set(0, -0.36, -0.19);
+      const kneeGuard = makeBoxMesh(0.18, 0.14, 0.07, soleMat);
+      kneeGuard.position.set(0, -0.36, -0.17);
       target.add(thigh, shinPlate, kneeGuard);
     }
 
-    // Giày hướng mũi về -Z (phía trước)
-    const shoeUpper = makeBoxMesh(0.32, 0.13, 0.38, shoeMat);
+    // Giày bo tròn hướng mũi về -Z (phía trước)
+    const shoeUpper = makeCylinderMesh(0.15, 0.16, 0.13, shoeMat, 12);
+    shoeUpper.scale.set(1.0, 1.0, 1.25);
     shoeUpper.position.set(0, -0.765, -0.03);
-    const shoeSole = makeBoxMesh(0.33, 0.04, 0.39, soleMat);
+    const shoeSole = makeCylinderMesh(0.16, 0.165, 0.04, soleMat, 12);
+    shoeSole.scale.set(1.0, 1.0, 1.28);
     shoeSole.position.set(0, -0.84, -0.03);
 
     target.add(shoeUpper, shoeSole);

@@ -14,6 +14,41 @@ export function makeBoxMesh(
   return mesh;
 }
 
+export function makeSphereMesh(
+  radius: number,
+  material: THREE.Material,
+  widthSegments = 16,
+  heightSegments = 12,
+  castShadow = true,
+  receiveShadow = false
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(radius, widthSegments, heightSegments),
+    material
+  );
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = receiveShadow;
+  return mesh;
+}
+
+export function makeCylinderMesh(
+  radiusTop: number,
+  radiusBottom: number,
+  height: number,
+  material: THREE.Material,
+  radialSegments = 14,
+  castShadow = true,
+  receiveShadow = false
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(radiusTop, radiusBottom, height, radialSegments),
+    material
+  );
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = receiveShadow;
+  return mesh;
+}
+
 export function createClothMaterial(
   color: string,
   options?: { roughness?: number; metalness?: number }
@@ -31,7 +66,7 @@ export function disposeGroupResources(root: THREE.Object3D): void {
 
   root.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
-      if (obj.geometry) geometries.add(obj.geometry);
+      if (obj.geometry && !obj.geometry.userData?.shared) geometries.add(obj.geometry);
       if (Array.isArray(obj.material)) {
         obj.material.forEach((m) => materials.add(m));
       } else if (obj.material) {

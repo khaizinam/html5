@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { createClothMaterial, disposeGroupResources, makeBoxMesh } from '../character/materials';
+import {
+  createClothMaterial,
+  disposeGroupResources,
+  makeCylinderMesh,
+  makeSphereMesh
+} from '../character/materials';
 import {
   computeBackwardFallQuaternion,
   CORPSE_LIFETIME_SEC,
@@ -99,29 +104,34 @@ export class DummyTarget {
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
 
     this.leftLegPivot.position.set(-0.21, 1.12, 0);
-    const legL = this.createZoneMesh(0.30, 1.12, 0.32, 'leg');
+    const legL = this.createZoneCylinder(0.165, 0.145, 1.12, 'leg', 12);
     legL.position.set(0, -0.56, 0);
     this.leftLegPivot.add(legL);
 
     this.rightLegPivot.position.set(0.21, 1.12, 0);
-    const legR = this.createZoneMesh(0.30, 1.12, 0.32, 'leg');
+    const legR = this.createZoneCylinder(0.165, 0.145, 1.12, 'leg', 12);
     legR.position.set(0, -0.56, 0);
     this.rightLegPivot.add(legR);
 
-    const stomach = this.createZoneMesh(0.78, 0.46, 0.44, 'stomach');
+    const stomach = this.createZoneCylinder(0.34, 0.31, 0.46, 'stomach', 16);
+    stomach.scale.set(1.15, 1, 0.8);
     stomach.position.set(0, 1.35, 0);
 
-    // Áo giáp nặng bọc ngực
-    const chest = this.createZoneMesh(0.86, 0.64, 0.50, 'chest');
+    // Áo giáp nặng bọc ngực dạng khối trụ
+    const chest = this.createZoneCylinder(0.36, 0.34, 0.64, 'chest', 16);
+    chest.scale.set(1.18, 1, 0.8);
     chest.position.set(0, 1.90, 0);
 
-    const armorPlate = this.createZoneMesh(0.60, 0.44, 0.54, 'chest');
+    const armorPlate = this.createZoneCylinder(0.38, 0.36, 0.44, 'chest', 16);
+    armorPlate.scale.set(1.16, 1, 0.84);
     armorPlate.position.set(0, 1.92, 0);
 
-    const armR = this.createZoneMesh(0.23, 0.23, 0.72, 'arm');
+    const armR = this.createZoneCylinder(0.125, 0.115, 0.72, 'arm', 12);
+    armR.geometry.rotateX(Math.PI / 2);
     armR.position.set(-0.46, 1.84, 0.30);
 
-    const armL = this.createZoneMesh(0.23, 0.23, 0.74, 'arm');
+    const armL = this.createZoneCylinder(0.125, 0.115, 0.74, 'arm', 12);
+    armL.geometry.rotateX(Math.PI / 2);
     armL.position.set(0.30, 1.82, 0.36);
     armL.rotation.y = -0.52;
 
@@ -131,17 +141,17 @@ export class DummyTarget {
     this.weaponBuild.group.rotation.y = Math.PI;
     this.weaponBuild.group.position.set(-0.24, 1.84, 0.44);
 
-    // Đầu thu nhỏ (0.38 x 0.38 x 0.38)
-    const head = this.createZoneMesh(0.38, 0.38, 0.38, 'head');
-    head.position.set(0, 2.43, 0);
+    // Đầu hình cầu (bán kính 0.24 -> hitbox tròn đều từ mọi góc bắn)
+    const head = this.createZoneSphere(0.24, 'head', 16, 12);
+    head.position.set(0, 2.45, 0);
 
-    const eyeL = makeBoxMesh(0.06, 0.06, 0.03, eyeMat, false, false);
-    eyeL.position.set(-0.085, 2.45, 0.20);
+    const eyeL = makeSphereMesh(0.036, eyeMat, 8, 6, false, false);
+    eyeL.position.set(-0.085, 2.47, 0.22);
     eyeL.userData.hitboxZone = 'head';
     eyeL.userData.dummyTarget = this;
 
-    const eyeR = makeBoxMesh(0.06, 0.06, 0.03, eyeMat, false, false);
-    eyeR.position.set(0.085, 2.45, 0.20);
+    const eyeR = makeSphereMesh(0.036, eyeMat, 8, 6, false, false);
+    eyeR.position.set(0.085, 2.47, 0.22);
     eyeR.userData.hitboxZone = 'head';
     eyeR.userData.dummyTarget = this;
 
@@ -160,8 +170,34 @@ export class DummyTarget {
     );
   }
 
-  private createZoneMesh(w: number, h: number, d: number, zone: HitboxZone): THREE.Mesh {
-    const mesh = makeBoxMesh(w, h, d, this.zoneMaterials[zone], true, false);
+  private createZoneSphere(
+    radius: number,
+    zone: HitboxZone,
+    widthSegments = 16,
+    heightSegments = 12
+  ): THREE.Mesh {
+    const mesh = makeSphereMesh(radius, this.zoneMaterials[zone], widthSegments, heightSegments, true, false);
+    mesh.userData.hitboxZone = zone;
+    mesh.userData.dummyTarget = this;
+    return mesh;
+  }
+
+  private createZoneCylinder(
+    radiusTop: number,
+    radiusBottom: number,
+    height: number,
+    zone: HitboxZone,
+    radialSegments = 14
+  ): THREE.Mesh {
+    const mesh = makeCylinderMesh(
+      radiusTop,
+      radiusBottom,
+      height,
+      this.zoneMaterials[zone],
+      radialSegments,
+      true,
+      false
+    );
     mesh.userData.hitboxZone = zone;
     mesh.userData.dummyTarget = this;
     return mesh;

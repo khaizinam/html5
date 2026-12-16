@@ -17,8 +17,8 @@
       "name": "🏗️ Construction",
       "mode": "gungame",
       "file": "de_construction.map.json",
-      "tag": "CÔNG TRƯỜNG MÊ CUNG • MỌI CHẾ ĐỘ",
-      "description": "Đấu trường công trường xám tối (88m × 96m): trung tâm rộng cho AWP/súng trường kê góc & 4 góc là 4 mê cung nhỏ cận chiến.",
+      "tag": "CÔNG TRƯỜNG 3 LÀN CHIẾN THUẬT • MỌI CHẾ ĐỘ",
+      "description": "Đấu trường công trường 3 làn chuẩn FPS (88m × 96m): hành lang hẹp có tường chắn giữa, Mid đọ xa kèm bệ cao & làn 2 cửa cân bằng góc bắn.",
       "meta": "Hỗ trợ đủ 3 chế độ: Sinh Tử • Tăng Tiến • Đấu Súng Nhắm AWP",
       "accentColor": "#f59e0b",
       "sizeLabel": "88m × 96m"
