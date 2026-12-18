@@ -2,11 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ScoreboardOverlay } from '../components/ScoreboardOverlay';
 import { ShopModal } from '../components/ShopModal';
-import { TouchControlsOverlay } from '../components/TouchControlsOverlay';
 import {
   clampSensitivity,
   type BotDifficulty,
-  type ControlMode,
   type ControlSettings,
   type GraphicsQuality
 } from '../state/controlSettingsStore';
@@ -22,6 +20,7 @@ import {
 import type { CharacterAppearance } from '../three/character/types';
 import { loadMapById } from '../three/maps/MapLoader';
 import type { MapDefinition } from '../three/maps/MapSchema';
+import { prepareBakedMap } from '../three/maps/StaticMapBatcher';
 import { WEAPON_CONFIGS, WEAPON_SLOT_LABELS } from '../three/weapons/weaponConfigs';
 
 interface ArenaPageProps {
@@ -82,7 +81,6 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
   const isPointerLockedRef = useRef(false);
   const isShopOpenRef = useRef(false);
   const isPauseOpenRef = useRef(false);
-  const controlModeRef = useRef<ControlMode>(controlSettings.controlMode);
   const matchPhaseRef = useRef(mode === 'match' ? 'BUY_PHASE' : 'PLAYING');
   const [isPointerLocked, setIsPointerLocked] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -94,7 +92,6 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
   const [isPauseOpen, setIsPauseOpen] = useState(false);
   const [isTabScoreboardHeld, setIsTabScoreboardHeld] = useState(false);
   const [isScoreboardPinned, setIsScoreboardPinned] = useState(false);
-  const isTouchMode = controlSettings.controlMode === 'touch_joystick';
   const showScoreboard =
     (isTabScoreboardHeld || isScoreboardPinned) &&
     !isShopOpen &&
@@ -216,17 +213,24 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
       if (!customMap) {
         setMapLoadError('Chưa có file map tùy chỉnh nào được nạp. Hãy chọn file .map.json từ Menu.');
       } else {
-        setLoadedMap(customMap);
+        prepareBakedMap(customMap).then(() => {
+          if (!cancelled) setLoadedMap(customMap);
+        });
       }
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
 
     loadMapById(targetMapId)
-      .then((mapDef) => {
+      .then(async (mapDef) => {
         if (cancelled) return;
         const effectiveDef: MapDefinition = queryModeOverride
           ? { ...mapDef, mode: queryModeOverride }
           : mapDef;
+        // Gộp toàn bộ mesh tĩnh của map và lưu cache vào session trước khi khởi tạo ván đấu
+        await prepareBakedMap(effectiveDef);
+        if (cancelled) return;
         setLoadedMap(effectiveDef);
       })
       .catch((err: unknown) => {
@@ -288,7 +292,6 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
   }, [appearance]);
 
   useEffect(() => {
-    controlModeRef.current = controlSettings.controlMode;
     engineRef.current?.setCameraSensitivity(controlSettings.cameraSensitivity);
     engineRef.current?.setBotDifficulty(controlSettings.botDifficulty);
     engineRef.current?.setGraphicsQuality(controlSettings.graphicsQuality);
@@ -310,30 +313,6 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
       ...controlSettings,
       botDifficulty: difficulty
     });
-  };
-
-  const handleSelectControlMode = (nextMode: ControlMode) => {
-    if (nextMode === controlSettings.controlMode) return;
-    cameraPointerId.current = null;
-    if (nextMode === 'touch_joystick') {
-      if (document.pointerLockElement === viewportRef.current) {
-        intentionalUnlockRef.current = true;
-        document.exitPointerLock?.();
-      }
-      engineRef.current?.setFiring(false);
-    } else {
-      engineRef.current?.resetTouchInputs();
-    }
-    onChangeControlSettings({
-      ...controlSettings,
-      controlMode: nextMode
-    });
-  };
-
-  const handleToggleControlMode = () => {
-    handleSelectControlMode(
-      controlSettings.controlMode === 'touch_joystick' ? 'keyboard_mouse' : 'touch_joystick'
-    );
   };
 
   const handleSensitivityChange = (value: number) => {
@@ -401,7 +380,6 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
   };
 
   const requestLock = () => {
-    if (controlModeRef.current === 'touch_joystick') return;
     const vp = viewportRef.current;
     if (!vp) return;
 
@@ -453,9 +431,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
   const resumeFromPause = () => {
     engineRef.current?.setPauseMenuOpen(false);
     setIsPauseOpen(false);
-    if (controlModeRef.current === 'keyboard_mouse') {
-      requestLock();
-    }
+    requestLock();
   };
 
   const openShop = () => {
@@ -473,7 +449,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
   const closeShop = () => {
     engineRef.current?.setShopOpen(false);
     setIsShopOpen(false);
-    if (wasLockedBeforeShopRef.current && controlModeRef.current === 'keyboard_mouse') {
+    if (wasLockedBeforeShopRef.current) {
       wasLockedBeforeShopRef.current = false;
       requestLock();
     } else {
@@ -708,13 +684,12 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
     };
 
     const handleGlobalMouseUp = (e: MouseEvent) => {
-      if (e.button === 0 && controlModeRef.current === 'keyboard_mouse') {
+      if (e.button === 0) {
         engineRef.current?.setFiring(false);
       }
     };
 
     const handleLockedMouseDown = (e: MouseEvent) => {
-      if (controlModeRef.current !== 'keyboard_mouse') return;
       if (document.pointerLockElement !== viewportRef.current) return;
       if (isShopOpenRef.current || matchPhaseRef.current === 'MATCH_END') return;
       if (e.button === 0) {
@@ -749,22 +724,6 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
   const handleViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (isShopOpen || isPauseOpen || telemetry.matchPhase === 'MATCH_END') return;
 
-    if (controlModeRef.current === 'touch_joystick') {
-      if (e.button === 2) {
-        e.preventDefault();
-        return;
-      }
-      if (cameraPointerId.current !== null) return;
-      cameraPointerId.current = e.pointerId;
-      lastPointer.current = { x: e.clientX, y: e.clientY };
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        // Ignore if pointer capture is unavailable
-      }
-      return;
-    }
-
     const isLocked = document.pointerLockElement === viewportRef.current;
 
     if (e.button === 2) {
@@ -795,7 +754,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
   };
 
   const handleViewportPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button === 0 && controlModeRef.current === 'keyboard_mouse') {
+    if (e.button === 0) {
       engineRef.current?.setFiring(false);
     }
     if (cameraPointerId.current !== e.pointerId) return;
@@ -1073,12 +1032,12 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
             🗺️ {loadedMap.name}
           </span>
         )}
-        {!isTouchMode && !isPointerLocked && !isShopOpen && !isPauseOpen && (
+        {!isPointerLocked && !isShopOpen && !isPauseOpen && (
           <span style={{ fontSize: 12, opacity: 0.72 }}>Chuột phải: Khóa chuột</span>
         )}
       </div>
 
-      {/* TRÊN PHẢI: Chuyển nhanh chế độ Phím+Chuột / Cảm ứng Joystick & Mở Cài đặt */}
+      {/* TRÊN PHẢI: Toàn màn hình & Mở Cài đặt */}
       {!isShopOpen && telemetry.matchPhase !== 'MATCH_END' && (
         <div
           className="hud-soft-text"
@@ -1110,14 +1069,6 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
                 ? '🛡️ Đã khóa Ctrl+W'
                 : '⛶ Thoát Fullscreen'
               : '⛶ Fullscreen (Khóa Ctrl+W)'}
-          </button>
-          <button
-            type="button"
-            className={`hud-link-btn hud-mode-pill ${isTouchMode ? 'touch-active' : ''}`}
-            title="Chuyển đổi giữa Phím + Chuột và Cảm ứng Joystick"
-            onClick={handleToggleControlMode}
-          >
-            {isTouchMode ? '🕹️ Joystick' : '⌨️ Phím+Chuột'}
           </button>
           <button
             type="button"
@@ -1299,7 +1250,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
       )}
 
       {/* DƯỚI TRÁI: Máu & Giáp tối giản màu nhẹ (Chế độ Phím + Chuột) */}
-      {!isTouchMode && telemetry.playerAlive && (
+      {telemetry.playerAlive && (
         <div
           className="hud-soft-text"
           style={{
@@ -1376,8 +1327,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
       )}
 
       {/* Thông báo nhặt / đổi súng dưới đất khi đứng gần vũ khí rơi */}
-      {!isTouchMode &&
-        telemetry.playerAlive &&
+      {telemetry.playerAlive &&
         telemetry.nearbyPickup &&
         !isShopOpen &&
         !isPauseOpen && (
@@ -1393,7 +1343,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
         )}
 
       {/* DƯỚI PHẢI: Số tiền kế bên Số đạn / Băng đạn & Thanh 6 ô trang bị (1..6) */}
-      {!isTouchMode && telemetry.playerAlive && (
+      {telemetry.playerAlive && (
         <div
           className="hud-soft-text"
           style={{
@@ -1483,29 +1433,6 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
         </div>
       )}
 
-      {/* BỘ ĐIỀU KHIỂN CẢM ỨNG JOYSTICK (Cho cả Desktop & Tablet cảm ứng) */}
-      {isTouchMode &&
-        telemetry.playerAlive &&
-        !isShopOpen &&
-        !isPauseOpen &&
-        (telemetry.matchPhase === 'PLAYING' || telemetry.matchPhase === 'BUY_PHASE') && (
-          <TouchControlsOverlay
-            telemetry={telemetry}
-            onJoystickChange={(x, y) => engineRef.current?.setJoystickInput(x, y)}
-            onFireChange={(active) => engineRef.current?.setFiring(active)}
-            onRotateCamera={(dx, dy) => engineRef.current?.rotateCameraByDelta(dx, dy)}
-            onSecondaryAction={() => engineRef.current?.triggerSecondaryAction()}
-            onJump={() => engineRef.current?.tryJump()}
-            onReload={() => engineRef.current?.reloadWeapon()}
-            onToggleCrouch={() => engineRef.current?.toggleTouchCrouch()}
-            onToggleWalk={() => engineRef.current?.toggleTouchWalk()}
-            onEquipSlot={(slot) => engineRef.current?.equipSlot(slot)}
-            onDropWeapon={() => engineRef.current?.dropActiveWeapon()}
-            onPickupWeapon={() => engineRef.current?.pickupNearbyWeapon()}
-            onToggleViewMode={() => engineRef.current?.toggleViewMode()}
-          />
-        )}
-
       {/* GÓC TRÁI BÊN TRÊN: Dòng Kill Feed chạy khi có người hạ gục địch */}
       {loadedMap && telemetry.killFeed.length > 0 && !isShopOpen && !isPauseOpen && (
         <div className="killfeed-container">
@@ -1591,7 +1518,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
             <div className="center-countdown-label">CHUẨN BỊ • MỞ CỔNG SAU</div>
             <div className="center-countdown-num buy">{telemetry.buyTimeLeftSec}</div>
             <div className="center-countdown-sub">
-              {isTouchMode ? 'Chạm [Shop] để mua súng' : 'Bấm [B] mở Shop mua súng'}
+              Bấm [B] mở Shop mua súng
             </div>
             <button
               type="button"
@@ -1673,7 +1600,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
               <span>
                 Đang xem: <b style={{ color: '#7dd3fc' }}>{telemetry.spectatingBotName}</b> (
                 {telemetry.spectatingBotHp} Máu | {telemetry.spectatingBotArmor} Giáp)
-                {!isTouchMode && ' • Click hoặc A/D để đổi'}
+                {' • Click hoặc A/D để đổi'}
               </span>
               <button
                 type="button"
@@ -1913,33 +1840,10 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
               >
                 CÀI ĐẶT &amp; TẠM DỪNG
               </div>
-              <div style={{ fontSize: 20, fontWeight: 900, marginTop: 4 }}>Chế Độ Điều Khiển</div>
-            </div>
-
-            <div className="settings-mode-grid">
-              <button
-                type="button"
-                className={`settings-mode-card ${!isTouchMode ? 'active' : ''}`}
-                onClick={() => handleSelectControlMode('keyboard_mouse')}
-              >
-                <div className="settings-mode-icon">⌨️</div>
-                <div className="settings-mode-title">Phím + Chuột</div>
-                <div className="settings-mode-sub">
-                  WASD di chuyển • Chuột phải khóa tâm/nhắm • Trái bắn
-                </div>
-              </button>
-
-              <button
-                type="button"
-                className={`settings-mode-card ${isTouchMode ? 'active' : ''}`}
-                onClick={() => handleSelectControlMode('touch_joystick')}
-              >
-                <div className="settings-mode-icon">🕹️</div>
-                <div className="settings-mode-title">Cảm ứng Joystick</div>
-                <div className="settings-mode-sub">
-                  Joystick ảo &amp; nút bắn/nhắm trên màn hình (Desktop &amp; Tablet)
-                </div>
-              </button>
+              <div style={{ fontSize: 20, fontWeight: 900, marginTop: 4 }}>Cài Đặt Trận Đấu</div>
+              <div style={{ fontSize: 12, opacity: 0.72, marginTop: 4 }}>
+                Phím + Chuột: WASD di chuyển • Chuột phải khóa tâm/nhắm • Chuột trái bắn
+              </div>
             </div>
 
             <div className="settings-slider-box">

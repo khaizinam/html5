@@ -51,7 +51,7 @@ export class CharacterModel {
   public readonly leftLegPivot = new THREE.Group();
   public readonly rightLegPivot = new THREE.Group();
 
-  private skinMaterials: THREE.MeshStandardMaterial[] = [];
+  private skinMaterials: THREE.MeshLambertMaterial[] = [];
   private baseBodyGroup = new THREE.Group();
 
   private headBuild: HeadBuild;

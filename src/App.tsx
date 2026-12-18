@@ -100,6 +100,7 @@ export const App: React.FC = () => {
           path="/"
           element={
             <MenuPage
+              appearance={appearance}
               controlSettings={controlSettings}
               onChangeControlSettings={handleControlSettingsChange}
             />

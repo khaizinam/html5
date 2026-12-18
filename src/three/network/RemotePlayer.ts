@@ -144,6 +144,19 @@ export class RemotePlayer {
     });
   }
 
+  private currentLod = 0;
+
+  /**
+   * Ẩn mô hình súng nhiều chi tiết khi người chơi ở xa (> 40m) để giảm draw call,
+   * vẫn giữ nguyên toàn bộ hitbox thân/đầu để bắn chính xác.
+   */
+  public updateLod(distSq: number): void {
+    const nextLod = distSq > 1600 ? 1 : 0; // 40m^2
+    if (nextLod === this.currentLod) return;
+    this.currentLod = nextLod;
+    this.model.weaponMount.visible = nextLod === 0;
+  }
+
   public dispose(): void {
     this.model.dispose();
   }

@@ -44,6 +44,21 @@ const SHARED_BOT_GEOS = {
   eye: markShared(new THREE.SphereGeometry(0.036, 6, 5))
 };
 
+const SHARED_BOT_EYE_MAT = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+SHARED_BOT_EYE_MAT.userData.shared = true;
+
+/** Chiều cao bậc tối đa bot có thể tự bước lên/xuống mượt mà (map bậc chuẩn ~0.4m). */
+const BOT_STEP_HEIGHT = 0.48;
+/** Độ lệch hiển thị tối đa (m) khi nội suy bước bậc để tránh model trễ quá xa chân vật lý. */
+const BOT_MAX_VISUAL_STEP_OFFSET = 0.65;
+
+/** Ngân sách gọi A* findPath tối đa mỗi frame (tránh cả 19 bot tính đường cùng lúc gây giật). */
+let framePathfindingBudget = 2;
+
+export function resetBotFramePathBudget(maxPaths = 2): void {
+  framePathfindingBudget = maxPaths;
+}
+
 export interface CombatActorView {
   id: string;
   team: BotTeam;
@@ -103,11 +118,14 @@ export class CombatBot {
   public steppedThisTick = false;
   private footstepTimer = 0.08 + Math.random() * 0.22;
 
-  private zoneMaterials: Record<HitboxZone, THREE.MeshStandardMaterial>;
+  private zoneMaterials: Record<HitboxZone, THREE.MeshLambertMaterial>;
   private weaponBuild: WeaponBuild;
   private upperBodyGroup = new THREE.Group();
   private leftLegPivot = new THREE.Group();
   private rightLegPivot = new THREE.Group();
+  private eyeL!: THREE.Mesh;
+  private eyeR!: THREE.Mesh;
+  private currentLod = 0;
 
   private flashTimers: Record<HitboxZone, number> = {
     head: 0,
@@ -149,6 +167,8 @@ export class CombatBot {
   private walkCycle = Math.random() * Math.PI * 2;
   private strafeDir = Math.random() > 0.5 ? 1 : -1;
   private botY = 0;
+  /** Phần bù độ cao hiển thị (tách vật lý botY khỏi group.position.y để lên/xuống bậc thang mượt, không giật). */
+  private visualStepOffset = 0;
   private verticalVel = 0;
   private isGrounded = true;
   private jumpCooldown = 0;
@@ -219,8 +239,8 @@ export class CombatBot {
     this.laneWaypoints = laneWaypoints;
     this.difficulty = difficulty;
     this.tacticalRole = this.pickTacticalRole(staggerIndex);
-    this.visionCooldown = (staggerIndex % 6) * 0.03;
-    this.repathTimer = (staggerIndex % 8) * 0.06;
+    this.visionCooldown = (staggerIndex % 10) * 0.032;
+    this.repathTimer = (staggerIndex % 10) * 0.09;
 
     this.group.position.set(x, 0, z);
     this.group.rotation.y = rotY;
@@ -235,7 +255,7 @@ export class CombatBot {
       leg: createClothMaterial(isAlly ? '#1e293b' : '#334155', { roughness: 0.65 })
     };
 
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+    const eyeMat = SHARED_BOT_EYE_MAT;
 
     this.leftLegPivot.position.set(-0.21, 1.12, 0);
     const legL = this.createSharedZoneMesh(SHARED_BOT_GEOS.leg, 'leg');
@@ -273,11 +293,13 @@ export class CombatBot {
     eyeL.position.set(-0.085, 2.47, 0.22);
     eyeL.userData.hitboxZone = 'head';
     eyeL.userData.combatBot = this;
+    this.eyeL = eyeL;
 
     const eyeR = new THREE.Mesh(SHARED_BOT_GEOS.eye, eyeMat);
     eyeR.position.set(0.085, 2.47, 0.22);
     eyeR.userData.hitboxZone = 'head';
     eyeR.userData.combatBot = this;
+    this.eyeR = eyeR;
 
     this.upperBodyGroup.add(
       stomach,
@@ -315,6 +337,7 @@ export class CombatBot {
     this.weaponBuild.dispose();
     this.weaponBuild = buildWeaponPart(id);
     this.attachWeaponMesh(this.weaponBuild);
+    this.weaponBuild.group.visible = this.currentLod < 2;
     this.upperBodyGroup.add(this.weaponBuild.group);
     this.ammoInMag = WEAPON_CONFIGS[id].magazineSize;
     this.isReloading = false;
@@ -607,6 +630,7 @@ export class CombatBot {
     setGroupOpacity(this.group, 1);
     this.group.quaternion.identity();
     this.botY = 0;
+    this.visualStepOffset = 0;
     this.verticalVel = 0;
     this.isGrounded = true;
     this.jumpCooldown = 0;
@@ -668,7 +692,20 @@ export class CombatBot {
     this.applyCurrentWaypoint();
   }
 
-  private setNavGoal(goalX: number, goalZ: number, navGrid: NavGrid): void {
+  private setNavGoal(goalX: number, goalZ: number, navGrid: NavGrid, urgent = false): void {
+    // Giới hạn số lần gọi A* findPath mỗi frame; bot không khẩn cấp chờ 1-2 frame sau rồi tính tiếp
+    // nhưng vẫn giữ nguyên đường cũ (hoặc di chuyển thẳng tạm thời) để không bao giờ đứng im.
+    if (!urgent && framePathfindingBudget <= 0) {
+      this.repathTimer = Math.min(this.repathTimer, 0.05 + (this.staggerIndex % 4) * 0.02);
+      if (this.navPath.length === 0) {
+        this.navPath = [new THREE.Vector3(goalX, 0, goalZ)];
+        this.navPathIndex = 0;
+      }
+      return;
+    }
+    if (framePathfindingBudget > 0) {
+      framePathfindingBudget -= 1;
+    }
     this.navPath = navGrid.findPath(this.group.position.x, this.group.position.z, goalX, goalZ);
     this.navPathIndex = 0;
   }
@@ -748,6 +785,7 @@ export class CombatBot {
     setGroupOpacity(this.group, 1);
     this.group.quaternion.identity();
     this.botY = 0;
+    this.visualStepOffset = 0;
     this.verticalVel = 0;
     this.isGrounded = true;
     this.jumpCooldown = 0;
@@ -1315,18 +1353,20 @@ export class CombatBot {
     } else {
       this.visionCooldown -= dt;
       if (this.visionCooldown <= 0) {
-        this.visionCooldown = 0.16;
+        // Giãn chu kỳ quét tầm nhìn (~3 Hz, lệch pha theo staggerIndex) để giảm tải CPU LOS khi đấu 10v10
+        this.visionCooldown = 0.28 + (this.staggerIndex % 5) * 0.025;
         const prevTargetId = this.cachedTarget?.id ?? null;
         this.cachedTarget = null;
         this.hasLineOfSight = false;
 
-        const maxVision = 155;
+        const maxVision = 145;
+        const maxVisionSq = maxVision * maxVision;
         const myEyeY = this.getEyeHeight();
         const myX = this.group.position.x;
         const myZ = this.group.position.z;
         const faceX = Math.sin(this.group.rotation.y);
         const faceZ = Math.cos(this.group.rotation.y);
-        const minFovCos = this.difficulty === 'hard' ? 0.45 : 0.515;
+        const minFovCos = this.difficulty === 'hard' ? 0.45 : 0.52;
 
         let bestScore = maxVision;
 
@@ -1336,14 +1376,15 @@ export class CombatBot {
 
           const dx = actor.position.x - myX;
           const dz = actor.position.z - myZ;
-          const dist = Math.hypot(dx, dz);
+          const distSq = dx * dx + dz * dz;
+          if (distSq > maxVisionSq) continue;
+
+          const dist = Math.sqrt(distSq);
 
           // Nghe tiếng bước chân chạy gần (<= 24m) kể cả khi địch ở sau tường/sau lưng
           if (actor.makingFootstepNoise && dist <= 24) {
             this.hearSound(actor.position.x, actor.position.z, 'footstep');
           }
-
-          if (dist > maxVision) continue;
 
           // Kiểm tra góc nhìn FOV ~118° phía trước mặt (trừ trường hợp áp sát < 2.6m hoặc đang khóa mục tiêu cũ)
           const invDist = dist > 0.01 ? 1 / dist : 1;
@@ -1366,38 +1407,44 @@ export class CombatBot {
             actor.position.z,
             colliders
           );
+          // Ở xa (> 45m) chỉ cần kiểm tra tia mắt để giảm một nửa số lần gọi hasLineOfSight3D
           const chestVisible =
             eyeVisible ||
-            hasLineOfSight3D(
-              myX,
-              myEyeY,
-              myZ,
-              actor.position.x,
-              Math.max(1.1, actor.eyeHeight - 0.55),
-              actor.position.z,
-              colliders
-            );
+            (dist <= 45 &&
+              hasLineOfSight3D(
+                myX,
+                myEyeY,
+                myZ,
+                actor.position.x,
+                Math.max(1.1, actor.eyeHeight - 0.55),
+                actor.position.z,
+                colliders
+              ));
 
           if (chestVisible) {
             bestScore = score;
             this.cachedTarget = actor;
             this.hasLineOfSight = true;
-            this.lastThreatPos = actor.position.clone();
-            this.pursueTimer = 4.8;
+            if (this.lastThreatPos) {
+              this.lastThreatPos.copy(actor.position);
+            } else {
+              this.lastThreatPos = actor.position.clone();
+            }
+            this.pursueTimer = 4.5;
           }
         }
 
-        // Độ trễ phản xạ tự nhiên theo độ khó (Trung bình vs Khó)
+        // Độ trễ phản xạ nhẹ nhàng hơn để bot bắn tự nhiên, không xử lý quá gắt
         if (this.cachedTarget && this.cachedTarget.id !== prevTargetId) {
           const wasPreAiming = this.ambushHoldTimer > 0 || this.ambushPeekTimer > 0;
           if (this.difficulty === 'hard') {
             this.reactionTimer = wasPreAiming
-              ? 0.09 + Math.random() * 0.07
-              : 0.13 + Math.random() * 0.11;
+              ? 0.16 + Math.random() * 0.1
+              : 0.24 + Math.random() * 0.16;
           } else {
             this.reactionTimer = wasPreAiming
-              ? 0.16 + Math.random() * 0.1
-              : 0.24 + Math.random() * 0.18;
+              ? 0.26 + Math.random() * 0.14
+              : 0.36 + Math.random() * 0.22;
           }
         }
       } else if (this.cachedTarget && !this.cachedTarget.alive) {
@@ -1679,7 +1726,7 @@ export class CombatBot {
       if (this.lootTargetPos && !lateRoundCleanup) {
         wantsToMove = true;
         if (this.repathTimer <= 0 || this.navPathIndex >= this.navPath.length) {
-          this.repathTimer = 0.45;
+          this.repathTimer = 0.8 + (this.staggerIndex % 4) * 0.08;
           this.setNavGoal(this.lootTargetPos.x, this.lootTargetPos.z, navGrid);
         }
         const step = this.advanceNavPath();
@@ -1865,7 +1912,7 @@ export class CombatBot {
             this.cornerPauseTimer = 0.9 + Math.random() * 0.7;
             this.repathTimer = 0;
           } else if (this.repathTimer <= 0 || this.navPathIndex >= this.navPath.length) {
-            this.repathTimer = 0.8 + Math.random() * 0.25;
+            this.repathTimer = 1.25 + Math.random() * 0.35;
             this.setNavGoal(this.lastThreatPos.x, this.lastThreatPos.z, navGrid);
           }
         } else if (this.heardSoundTimer > 0 && this.heardSoundPos) {
@@ -1883,7 +1930,7 @@ export class CombatBot {
             this.cornerPauseTimer = 1.1 + Math.random() * 0.9;
             this.repathTimer = 0;
           } else if (this.repathTimer <= 0 || this.navPathIndex >= this.navPath.length) {
-            this.repathTimer = 0.85 + Math.random() * 0.3;
+            this.repathTimer = 1.3 + Math.random() * 0.35;
             this.setNavGoal(this.heardSoundPos.x, this.heardSoundPos.z, navGrid);
           }
         } else if (lateRoundCleanup) {
@@ -1891,7 +1938,7 @@ export class CombatBot {
           this.isSlowWalking = this.tacticalRole === 'lurker';
           if (this.repathTimer <= 0 || this.navPathIndex >= this.navPath.length) {
             const huntTarget = this.pickHuntEnemy(actors);
-            this.repathTimer = 1.1 + Math.random() * 0.4;
+            this.repathTimer = 1.6 + Math.random() * 0.45;
             if (huntTarget) {
               this.setNavGoal(huntTarget.position.x, huntTarget.position.z, navGrid);
             }
@@ -1933,7 +1980,7 @@ export class CombatBot {
           }
           if (this.repathTimer <= 0 || this.navPathIndex >= this.navPath.length) {
             const nextWp = lanePath[THREE.MathUtils.clamp(this.waypointIndex, 0, lanePath.length - 1)];
-            this.repathTimer = 0.95 + Math.random() * 0.35;
+            this.repathTimer = 1.45 + Math.random() * 0.4;
             this.setNavGoal(nextWp.x, nextWp.z, navGrid);
           }
         }
@@ -2034,6 +2081,7 @@ export class CombatBot {
       this.jumpCooldown = 1.6 + Math.random() * 1.4;
     }
 
+    let hitWallThisTick = false;
     if (moveLen > 0.05) {
       const nx = (moveX / moveLen) * botSpeed * dt;
       const nz = (moveZ / moveLen) * botSpeed * dt;
@@ -2044,17 +2092,12 @@ export class CombatBot {
         colliders,
         bounds,
         this.botY,
-        0.45
+        BOT_STEP_HEIGHT
       );
 
       this.group.position.x = resolved.x;
       this.group.position.z = resolved.z;
-
-      if (resolved.hitWall && this.isGrounded && !this.wantsCrouch && this.jumpCooldown <= 0) {
-        this.verticalVel = 7.6;
-        this.isGrounded = false;
-        this.jumpCooldown = 1.2;
-      }
+      hitWallThisTick = resolved.hitWall;
 
       this.walkCycle += dt * (this.isSlowWalking ? 7.0 : 13.0);
       const swing = Math.sin(this.walkCycle) * (this.isSlowWalking ? 0.34 : 0.58);
@@ -2065,18 +2108,40 @@ export class CombatBot {
       this.rightLegPivot.rotation.x *= 0.85;
     }
 
+    const prevBotY = this.botY;
     const supportY = computeSupportY(
       this.group.position.x,
       this.group.position.z,
       0.44,
       colliders,
       this.botY,
-      0.45
+      BOT_STEP_HEIGHT
     );
+    let steppedThisTick = false;
     if (this.isGrounded) {
-      if (supportY > this.botY) {
+      const deltaY = supportY - prevBotY;
+      if (deltaY > 0.001 && deltaY <= BOT_STEP_HEIGHT) {
+        // Bước lên bậc: cập nhật botY vật lý ngay để không vướng bậc kế tiếp,
+        // đồng thời đẩy độ chênh vào visualStepOffset để model trượt lên mượt mà
         this.botY = supportY;
-      } else if (supportY < this.botY - 0.05) {
+        this.visualStepOffset = THREE.MathUtils.clamp(
+          this.visualStepOffset - deltaY,
+          -BOT_MAX_VISUAL_STEP_OFFSET,
+          BOT_MAX_VISUAL_STEP_OFFSET
+        );
+        steppedThisTick = true;
+      } else if (deltaY < -0.001 && -deltaY <= BOT_STEP_HEIGHT) {
+        // Bước xuống bậc nhỏ: giữ isGrounded = true (không rơi tự do từng bậc gây nảy),
+        // bù vào visualStepOffset để model trượt xuống đều như đi trên dốc
+        this.botY = supportY;
+        this.visualStepOffset = THREE.MathUtils.clamp(
+          this.visualStepOffset - deltaY,
+          -BOT_MAX_VISUAL_STEP_OFFSET,
+          BOT_MAX_VISUAL_STEP_OFFSET
+        );
+        steppedThisTick = true;
+      } else if (deltaY < -BOT_STEP_HEIGHT) {
+        // Rơi khỏi gờ cao thật sự -> chuyển sang trạng thái rơi tự do
         this.isGrounded = false;
         this.verticalVel = 0;
       } else {
@@ -2091,7 +2156,31 @@ export class CombatBot {
         this.isGrounded = true;
       }
     }
-    this.group.position.y = this.botY;
+
+    // Chỉ tự nhảy khi đụng tường/thùng thật (không nhảy oan lúc đang leo bậc thang)
+    if (
+      hitWallThisTick &&
+      !steppedThisTick &&
+      Math.abs(this.visualStepOffset) < 0.04 &&
+      this.isGrounded &&
+      !this.wantsCrouch &&
+      this.jumpCooldown <= 0
+    ) {
+      this.verticalVel = 7.6;
+      this.isGrounded = false;
+      this.jumpCooldown = 1.2;
+    }
+
+    // Triệt tiêu visualStepOffset về 0 theo hàm mũ độc lập FPS (tỉ lệ theo tốc độ chạy để chân luôn bám bậc)
+    if (this.visualStepOffset !== 0) {
+      const speedFactor = moveLen > 0.05 ? botSpeed : 2.5;
+      const smoothRate = this.isGrounded ? 10 + speedFactor * 1.15 : 14;
+      this.visualStepOffset *= Math.exp(-smoothRate * dt);
+      if (Math.abs(this.visualStepOffset) < 0.002) {
+        this.visualStepOffset = 0;
+      }
+    }
+    this.group.position.y = this.botY + this.visualStepOffset;
 
     // Kiểm tra chống kẹt tường (anti-stuck failsafe)
     if (canShoot && wantsToMove && !isStoppedToShoot && !this.wantsCrouch) {
@@ -2250,6 +2339,21 @@ export class CombatBot {
     }
 
     return null;
+  }
+
+  /**
+   * LOD theo khoảng cách bình phương tới camera:
+   * - LOD 0 (<= 30m): đầy đủ chi tiết (mắt + súng).
+   * - LOD 1 (30m..60m): ẩn 2 mắt nhỏ.
+   * - LOD 2 (> 60m): ẩn cả súng nhiều chi tiết, vẫn giữ nguyên hitbox thân/đầu để bắn chuẩn.
+   */
+  public updateLod(distSq: number): void {
+    const nextLod = distSq > 3600 ? 2 : distSq > 900 ? 1 : 0;
+    if (nextLod === this.currentLod) return;
+    this.currentLod = nextLod;
+    this.eyeL.visible = nextLod === 0;
+    this.eyeR.visible = nextLod === 0;
+    this.weaponBuild.group.visible = nextLod < 2;
   }
 
   public dispose(): void {

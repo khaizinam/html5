@@ -9,7 +9,12 @@ import type {
   SpawnPoint
 } from './MapSchema';
 import { NavGrid } from './NavGrid';
-import { WorldObjectCatalog } from './WorldObjectCatalog';
+import {
+  freezeStaticHierarchy,
+  getOrBuildBakedMap,
+  instantiateBakedMapGroup
+} from './StaticMapBatcher';
+import { WorldObjectCatalog, type WorldRaycastBox } from './WorldObjectCatalog';
 
 export interface JumpPadRuntime {
   x: number;
@@ -26,8 +31,10 @@ export interface BuiltMapRuntime {
   group: THREE.Group;
   buyBarrierGroup: THREE.Group;
   colliders: BoxCollider[];
+  raycastWalls: WorldRaycastBox[];
   barrierColliders: BoxCollider[];
   jumpPads: JumpPadRuntime[];
+  batchStats: { sourceMeshCount: number; batchCount: number };
   navGrid: NavGrid | null;
   playerSpawn: SpawnPoint;
   allySpawns: SpawnPoint[];
@@ -48,7 +55,6 @@ export function buildMapFromDefinition(definition: MapDefinition): BuiltMapRunti
   const group = new THREE.Group();
   const buyBarrierGroup = new THREE.Group();
   const catalog = new WorldObjectCatalog();
-  const colliders: BoxCollider[] = [];
   const barrierColliders: BoxCollider[] = [];
 
   const floor = definition.floor;
@@ -65,6 +71,10 @@ export function buildMapFromDefinition(definition: MapDefinition): BuiltMapRunti
     })
   );
   foundation.position.set(centerX, -0.62, centerZ);
+  foundation.castShadow = false;
+  foundation.receiveShadow = false;
+  foundation.matrixAutoUpdate = false;
+  foundation.updateMatrix();
   group.add(foundation);
 
   // 2. Mặt sàn InstancedMesh (gộp toàn bộ ô sàn vào duy nhất 1 draw call; hỗ trợ tileSize=2 cho map siêu lớn)
@@ -75,7 +85,8 @@ export function buildMapFromDefinition(definition: MapDefinition): BuiltMapRunti
   const tileGeo = new THREE.BoxGeometry(tileSize, 0.16, tileSize);
   const tileMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   const tiles = new THREE.InstancedMesh(tileGeo, tileMat, tileCount);
-  tiles.receiveShadow = true;
+  tiles.castShadow = false;
+  tiles.receiveShadow = false;
 
   const baseColorA = new THREE.Color(floor.baseColors[0]);
   const baseColorB = new THREE.Color(floor.baseColors[1]);
@@ -150,12 +161,17 @@ export function buildMapFromDefinition(definition: MapDefinition): BuiltMapRunti
   }
   tiles.instanceMatrix.needsUpdate = true;
   if (tiles.instanceColor) tiles.instanceColor.needsUpdate = true;
+  tiles.matrixAutoUpdate = false;
+  tiles.updateMatrix();
   group.add(tiles);
 
-  // 3. Khởi tạo các vật thể từ thư viện lõi (WorldObjectCatalog)
-  for (const objDef of definition.objects) {
-    catalog.spawnObject(objDef, group, colliders);
-  }
+  // 3. Nạp các vật thể tĩnh đã gộp (Static Batching) từ cache session (RAM / sessionStorage)
+  // giúp giảm hàng trăm mesh rời xuống chỉ còn vài draw call theo từng material
+  const baked = getOrBuildBakedMap(definition);
+  const staticObjectsGroup = instantiateBakedMapGroup(baked, catalog);
+  group.add(staticObjectsGroup);
+  const colliders: BoxCollider[] = baked.colliders.map((c) => ({ ...c }));
+  const raycastWalls: WorldRaycastBox[] = baked.raycastWalls;
 
   // 4. Hàng rào BUY_PHASE (nếu có) — tách riêng khỏi worldGroup để không chắn raycast khi tắt
   if (definition.buyBarriers && definition.buyBarriers.length > 0) {
@@ -228,7 +244,8 @@ export function buildMapFromDefinition(definition: MapDefinition): BuiltMapRunti
         new THREE.MeshLambertMaterial({ color: 0x1e293b })
       );
       baseMesh.position.y = 0.08;
-      baseMesh.receiveShadow = true;
+      baseMesh.castShadow = false;
+      baseMesh.receiveShadow = false;
       padGroup.add(baseMesh);
 
       // Lò xo xoắn ở giữa
@@ -269,6 +286,20 @@ export function buildMapFromDefinition(definition: MapDefinition): BuiltMapRunti
         Math.cos(dirYaw) * (radius * 0.42)
       );
       padGroup.add(arrowMesh);
+
+      // Đóng băng ma trận các bộ phận tĩnh của jump pad (chỉ giữ ringMesh động để xoay/nhấp nháy)
+      baseMesh.matrixAutoUpdate = false;
+      baseMesh.updateMatrix();
+      arrowMesh.matrixAutoUpdate = false;
+      arrowMesh.updateMatrix();
+      padGroup.children.forEach((ch) => {
+        if (ch !== ringMesh) {
+          ch.matrixAutoUpdate = false;
+          ch.updateMatrix();
+        }
+      });
+      padGroup.matrixAutoUpdate = false;
+      padGroup.updateMatrix();
 
       group.add(padGroup);
       jumpPads.push({
@@ -333,6 +364,14 @@ export function buildMapFromDefinition(definition: MapDefinition): BuiltMapRunti
       rotY: 0
     };
 
+  // Đóng băng ma trận toàn bộ hàng rào mua đồ và root group của map
+  if (buyBarrierGroup.children.length > 0) {
+    freezeStaticHierarchy(buyBarrierGroup);
+  }
+  group.matrixAutoUpdate = false;
+  group.updateMatrix();
+  group.updateMatrixWorld(true);
+
   let disposed = false;
   const dispose = () => {
     if (disposed) return;
@@ -349,8 +388,13 @@ export function buildMapFromDefinition(definition: MapDefinition): BuiltMapRunti
     group,
     buyBarrierGroup,
     colliders,
+    raycastWalls,
     barrierColliders,
     jumpPads,
+    batchStats: {
+      sourceMeshCount: baked.sourceMeshCount,
+      batchCount: baked.batchCount
+    },
     navGrid,
     playerSpawn,
     allySpawns,

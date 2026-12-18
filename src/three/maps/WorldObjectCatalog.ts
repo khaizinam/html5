@@ -7,6 +7,47 @@ import type {
   WallPattern,
   WorldMaterialId
 } from './MapSchema';
+import {
+  buildPatternNormalMap,
+  buildSurfaceMaps,
+  getSurfaceArchetype
+} from './ProceduralTextures';
+
+export interface WorldRaycastBox {
+  id: string;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+  cx: number;
+  cz: number;
+  hw: number;
+  hd: number;
+  rotY: number;
+  isPerimeterWall: boolean;
+  isWoodLike: boolean;
+}
+
+export type SerializedMaterialSpec =
+  | {
+      kind: 'world';
+      id: WorldMaterialId;
+      colorOverride?: string;
+      pattern?: WallPattern;
+      accentColor?: string;
+    }
+  | {
+      kind: 'sign';
+      direction: SignDirection;
+      label: string;
+      accentColor?: string;
+    }
+  | {
+      kind: 'basic_lambert';
+      color: number;
+    };
 
 interface MaterialPreset {
   color: number;
@@ -272,40 +313,83 @@ function createSignTexture(
  */
 export class WorldObjectCatalog {
   private materialCache = new Map<string, THREE.Material>();
-  private textureCache = new Map<string, THREE.Texture>();
+  private textureCache = new Map<string, THREE.CanvasTexture>();
+  private normalCache = new Map<string, THREE.CanvasTexture>();
 
   public getMaterial(
     id: WorldMaterialId,
     colorOverride?: string,
     pattern?: WallPattern,
     accentColor?: string
-  ): THREE.MeshStandardMaterial {
+  ): THREE.MeshLambertMaterial {
     const activePattern = pattern && pattern !== 'none' ? pattern : 'none';
-    const key = `${id}:${(colorOverride ?? '').toLowerCase()}:${activePattern}:${(accentColor ?? '').toLowerCase()}`;
+    const key = `w:${id}:${(colorOverride ?? '').toLowerCase()}:${activePattern}:${(accentColor ?? '').toLowerCase()}`;
     const cached = this.materialCache.get(key);
-    if (cached && cached instanceof THREE.MeshStandardMaterial) return cached;
+    if (cached && cached instanceof THREE.MeshLambertMaterial) return cached;
 
     const preset = MATERIAL_PRESETS[id] ?? MATERIAL_PRESETS.slate_wall;
     const baseColor = colorOverride ? new THREE.Color(colorOverride) : new THREE.Color(preset.color);
+    const baseHex = `#${baseColor.getHexString()}`;
 
-    let map: THREE.Texture | undefined;
+    let map: THREE.CanvasTexture | undefined;
+    let normalMap: THREE.CanvasTexture | undefined;
+    let normalScaleVal = 0.65;
+
     if (activePattern !== 'none') {
       const texKey = `pat:${activePattern}:${baseColor.getHexString()}:${(accentColor ?? '').toLowerCase()}`;
       map = this.textureCache.get(texKey);
       if (!map) {
-        map = createPatternTexture(activePattern, `#${baseColor.getHexString()}`, accentColor);
+        map = createPatternTexture(activePattern, baseHex, accentColor);
         this.textureCache.set(texKey, map);
       }
+      normalMap = buildPatternNormalMap(activePattern, this.normalCache);
+      normalScaleVal = 0.55;
+    } else {
+      const archetype = getSurfaceArchetype(id);
+      const maps = buildSurfaceMaps(archetype, baseHex, this.normalCache, this.textureCache);
+      map = maps.map;
+      normalMap = maps.normalMap;
+      normalScaleVal = maps.normalScale;
     }
 
-    const mat = new THREE.MeshStandardMaterial({
+    const mat = new THREE.MeshLambertMaterial({
       color: map ? 0xffffff : baseColor,
       map,
-      roughness: preset.roughness,
-      metalness: preset.metalness ?? 0
+      normalMap,
+      normalScale: normalMap ? new THREE.Vector2(normalScaleVal, normalScaleVal) : undefined
     });
+    const spec: SerializedMaterialSpec = {
+      kind: 'world',
+      id,
+      colorOverride,
+      pattern: activePattern !== 'none' ? activePattern : undefined,
+      accentColor
+    };
+    mat.userData.materialKey = key;
+    mat.userData.materialSpec = spec;
     this.materialCache.set(key, mat);
     return mat;
+  }
+
+  public getBasicLambertMaterial(color: number): THREE.MeshLambertMaterial {
+    const key = `bl:${color}`;
+    const cached = this.materialCache.get(key);
+    if (cached && cached instanceof THREE.MeshLambertMaterial) return cached;
+    const mat = new THREE.MeshLambertMaterial({ color });
+    mat.userData.materialKey = key;
+    mat.userData.materialSpec = { kind: 'basic_lambert', color } as SerializedMaterialSpec;
+    this.materialCache.set(key, mat);
+    return mat;
+  }
+
+  public getMaterialFromSpec(spec: SerializedMaterialSpec): THREE.Material {
+    if (spec.kind === 'world') {
+      return this.getMaterial(spec.id, spec.colorOverride, spec.pattern, spec.accentColor);
+    }
+    if (spec.kind === 'sign') {
+      return this.getSignMaterial(spec.direction, spec.label, spec.accentColor);
+    }
+    return this.getBasicLambertMaterial(spec.color);
   }
 
   private getSignMaterial(
@@ -320,6 +404,13 @@ export class WorldObjectCatalog {
     const tex = createSignTexture(direction, label, accentColor ?? '#facc15');
     this.textureCache.set(key, tex);
     const mat = new THREE.MeshBasicMaterial({ map: tex });
+    mat.userData.materialKey = key;
+    mat.userData.materialSpec = {
+      kind: 'sign',
+      direction,
+      label,
+      accentColor
+    } as SerializedMaterialSpec;
     this.materialCache.set(key, mat);
     return mat;
   }
@@ -327,13 +418,15 @@ export class WorldObjectCatalog {
   public spawnObject(
     def: MapObjectDef,
     targetGroup: THREE.Group,
-    colliders: BoxCollider[]
+    colliders: BoxCollider[],
+    raycastWalls?: WorldRaycastBox[]
   ): void {
     const baseY = def.y ?? 0;
     const matId = def.material ?? DEFAULT_MATERIAL_BY_TYPE[def.type];
     const mainMat = this.getMaterial(matId, def.color, def.pattern, def.accentColor);
-    const castShadow = def.castShadow ?? true;
-    const receiveShadow = def.receiveShadow ?? false;
+    // shadowMap đang tắt trong ArenaEngine để giữ FPS cao; tắt cờ đổ bóng giúp tránh overhead và gộp batch đồng nhất
+    const castShadow = false;
+    const receiveShadow = false;
     const rotY = def.rotY ?? 0;
 
     const absCos = Math.abs(Math.cos(rotY));
@@ -390,9 +483,10 @@ export class WorldObjectCatalog {
       tagWallMesh(mesh, objTagId, true);
       targetGroup.add(mesh);
     } else if (def.type === 'barrel') {
+      // 2 vòng đai kim loại đã được bake trực tiếp vào texture + normalMap của barrel_metal (1 mesh thay vì 3 mesh)
       const radius = Math.max(0.25, Math.min(def.w, def.d) * 0.5);
       const mesh = new THREE.Mesh(
-        new THREE.CylinderGeometry(radius, radius, def.h, 12),
+        new THREE.CylinderGeometry(radius, radius, def.h, 10),
         mainMat
       );
       mesh.position.set(def.x, baseY + def.h / 2, def.z);
@@ -401,17 +495,6 @@ export class WorldObjectCatalog {
       mesh.receiveShadow = receiveShadow;
       tagWallMesh(mesh, objTagId);
       targetGroup.add(mesh);
-
-      // Vòng đai kim loại trên thùng phuy
-      const bandMat = this.getMaterial('steel_dark');
-      const bandGeo = new THREE.CylinderGeometry(radius + 0.025, radius + 0.025, 0.08, 12);
-      const bandTop = new THREE.Mesh(bandGeo, bandMat);
-      bandTop.position.set(def.x, baseY + def.h * 0.72, def.z);
-      const bandBot = new THREE.Mesh(bandGeo, bandMat);
-      bandBot.position.set(def.x, baseY + def.h * 0.28, def.z);
-      tagWallMesh(bandTop, objTagId, true);
-      tagWallMesh(bandBot, objTagId, true);
-      targetGroup.add(bandTop, bandBot);
     } else if (def.type === 'counter') {
       const body = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), mainMat);
       body.position.set(def.x, baseY + def.h / 2, def.z);
@@ -455,7 +538,7 @@ export class WorldObjectCatalog {
         shape: THREE.Shape,
         height: number,
         yOffset: number,
-        mat: THREE.MeshStandardMaterial,
+        mat: THREE.MeshLambertMaterial,
         isTrim = false
       ) => {
         const geo = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
@@ -492,37 +575,31 @@ export class WorldObjectCatalog {
       );
       targetGroup.add(blockGroup);
     } else if (def.type === 'container') {
-      const containerGroup = new THREE.Group();
-      containerGroup.position.set(def.x, baseY, def.z);
-      containerGroup.rotation.y = rotY;
-
+      // Sóng tôn dọc & khung thép trên/dưới đã được bake vào texture + normalMap (1 mesh thay vì 3 mesh)
       const body = new THREE.Mesh(new THREE.BoxGeometry(def.w, def.h, def.d), mainMat);
-      body.position.y = def.h / 2;
+      body.position.set(def.x, baseY + def.h / 2, def.z);
+      body.rotation.y = rotY;
       body.castShadow = castShadow;
       body.receiveShadow = receiveShadow;
-      containerGroup.add(body);
-
-      // Thanh gân thép trang trí đặc trưng container
-      const trimMat = this.getMaterial('steel_dark');
-      const topFrame = new THREE.Mesh(
-        new THREE.BoxGeometry(def.w + 0.06, 0.12, def.d + 0.06),
-        trimMat
-      );
-      topFrame.position.y = def.h - 0.06;
-      const botFrame = new THREE.Mesh(
-        new THREE.BoxGeometry(def.w + 0.06, 0.12, def.d + 0.06),
-        trimMat
-      );
-      botFrame.position.y = 0.06;
       tagWallMesh(body, objTagId, false);
-      tagWallMesh(topFrame, objTagId, true);
-      tagWallMesh(botFrame, objTagId, true);
-      containerGroup.add(topFrame, botFrame);
-      targetGroup.add(containerGroup);
+      targetGroup.add(body);
     } else {
       const boxGeo = new THREE.BoxGeometry(def.w, def.h, def.d);
-      if (def.pattern && def.pattern !== 'none') {
-        const tileMeters = def.pattern === 'stripe_band' ? Math.max(2.4, def.h) : 2.0;
+      const archetype = getSurfaceArchetype(matId);
+      const isTiledSurface =
+        (def.pattern && def.pattern !== 'none') ||
+        archetype === 'concrete' ||
+        archetype === 'brick' ||
+        archetype === 'stone' ||
+        archetype === 'sand' ||
+        archetype === 'ice';
+      if (isTiledSurface) {
+        const tileMeters =
+          def.pattern === 'stripe_band'
+            ? Math.max(2.4, def.h)
+            : archetype === 'brick'
+            ? 1.6
+            : 2.2;
         applyWorldBoxUVs(boxGeo, def.w, def.h, def.d, tileMeters);
       }
       const mesh = new THREE.Mesh(boxGeo, mainMat);
@@ -550,6 +627,56 @@ export class WorldObjectCatalog {
         cap.rotation.y = rotY;
         tagWallMesh(cap, objTagId, true);
         targetGroup.add(cap);
+      }
+    }
+
+    if (raycastWalls && def.type !== 'sign') {
+      if (def.type === 'ice_block' && Math.abs(rotY) < 1e-4) {
+        const bevel = Math.min(def.w / 2, def.d / 2) * 0.24;
+        const innerW = Math.max(0.2, def.w - bevel * 2);
+        const innerD = Math.max(0.2, def.d - bevel * 2);
+        const midW = Math.max(0.2, def.w - bevel);
+        const midD = Math.max(0.2, def.d - bevel);
+        const parts: Array<[number, number]> = [
+          [innerW, def.d],
+          [def.w, innerD],
+          [midW, midD]
+        ];
+        for (const [pw, pd] of parts) {
+          raycastWalls.push({
+            id: objTagId,
+            minX: def.x - pw / 2,
+            maxX: def.x + pw / 2,
+            minY: baseY,
+            maxY: baseY + def.h,
+            minZ: def.z - pd / 2,
+            maxZ: def.z + pd / 2,
+            cx: def.x,
+            cz: def.z,
+            hw: pw / 2,
+            hd: pd / 2,
+            rotY: 0,
+            isPerimeterWall,
+            isWoodLike
+          });
+        }
+      } else {
+        raycastWalls.push({
+          id: objTagId,
+          minX: worldAabb.minX,
+          maxX: worldAabb.maxX,
+          minY: worldAabb.minY,
+          maxY: worldAabb.maxY,
+          minZ: worldAabb.minZ,
+          maxZ: worldAabb.maxZ,
+          cx: def.x,
+          cz: def.z,
+          hw: def.w / 2,
+          hd: def.d / 2,
+          rotY,
+          isPerimeterWall,
+          isWoodLike
+        });
       }
     }
 
@@ -608,5 +735,7 @@ export class WorldObjectCatalog {
     this.materialCache.clear();
     this.textureCache.forEach((tex) => tex.dispose());
     this.textureCache.clear();
+    this.normalCache.forEach((tex) => tex.dispose());
+    this.normalCache.clear();
   }
 }

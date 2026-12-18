@@ -1,13 +1,12 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { OutlinePass } from 'three/examples/jsm/postprocessing/OutlinePass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { onlineClient, type OnlineGameEvent, type PublicRoomState } from '../network/onlineClient';
 import type { BotDifficulty, GraphicsQuality } from '../state/controlSettingsStore';
 import { RemotePlayer } from './network/RemotePlayer';
 import { SoundFX } from './audio/SoundFX';
-import { CombatBot, type CombatActorView } from './bots/CombatBot';
+import { CombatBot, resetBotFramePathBudget, type CombatActorView } from './bots/CombatBot';
 import { CharacterModel } from './character/CharacterModel';
 import { DetachedCorpse } from './character/CorpsePhysics';
 import { disposeGroupResources } from './character/materials';
@@ -16,6 +15,12 @@ import type { CharacterAppearance } from './character/types';
 import { buildMapFromDefinition, type BuiltMapRuntime, type JumpPadRuntime } from './maps/MapBuilder';
 import type { BoxCollider, LaneId, MapDefinition, MapThemeDef, SpawnPoint } from './maps/MapSchema';
 import type { NavGrid } from './maps/NavGrid';
+import {
+  raycastClosestWorldBox,
+  raycastWorldBoxes,
+  type WorldRayHit
+} from './maps/StaticMapBatcher';
+import type { WorldRaycastBox } from './maps/WorldObjectCatalog';
 import { DummyTarget } from './targets/DummyTarget';
 import { DroppedWeapon } from './weapons/DroppedWeapon';
 import {
@@ -336,7 +341,9 @@ export class ArenaEngine {
   private camera: THREE.PerspectiveCamera;
   private renderer: THREE.WebGLRenderer;
   private composer: EffectComposer;
-  private outlinePass: OutlinePass;
+  private hoverOutlineMaterial: THREE.ShaderMaterial;
+  private hoverOutlineCache = new WeakMap<THREE.Object3D, THREE.Mesh[]>();
+  private hoveredOutlineMeshes: THREE.Mesh[] = [];
   private playerAppearance: CharacterAppearance;
   private character: CharacterModel;
   private corpses: DetachedCorpse[] = [];
@@ -435,9 +442,6 @@ export class ArenaEngine {
 
   // Input
   private keysPressed = new Set<string>();
-  private joystickInput = { x: 0, y: 0 };
-  private touchWalkToggled = false;
-  private touchCrouchToggled = false;
   private cameraSensitivity = 1.0;
   private isFiring = false;
   private fireCooldown = 0;
@@ -445,6 +449,7 @@ export class ArenaEngine {
   // Map colliders & Entities
   private worldBounds = { minX: -11.2, maxX: 11.2, minZ: 8.5, maxZ: 18.8 };
   private boxColliders: BoxCollider[] = [];
+  private worldRaycastWalls: WorldRaycastBox[] = [];
   private barrierColliders: BoxCollider[] = [];
   private jumpPads: JumpPadRuntime[] = [];
   private practiceDummies: DummyTarget[] = [];
@@ -505,10 +510,18 @@ export class ArenaEngine {
   private sparks: ImpactSpark[] = [];
   private sparkPool: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
   private damagePopups: DamagePopupSprite[] = [];
+  private damagePopupPool: { sprite: THREE.Sprite; mat: THREE.SpriteMaterial }[] = [];
   private slashArcs: SlashArcEffect[] = [];
+  private slashArcPool: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
+  private slashArcLightGeo = new THREE.RingGeometry(0.65, 1.25, 22, 1, -Math.PI * 0.44, Math.PI * 0.88);
+  private slashArcHeavyGeo = new THREE.RingGeometry(0.55, 1.55, 22, 1, -Math.PI * 0.44, Math.PI * 0.88);
   private meleeSlashParity = 0;
   private decals: BulletDecal[] = [];
   private decalPool: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
+  private lodUpdateCooldown = 0;
+  private readonly scratchDecalNormal = new THREE.Vector3();
+  private readonly scratchDecalLook = new THREE.Vector3();
+  private readonly scratchNormalMatrix = new THREE.Matrix3();
   private graphicsQuality: GraphicsQuality = 'medium';
   /** Mốc sương mù gốc theo theme map (được co giãn theo tầm nhìn camera của từng mức đồ họa). */
   private themeFogNear = 50;
@@ -609,24 +622,46 @@ export class ArenaEngine {
 
     this.msaaSamples = this.getMsaaSamplesForQuality(graphicsQuality);
     const renderTarget = new THREE.WebGLRenderTarget(width, height, {
-      type: THREE.UnsignedByteType,
+      type: this.renderer.capabilities.isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType,
       samples: this.msaaSamples
     });
     this.composer = new EffectComposer(this.renderer, renderTarget);
     this.composer.setPixelRatio(pixelRatio);
     this.composer.setSize(width, height);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-
-    this.outlinePass = new OutlinePass(new THREE.Vector2(width, height), this.scene, this.camera);
-    this.outlinePass.edgeStrength = 4.2;
-    this.outlinePass.edgeGlow = 0.25;
-    this.outlinePass.edgeThickness = 1.3;
-    this.outlinePass.pulsePeriod = 0;
-    this.outlinePass.visibleEdgeColor.setHex(0xff2b2b);
-    this.outlinePass.hiddenEdgeColor.setHex(0x000000);
-    this.outlinePass.enabled = false;
-    this.composer.addPass(this.outlinePass);
     this.composer.addPass(new OutputPass());
+
+    // Viền hover dạng BackSide (inverted-hull) đẩy theo pháp tuyến trong view-space:
+    // KHÔNG cần chạy EffectComposer/OutlinePass -> không bao giờ làm sáng nhạt toàn màn hình hay ám màu tường phía sau,
+    // đồng thời nhanh hơn nhiều so với render lại cả scene + blur!
+    this.hoverOutlineMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(0xff2b2b) },
+        uThickness: { value: 0.032 }
+      },
+      vertexShader: /* glsl */ `
+        uniform float uThickness;
+        void main() {
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          float dist = length(mvPos.xyz);
+          float thickness = clamp(dist * 0.0028, uThickness * 0.75, uThickness * 2.5);
+          vec3 viewNormal = normalize(normalMatrix * normal);
+          mvPos.xyz += viewNormal * thickness;
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        void main() {
+          gl_FragColor = vec4(uColor, 1.0);
+          #include <colorspace_fragment>
+        }
+      `,
+      side: THREE.BackSide,
+      depthTest: true,
+      depthWrite: false
+    });
+    this.hoverOutlineMaterial.userData.shared = true;
 
     this.setupLights();
     this.scene.add(this.worldGroup, this.targetsGroup, this.pickupsGroup, this.fxGroup, this.decalGroup);
@@ -649,7 +684,7 @@ export class ArenaEngine {
     this.camera.add(this.fpsViewmodel.group);
 
     this.shadowDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(0.55, 24),
+      new THREE.CircleGeometry(0.55, 16),
       new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.28 })
     );
     this.shadowDisc.rotation.x = -Math.PI / 2;
@@ -690,6 +725,11 @@ export class ArenaEngine {
     this.sunLight = new THREE.DirectionalLight(0xffffff, 1.0);
     this.sunLight.position.set(16, 30, 18);
     this.sunLight.castShadow = false;
+
+    for (const light of [this.ambientLight, this.hemiLight, this.sunLight]) {
+      light.matrixAutoUpdate = false;
+      light.updateMatrix();
+    }
 
     this.scene.add(this.ambientLight, this.hemiLight, this.sunLight);
   }
@@ -749,6 +789,7 @@ export class ArenaEngine {
     }
 
     this.boxColliders = [];
+    this.worldRaycastWalls = [];
     this.barrierColliders = [];
     this.jumpPads = [];
     this.allySpawns = [];
@@ -822,7 +863,14 @@ export class ArenaEngine {
 
     this.applyMapTheme(mapDefinition.theme);
     this.worldGroup.add(built.group);
+    this.worldGroup.matrixAutoUpdate = false;
+    this.worldGroup.updateMatrix();
+    this.worldGroup.updateMatrixWorld(true);
     this.boxColliders = built.colliders;
+    this.worldRaycastWalls = built.raycastWalls;
+    console.info(
+      `[StaticBatcher] ${mapDefinition.id}: ${built.batchStats.sourceMeshCount} meshes -> ${built.batchStats.batchCount} draw calls (cached in session)`
+    );
     this.barrierColliders = built.barrierColliders;
     this.jumpPads = built.jumpPads;
     this.worldBounds = built.bounds;
@@ -1709,11 +1757,53 @@ export class ArenaEngine {
     }
   }
 
+  private getOrCreateOutlineMeshes(group: THREE.Object3D): THREE.Mesh[] {
+    const cached = this.hoverOutlineCache.get(group);
+    if (cached) return cached;
+
+    const created: THREE.Mesh[] = [];
+    const sourceMeshes: THREE.Mesh[] = [];
+    group.traverse((child) => {
+      if (
+        child instanceof THREE.Mesh &&
+        !child.userData.isHoverOutline &&
+        !child.userData.isDecorativeTrim &&
+        child.userData.hitboxZone
+      ) {
+        if (!child.geometry.boundingSphere) {
+          child.geometry.computeBoundingSphere();
+        }
+        // Bỏ qua chi tiết siêu nhỏ (vd: 2 mắt bán kính 0.036)
+        if ((child.geometry.boundingSphere?.radius ?? 0) >= 0.08) {
+          sourceMeshes.push(child);
+        }
+      }
+    });
+
+    const noopRaycast = () => {};
+    for (const src of sourceMeshes) {
+      const outline = new THREE.Mesh(src.geometry, this.hoverOutlineMaterial);
+      outline.userData.isHoverOutline = true;
+      outline.userData.isDecorativeTrim = true;
+      outline.castShadow = false;
+      outline.receiveShadow = false;
+      outline.raycast = noopRaycast;
+      outline.visible = false;
+      src.add(outline);
+      created.push(outline);
+    }
+
+    this.hoverOutlineCache.set(group, created);
+    return created;
+  }
+
   private clearHoveredOutline(): void {
+    for (let i = 0; i < this.hoveredOutlineMeshes.length; i++) {
+      this.hoveredOutlineMeshes[i].visible = false;
+    }
+    this.hoveredOutlineMeshes = [];
     this.hoveredOutlineGroup = null;
     this.hoveredOutlineChecker = null;
-    this.outlinePass.selectedObjects = [];
-    this.outlinePass.enabled = false;
   }
 
   private setHoveredOutline(
@@ -1723,12 +1813,16 @@ export class ArenaEngine {
   ): void {
     const colorHex = disposition === 'ally' ? 0x22c55e : 0xff2b2b;
     if (this.hoveredOutlineGroup !== group) {
+      this.clearHoveredOutline();
+      const meshes = this.getOrCreateOutlineMeshes(group);
+      for (let i = 0; i < meshes.length; i++) {
+        meshes[i].visible = true;
+      }
+      this.hoveredOutlineMeshes = meshes;
       this.hoveredOutlineGroup = group;
-      this.outlinePass.selectedObjects = [group];
     }
     this.hoveredOutlineChecker = isAliveCheck;
-    this.outlinePass.visibleEdgeColor.setHex(colorHex);
-    this.outlinePass.enabled = true;
+    (this.hoverOutlineMaterial.uniforms.uColor.value as THREE.Color).setHex(colorHex);
   }
 
   private updateHoveredAlly(dt: number): void {
@@ -1739,14 +1833,23 @@ export class ArenaEngine {
     }
     this.allyScanCooldown -= dt;
     if (this.allyScanCooldown > 0) return;
-    this.allyScanCooldown = 0.1;
+    this.allyScanCooldown = 0.14;
 
     this.camera.getWorldDirection(this.hoverCamFwd);
 
+    // Kiểm tra tường AABB gần nhất trước để cắt bớt tầm raycast, không cần duyệt mesh của worldGroup
+    const closestWall = raycastClosestWorldBox(
+      this.camera.position,
+      this.hoverCamFwd,
+      0.2,
+      95,
+      this.worldRaycastWalls,
+      true
+    );
     this.raycaster.near = 0.2;
-    this.raycaster.far = 95;
+    this.raycaster.far = closestWall ? closestWall.distance : 95;
     this.raycaster.set(this.camera.position, this.hoverCamFwd);
-    const hits = this.raycaster.intersectObjects([this.targetsGroup, this.worldGroup], true);
+    const hits = this.raycaster.intersectObjects([this.targetsGroup], true);
     const first = this.pickFirstValidBulletHit(hits);
     if (!first) {
       this.hoveredAlly = null;
@@ -2040,8 +2143,6 @@ export class ArenaEngine {
 
   private handleWindowBlur = (): void => {
     this.keysPressed.clear();
-    this.joystickInput.x = 0;
-    this.joystickInput.y = 0;
     this.isFiring = false;
   };
 
@@ -2049,7 +2150,7 @@ export class ArenaEngine {
     const dpr = window.devicePixelRatio || 1;
     if (quality === 'low') return 1;
     if (quality === 'medium') return Math.min(dpr, 1.25);
-    return Math.min(dpr, 2);
+    return Math.min(dpr, 1.5);
   }
 
   private getCameraFarForQuality(quality: GraphicsQuality): number {
@@ -2161,8 +2262,6 @@ export class ArenaEngine {
       this.isFiring = false;
       this.isAiming = false;
       this.keysPressed.clear();
-      this.joystickInput.x = 0;
-      this.joystickInput.y = 0;
       this.applyViewModeVisibility();
     }
   }
@@ -2173,44 +2272,8 @@ export class ArenaEngine {
       this.isFiring = false;
       this.isAiming = false;
       this.keysPressed.clear();
-      this.joystickInput.x = 0;
-      this.joystickInput.y = 0;
       this.applyViewModeVisibility();
     }
-  }
-
-  public setJoystickInput(x: number, y: number): void {
-    this.joystickInput.x = THREE.MathUtils.clamp(x, -1, 1);
-    this.joystickInput.y = THREE.MathUtils.clamp(y, -1, 1);
-  }
-
-  public setTouchWalk(active: boolean): void {
-    this.touchWalkToggled = active;
-    if (active) this.touchCrouchToggled = false;
-    this.emitTelemetryNow();
-  }
-
-  public toggleTouchWalk(): void {
-    this.setTouchWalk(!this.touchWalkToggled);
-  }
-
-  public setTouchCrouch(active: boolean): void {
-    this.touchCrouchToggled = active;
-    if (active) this.touchWalkToggled = false;
-    this.emitTelemetryNow();
-  }
-
-  public toggleTouchCrouch(): void {
-    this.setTouchCrouch(!this.touchCrouchToggled);
-  }
-
-  public resetTouchInputs(): void {
-    this.joystickInput.x = 0;
-    this.joystickInput.y = 0;
-    this.touchWalkToggled = false;
-    this.touchCrouchToggled = false;
-    this.isFiring = false;
-    this.emitTelemetryNow();
   }
 
   public setCameraSensitivity(sensitivity: number): void {
@@ -2989,14 +3052,13 @@ export class ArenaEngine {
     }
     this.sparks = [];
     for (const dp of this.damagePopups) {
-      this.fxGroup.remove(dp.sprite);
-      dp.mat.dispose();
+      dp.sprite.visible = false;
+      this.damagePopupPool.push({ sprite: dp.sprite, mat: dp.mat });
     }
     this.damagePopups = [];
     for (const arc of this.slashArcs) {
-      this.fxGroup.remove(arc.mesh);
-      arc.mesh.geometry.dispose();
-      arc.mat.dispose();
+      arc.mesh.visible = false;
+      this.slashArcPool.push({ mesh: arc.mesh, mat: arc.mat });
     }
     this.slashArcs = [];
     this.muzzleFlashTimer = 0;
@@ -3266,17 +3328,37 @@ export class ArenaEngine {
     isHeavy: boolean,
     parity: number
   ): void {
-    const innerR = isHeavy ? 0.55 : 0.65;
-    const outerR = isHeavy ? 1.55 : 1.25;
-    const geo = new THREE.RingGeometry(innerR, outerR, 28, 1, -Math.PI * 0.44, Math.PI * 0.88);
-    const mat = new THREE.MeshBasicMaterial({
-      color: isHeavy ? 0xfbbf24 : 0xbae6fd,
-      transparent: true,
-      opacity: 0.92,
-      side: THREE.DoubleSide,
-      depthWrite: false
-    });
-    const mesh = new THREE.Mesh(geo, mat);
+    const targetGeo = isHeavy ? this.slashArcHeavyGeo : this.slashArcLightGeo;
+    const color = isHeavy ? 0xfbbf24 : 0xbae6fd;
+
+    let pooled = this.slashArcPool.pop();
+    if (!pooled && this.slashArcs.length >= 12) {
+      const oldest = this.slashArcs.shift();
+      if (oldest) {
+        pooled = { mesh: oldest.mesh, mat: oldest.mat };
+      }
+    }
+    if (!pooled) {
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const mesh = new THREE.Mesh(targetGeo, mat);
+      this.fxGroup.add(mesh);
+      pooled = { mesh, mat };
+    } else {
+      if (pooled.mesh.geometry !== targetGeo) {
+        pooled.mesh.geometry = targetGeo;
+      }
+      pooled.mat.color.setHex(color);
+      pooled.mat.opacity = 0.92;
+    }
+
+    const { mesh, mat } = pooled;
+    mesh.visible = true;
     const dir = forward.clone().normalize();
     mesh.position.copy(origin).addScaledVector(dir, 0.55);
     mesh.position.y -= 0.16;
@@ -3293,7 +3375,6 @@ export class ArenaEngine {
     const endScale = isHeavy ? 1.28 : 1.15;
     mesh.scale.setScalar(startScale);
 
-    this.fxGroup.add(mesh);
     this.slashArcs.push({
       mesh,
       mat,
@@ -3342,26 +3423,40 @@ export class ArenaEngine {
     const rightAxis = new THREE.Vector3().crossVectors(camForward, upAxis).normalize();
 
     const hitActorIds = new Set<string>();
-    let centerWallHit: THREE.Intersection | null = null;
+    let centerWallHitPoint: THREE.Vector3 | null = null;
+    const scratchRayDir = new THREE.Vector3();
 
     this.raycaster.near = 0.06;
-    this.raycaster.far = rangeMeters;
 
     for (const pitchDeg of pitchOffsetsDeg) {
       for (const yawDeg of yawOffsetsDeg) {
-        const rayDir = camForward.clone();
+        scratchRayDir.copy(camForward);
         if (yawDeg !== 0) {
-          rayDir.applyAxisAngle(upAxis, THREE.MathUtils.degToRad(yawDeg));
+          scratchRayDir.applyAxisAngle(upAxis, THREE.MathUtils.degToRad(yawDeg));
         }
         if (pitchDeg !== 0 && rightAxis.lengthSq() > 1e-6) {
-          rayDir.applyAxisAngle(rightAxis, THREE.MathUtils.degToRad(pitchDeg));
+          scratchRayDir.applyAxisAngle(rightAxis, THREE.MathUtils.degToRad(pitchDeg));
         }
-        rayDir.normalize();
+        scratchRayDir.normalize();
 
-        this.raycaster.set(strikeOrigin, rayDir);
-        const hits = this.raycaster.intersectObjects([this.targetsGroup, this.worldGroup], true);
+        const wallHit = raycastClosestWorldBox(
+          strikeOrigin,
+          scratchRayDir,
+          0.06,
+          rangeMeters,
+          this.worldRaycastWalls,
+          true
+        );
+        this.raycaster.far = wallHit ? wallHit.distance : rangeMeters;
+        this.raycaster.set(strikeOrigin, scratchRayDir);
+        const hits = this.raycaster.intersectObjects([this.targetsGroup], true);
         const validHit = this.pickFirstValidBulletHit(hits);
-        if (!validHit) continue;
+        if (!validHit) {
+          if (wallHit && yawDeg === 0 && pitchDeg === 0 && !centerWallHitPoint) {
+            centerWallHitPoint = wallHit.point;
+          }
+          continue;
+        }
 
         const dummy = validHit.object.userData.dummyTarget as DummyTarget | undefined;
         const bot = validHit.object.userData.combatBot as CombatBot | undefined;
@@ -3381,15 +3476,13 @@ export class ArenaEngine {
           if (hitActorIds.has(remote.id)) continue;
           hitActorIds.add(remote.id);
           this.resolvePlayerHit(validHit, fixedRawDamage);
-        } else if (yawDeg === 0 && pitchDeg === 0 && !centerWallHit) {
-          centerWallHit = validHit;
         }
       }
     }
 
     this.raycaster.far = Infinity;
-    if (hitActorIds.size === 0 && centerWallHit) {
-      this.spawnImpactSparks(centerWallHit.point, false);
+    if (hitActorIds.size === 0 && centerWallHitPoint) {
+      this.spawnImpactSparks(centerWallHitPoint, false);
     }
   }
 
@@ -3487,47 +3580,6 @@ export class ArenaEngine {
     return null;
   }
 
-  /**
-   * Tính chính xác độ dày thực tế (mét) mà tia đạn đi xuyên qua một khối hộp AABB.
-   * Giúp bắn sượt góc tường (<= 0.48m) hoặc xuyên tường mỏng / góc vát không bao giờ bị kẹt đạn oan!
-   */
-  private computeRayAabbTravelMeters(
-    origin: THREE.Vector3,
-    dir: THREE.Vector3,
-    box: { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number }
-  ): number {
-    let tmin = -Infinity;
-    let tmax = Infinity;
-
-    const slab = (o: number, d: number, minB: number, maxB: number): boolean => {
-      if (Math.abs(d) < 1e-7) {
-        return o >= minB && o <= maxB;
-      }
-      let t1 = (minB - o) / d;
-      let t2 = (maxB - o) / d;
-      if (t1 > t2) {
-        const tmp = t1;
-        t1 = t2;
-        t2 = tmp;
-      }
-      if (t1 > tmin) tmin = t1;
-      if (t2 < tmax) tmax = t2;
-      return tmin <= tmax;
-    };
-
-    if (
-      !slab(origin.x, dir.x, box.minX, box.maxX) ||
-      !slab(origin.y, dir.y, box.minY, box.maxY) ||
-      !slab(origin.z, dir.z, box.minZ, box.maxZ)
-    ) {
-      return 0;
-    }
-
-    const entry = Math.max(0, tmin);
-    const exit = Math.max(entry, tmax);
-    return exit - entry;
-  }
-
   private syncFpsCameraOrientation(): void {
     if (this.viewMode !== 'fps') return;
     this.cameraYaw = this.targetYaw;
@@ -3569,13 +3621,23 @@ export class ArenaEngine {
         this.character.root.position.z
       );
       const minDistFromCam = Math.max(0.5, this.camera.position.distanceTo(charEye) - 0.35);
+      const camWallHit = raycastClosestWorldBox(
+        this.camera.position,
+        camForward,
+        minDistFromCam,
+        maxBulletRange,
+        this.worldRaycastWalls,
+        true
+      );
       this.raycaster.near = minDistFromCam;
-      this.raycaster.far = maxBulletRange;
+      this.raycaster.far = camWallHit ? camWallHit.distance : maxBulletRange;
       this.raycaster.set(this.camera.position, camForward);
-      const camHits = this.raycaster.intersectObjects([this.targetsGroup, this.worldGroup], true);
+      const camHits = this.raycaster.intersectObjects([this.targetsGroup], true);
       const aimHit = this.pickFirstValidBulletHit(camHits);
       const aimPoint = aimHit
         ? aimHit.point
+        : camWallHit
+        ? camWallHit.point
         : this.camera.position.clone().addScaledVector(camForward, maxBulletRange);
       shotOrigin = charEye;
       baseAimDir = aimPoint.sub(shotOrigin).normalize();
@@ -3595,12 +3657,34 @@ export class ArenaEngine {
       .addScaledVector(aimUp, Math.tan(offsetVertRad))
       .normalize();
 
-    // Đạn bay tầm xa (260m), tự tính độ dày thực tế khi sượt góc / xuyên tường mỏng
-    // và xuyên tối đa 4 người trên một đường đạn (mỗi người tiếp theo giảm thêm 25%: 100% -> 75% -> 50% -> 25%)
+    // Đạn bay tầm xa (260m): raycast THREE chỉ quét targetsGroup (hitbox người),
+    // còn tường tĩnh/sàn quét bằng thuật toán AABB/OBB slab cực nhanh (không duyệt mesh worldGroup)
     this.raycaster.near = 0.06;
     this.raycaster.far = maxBulletRange;
     this.raycaster.set(shotOrigin, rayDir);
-    const hits = this.raycaster.intersectObjects([this.targetsGroup, this.worldGroup], true);
+    const targetHits = this.raycaster.intersectObjects([this.targetsGroup], true);
+    const wallHits = raycastWorldBoxes(
+      shotOrigin,
+      rayDir,
+      0.06,
+      maxBulletRange,
+      this.worldRaycastWalls,
+      true
+    );
+
+    type CombinedHit =
+      | { kind: 'target'; distance: number; hit: THREE.Intersection }
+      | { kind: 'world'; distance: number; hit: WorldRayHit };
+    const combinedHits: CombinedHit[] = [];
+    for (let i = 0; i < targetHits.length; i++) {
+      combinedHits.push({ kind: 'target', distance: targetHits[i].distance, hit: targetHits[i] });
+    }
+    for (let i = 0; i < wallHits.length; i++) {
+      combinedHits.push({ kind: 'world', distance: wallHits[i].distance, hit: wallHits[i] });
+    }
+    if (combinedHits.length > 1) {
+      combinedHits.sort((a, b) => a.distance - b.distance);
+    }
 
     const fallbackEnd = shotOrigin.clone().addScaledVector(rayDir, maxBulletRange);
     let finalEndPoint = fallbackEnd;
@@ -3611,8 +3695,54 @@ export class ArenaEngine {
     const penetratedWallIds = new Set<string>();
     const hitActorIds = new Set<string>();
 
-    for (let i = 0; i < hits.length; i++) {
-      const h = hits[i];
+    for (let i = 0; i < combinedHits.length; i++) {
+      const entry = combinedHits[i];
+      if (entry.kind === 'world') {
+        const wh = entry.hit;
+        const wall = wh.wall;
+        if (wall && penetratedWallIds.has(wall.id)) {
+          continue;
+        }
+
+        this.spawnImpactSparks(wh.point, false);
+        this.spawnBulletDecal(wh.point, wh.normal);
+        finalEndPoint = wh.point.clone();
+
+        if (wall && !wall.isPerimeterWall) {
+          const travelMeters = wh.travelMeters;
+
+          // Sượt mép / góc tường rất mỏng (<= 0.55m): đạn lướt thẳng qua góc, không bị kẹt oan!
+          if (travelMeters <= 0.55) {
+            penetratedWallIds.add(wall.id);
+            wallDamageMult *= 0.85;
+            continue;
+          }
+
+          // Bắn xuyên tường mỏng / thùng gỗ / góc vát tường dày (tổng chiều dày xuyên <= 2.9m)
+          const nextTotalTravel = totalWallTravelMeters + travelMeters;
+          if (travelMeters <= 2.8 && nextTotalTravel <= 3.1) {
+            penetratedWallIds.add(wall.id);
+            totalWallTravelMeters = nextTotalTravel;
+            didWallbang = true;
+            const retention = wall.isWoodLike
+              ? travelMeters <= 1.6
+                ? 0.72
+                : 0.58
+              : travelMeters <= 1.4
+              ? 0.6
+              : travelMeters <= 2.1
+              ? 0.48
+              : 0.36;
+            wallDamageMult *= retention;
+            continue;
+          }
+        }
+
+        // Tường dày đặc (> 2.8m) / tường biên / mặt sàn -> chặn đạn hoàn toàn
+        break;
+      }
+
+      const h = entry.hit;
       if (!this.isObjectVisibleInHierarchy(h.object)) continue;
       // Bỏ qua các viền trang trí nhô ra ngoài mép (viền tuyết cap, gân thép container, đai thùng phuy)
       if (h.object.userData.isDecorativeTrim) continue;
@@ -3783,59 +3913,7 @@ export class ArenaEngine {
         continue;
       }
 
-      // Va chạm với môi trường (worldGroup): tính chính xác độ dày tia đạn đi qua vật thể
-      const hitInsideTargets = this.isDescendantOf(h.object, this.targetsGroup);
-      if (hitInsideTargets) continue;
-
-      const worldObjId = h.object.userData.worldObjectId as string | undefined;
-      if (worldObjId && penetratedWallIds.has(worldObjId)) {
-        continue;
-      }
-
-      this.spawnImpactSparks(h.point, false);
-      if (h.face) {
-        this.spawnBulletDecal(h.point, h.face.normal, h.object);
-      }
-      finalEndPoint = h.point.clone();
-
-      const worldAabb = h.object.userData.worldAabb as
-        | { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number }
-        | undefined;
-      const isPerimeterWall = Boolean(h.object.userData.isPerimeterWall);
-      const isWoodLike = Boolean(h.object.userData.isWoodLike);
-
-      if (worldAabb && !isPerimeterWall) {
-        const travelMeters = this.computeRayAabbTravelMeters(shotOrigin, rayDir, worldAabb);
-
-        // Sượt mép / góc tường rất mỏng (<= 0.55m): đạn lướt thẳng qua góc, không bị kẹt oan!
-        if (travelMeters <= 0.55) {
-          penetratedWallIds.add(worldObjId ?? `corner-${i}`);
-          wallDamageMult *= 0.85;
-          continue;
-        }
-
-        // Bắn xuyên tường mỏng / thùng gỗ / góc vát tường dày (tổng chiều dày xuyên <= 2.9m)
-        const nextTotalTravel = totalWallTravelMeters + travelMeters;
-        if (travelMeters <= 2.8 && nextTotalTravel <= 3.1) {
-          penetratedWallIds.add(worldObjId ?? `wall-${i}`);
-          totalWallTravelMeters = nextTotalTravel;
-          didWallbang = true;
-          const retention = isWoodLike
-            ? travelMeters <= 1.6
-              ? 0.72
-              : 0.58
-            : travelMeters <= 1.4
-            ? 0.6
-            : travelMeters <= 2.1
-            ? 0.48
-            : 0.36;
-          wallDamageMult *= retention;
-          continue;
-        }
-      }
-
-      // Tường dày đặc (> 2.8m) / tường biên / mặt sàn -> chặn đạn hoàn toàn
-      break;
+      // (Các va chạm tường/sàn đã được xử lý ở nhánh entry.kind === 'world' phía trên)
     }
 
     const muzzlePos =
@@ -4121,12 +4199,15 @@ export class ArenaEngine {
 
   private spawnBulletDecal(
     point: THREE.Vector3,
-    localNormal: THREE.Vector3,
-    object: THREE.Object3D
+    normal: THREE.Vector3,
+    object?: THREE.Object3D
   ): void {
-    const worldNormal = localNormal.clone();
-    const normalMatrix = new THREE.Matrix3().getNormalMatrix(object.matrixWorld);
-    worldNormal.applyMatrix3(normalMatrix).normalize();
+    const worldNormal = this.scratchDecalNormal.copy(normal);
+    if (object) {
+      this.scratchNormalMatrix.getNormalMatrix(object.matrixWorld);
+      worldNormal.applyMatrix3(this.scratchNormalMatrix);
+    }
+    worldNormal.normalize();
 
     const maxDecals = this.getMaxDecalsForQuality(this.graphicsQuality);
     let pooled = this.decalPool.pop();
@@ -4145,6 +4226,7 @@ export class ArenaEngine {
         polygonOffsetFactor: -1
       });
       const mesh = new THREE.Mesh(this.decalGeo, mat);
+      mesh.matrixAutoUpdate = false;
       this.decalGroup.add(mesh);
       pooled = { mesh, mat };
     }
@@ -4152,7 +4234,9 @@ export class ArenaEngine {
     pooled.mat.opacity = 0.92;
     pooled.mesh.visible = true;
     pooled.mesh.position.copy(point).addScaledVector(worldNormal, 0.012);
-    pooled.mesh.lookAt(point.clone().add(worldNormal));
+    this.scratchDecalLook.copy(point).add(worldNormal);
+    pooled.mesh.lookAt(this.scratchDecalLook);
+    pooled.mesh.updateMatrix();
 
     this.decals.push({ mesh: pooled.mesh, mat: pooled.mat, life: DECAL_LIFETIME_SEC });
   }
@@ -4287,14 +4371,34 @@ export class ArenaEngine {
     const tex = this.getDamageNumberTexture(hpLoss, isHeadshot);
     if (!tex) return;
 
-    const mat = new THREE.SpriteMaterial({
-      map: tex,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false
-    });
-    const sprite = new THREE.Sprite(mat);
-    sprite.renderOrder = 999;
+    let pooled = this.damagePopupPool.pop();
+    if (!pooled && this.damagePopups.length >= 24) {
+      const oldest = this.damagePopups.shift();
+      if (oldest) {
+        pooled = { sprite: oldest.sprite, mat: oldest.mat };
+      }
+    }
+    if (!pooled) {
+      const mat = new THREE.SpriteMaterial({
+        map: tex,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false
+      });
+      const sprite = new THREE.Sprite(mat);
+      sprite.renderOrder = 999;
+      this.fxGroup.add(sprite);
+      pooled = { sprite, mat };
+    } else {
+      if (pooled.mat.map !== tex) {
+        pooled.mat.map = tex;
+        pooled.mat.needsUpdate = true;
+      }
+      pooled.mat.opacity = 1;
+    }
+
+    const { sprite, mat } = pooled;
+    sprite.visible = true;
     sprite.position.set(
       hitPoint.x + (Math.random() - 0.5) * 0.16,
       hitPoint.y + 0.32,
@@ -4304,7 +4408,6 @@ export class ArenaEngine {
     const baseScale = THREE.MathUtils.clamp(dist * 0.065, 0.55, 2.8) * (isHeadshot ? 1.2 : 1.0);
     sprite.scale.set(baseScale * 2.2, baseScale, 1);
 
-    this.fxGroup.add(sprite);
     this.damagePopups.push({
       sprite,
       mat,
@@ -4316,14 +4419,6 @@ export class ArenaEngine {
       maxLife: 0.85,
       baseScale
     });
-
-    if (this.damagePopups.length > 24) {
-      const oldest = this.damagePopups.shift();
-      if (oldest) {
-        this.fxGroup.remove(oldest.sprite);
-        oldest.mat.dispose();
-      }
-    }
   }
 
   public rotateCameraByDelta(deltaX: number, deltaY: number): void {
@@ -4370,8 +4465,8 @@ export class ArenaEngine {
     if (this.keysPressed.has('KeyA') || this.keysPressed.has('ArrowLeft')) keyStrafe -= 1;
 
     return {
-      strafe: THREE.MathUtils.clamp(keyStrafe + this.joystickInput.x, -1, 1),
-      forward: THREE.MathUtils.clamp(keyForward + this.joystickInput.y, -1, 1)
+      strafe: THREE.MathUtils.clamp(keyStrafe, -1, 1),
+      forward: THREE.MathUtils.clamp(keyForward, -1, 1)
     };
   }
 
@@ -4670,8 +4765,6 @@ export class ArenaEngine {
     this.spinUpTimer = 0;
     this.isAiming = false;
     this.isFiring = false;
-    this.touchCrouchToggled = false;
-    this.touchWalkToggled = false;
     this.sprayShotIndex = 0;
     this.recoilPitchRad = 0;
     this.recoilYawRad = 0;
@@ -4957,15 +5050,12 @@ export class ArenaEngine {
 
     const shiftHeld =
       !this.isUiBlocked() &&
-      (this.keysPressed.has('ShiftLeft') ||
-        this.keysPressed.has('ShiftRight') ||
-        this.touchWalkToggled);
+      (this.keysPressed.has('ShiftLeft') || this.keysPressed.has('ShiftRight'));
     const ctrlOrCHeld =
       !this.isUiBlocked() &&
       (this.keysPressed.has('ControlLeft') ||
         this.keysPressed.has('ControlRight') ||
-        this.keysPressed.has('KeyC') ||
-        this.touchCrouchToggled);
+        this.keysPressed.has('KeyC'));
 
     this.isWalkingActive = shiftHeld;
     this.isCrouchingActive = ctrlOrCHeld;
@@ -5322,8 +5412,8 @@ export class ArenaEngine {
       const dp = this.damagePopups[i];
       dp.life -= dt;
       if (dp.life <= 0) {
-        this.fxGroup.remove(dp.sprite);
-        dp.mat.dispose();
+        dp.sprite.visible = false;
+        this.damagePopupPool.push({ sprite: dp.sprite, mat: dp.mat });
         this.damagePopups.splice(i, 1);
       } else {
         dp.vy = Math.max(0.55, dp.vy - 2.6 * dt);
@@ -5344,9 +5434,8 @@ export class ArenaEngine {
       const arc = this.slashArcs[i];
       arc.life -= dt;
       if (arc.life <= 0) {
-        this.fxGroup.remove(arc.mesh);
-        arc.mesh.geometry.dispose();
-        arc.mat.dispose();
+        arc.mesh.visible = false;
+        this.slashArcPool.push({ mesh: arc.mesh, mat: arc.mat });
         this.slashArcs.splice(i, 1);
       } else {
         const t = 1 - arc.life / arc.maxLife;
@@ -5362,6 +5451,9 @@ export class ArenaEngine {
     this.updateHoveredAlly(dt);
     this.pruneKillFeed();
 
+    // Cấp ngân sách A* pathfinding mỗi frame (tối đa 2 bot tính lại đường/frame) để tránh khựng hình
+    resetBotFramePathBudget(2);
+
     // Cập nhật bots tập luyện, chế độ FFA 1 vs 4 (Tăng Tiến / Đấu AWP) hoặc 19 bots Sinh Tử 10v10
     if (this.mode === 'practice') {
       for (const dummy of this.practiceDummies) {
@@ -5371,6 +5463,24 @@ export class ArenaEngine {
       this.stepGunGameSimulation(dt);
     } else {
       this.stepMatchSimulation(dt);
+    }
+
+    // Cập nhật LOD cho bot & người chơi online mỗi 0.2s (ẩn mắt/súng khi ở xa camera)
+    this.lodUpdateCooldown -= dt;
+    if (this.lodUpdateCooldown <= 0) {
+      this.lodUpdateCooldown = 0.2;
+      const camPos = this.camera.position;
+      for (let i = 0; i < this.combatBots.length; i++) {
+        const bot = this.combatBots[i];
+        if (bot.state === 'ALIVE') {
+          bot.updateLod(camPos.distanceToSquared(bot.group.position));
+        }
+      }
+      this.remotePlayers.forEach((rp) => {
+        if (rp.alive) {
+          rp.updateLod(camPos.distanceToSquared(rp.group.position));
+        }
+      });
     }
 
     this.shadowDisc.position.x = this.character.root.position.x;
@@ -5889,12 +5999,12 @@ export class ArenaEngine {
         return;
       }
       this.stepSimulation(dt);
-      if (this.outlinePass.enabled && this.hoveredOutlineChecker && !this.hoveredOutlineChecker()) {
+      if (this.hoveredOutlineGroup && this.hoveredOutlineChecker && !this.hoveredOutlineChecker()) {
         this.clearHoveredOutline();
       }
-      // Chỉ đi qua composer khi cần Outline hoặc khi vào trận ở mức Thấp (không có native AA) rồi bật MSAA giữa trận
+      // Chỉ đi qua composer khi vào trận ở mức Thấp (không có native AA) rồi bật MSAA giữa trận
       const needsComposerMsaa = !this.nativeAntialias && this.msaaSamples > 0;
-      if (this.outlinePass.enabled || needsComposerMsaa) {
+      if (needsComposerMsaa) {
         this.composer.render();
       } else {
         this.renderer.render(this.scene, this.camera);
@@ -6197,6 +6307,23 @@ export class ArenaEngine {
     }
   }
 
+  /** Trả về thống kê render thời gian thực từ renderer.info (draw calls, tam giác, bộ nhớ). */
+  public getPerfStats(): {
+    calls: number;
+    triangles: number;
+    geometries: number;
+    textures: number;
+    batchStats: { sourceMeshCount: number; batchCount: number } | null;
+  } {
+    return {
+      calls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+      geometries: this.renderer.info.memory.geometries,
+      textures: this.renderer.info.memory.textures,
+      batchStats: this.currentMap ? this.currentMap.batchStats : null
+    };
+  }
+
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -6227,16 +6354,20 @@ export class ArenaEngine {
     this.decalPool = [];
     this.tracerPool = [];
     this.sparkPool = [];
+    this.damagePopupPool = [];
+    this.slashArcPool = [];
     this.sparkGeo.dispose();
     this.tracerGeo.dispose();
     this.decalGeo.dispose();
+    this.slashArcLightGeo.dispose();
+    this.slashArcHeavyGeo.dispose();
     this.muzzleFlashMesh.geometry.dispose();
     (this.muzzleFlashMesh.material as THREE.Material).dispose();
     this.shadowDisc.geometry.dispose();
     (this.shadowDisc.material as THREE.Material).dispose();
     this.damageNumberTextureCache.forEach((tex) => tex.dispose());
     this.damageNumberTextureCache.clear();
-    this.outlinePass.dispose();
+    this.hoverOutlineMaterial.dispose();
     this.composer.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {

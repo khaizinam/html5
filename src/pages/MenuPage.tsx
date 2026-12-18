@@ -1,11 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { onlineClient, type OnlineSnapshot } from '../network/onlineClient';
-import { loadSavedAppearance } from '../state/appearanceStore';
 import {
   clampSensitivity,
   type BotDifficulty,
-  type ControlMode,
   type ControlSettings,
   type GraphicsQuality
 } from '../state/controlSettingsStore';
@@ -19,8 +17,10 @@ import {
   saveServerUrl,
   type PlayConnectionMode
 } from '../state/playerProfileStore';
+import type { CharacterAppearance } from '../three/character/types';
 import { fetchMapManifest, loadMapFromLocalFile } from '../three/maps/MapLoader';
 import type { MapManifestEntry } from '../three/maps/MapSchema';
+import { WardrobePreviewEngine } from '../three/WardrobePreviewEngine';
 
 type BattleMode = 'match' | 'gungame' | 'awp';
 
@@ -28,67 +28,176 @@ interface BattleModeOption {
   id: BattleMode;
   icon: string;
   name: string;
-  tag: string;
+  shortName: string;
+  playersBadge: string;
+  shortDesc: string;
   desc: string;
   accent: string;
+  themeClass: string;
 }
 
 const BATTLE_MODES: BattleModeOption[] = [
   {
     id: 'match',
     icon: '⚔️',
-    name: 'Sinh Tử',
-    tag: 'ĐẤU ĐỘI 10v10 • SHOP',
-    desc: 'Chạm mốc 5 điểm thắng trước • Mỗi round 2 phút • Khởi đầu $800, mua súng & giáp ở Shop [B], đấu chiến thuật 3 đường.',
-    accent: '#38bdf8'
+    name: 'SINH TỬ',
+    shortName: 'SINH TỬ',
+    playersBadge: '10v10',
+    shortDesc: 'Đấu đội 10v10 • Shop',
+    desc: 'Chạm mốc 5 điểm thắng trước • 2 phút/round • Mua súng & giáp tại Shop [B], đấu chiến thuật 3 đường.',
+    accent: '#38bdf8',
+    themeClass: 'theme-match'
   },
   {
     id: 'gungame',
     icon: '🔥',
-    name: 'Tăng Tiến',
-    tag: '5 NGƯỜI (1 VS 4) • 9 CẤP',
-    desc: 'Không giới hạn giờ • Hạ 1 mạng hồi full Máu+Giáp • Đủ 4 mạng +1đ & cả phòng lên cấp • Top 3 điểm.',
-    accent: '#f59e0b'
+    name: 'TĂNG TIẾN',
+    shortName: 'TĂNG TIẾN',
+    playersBadge: '5 (1v4)',
+    shortDesc: 'FFA • 9 cấp vũ khí',
+    desc: 'Hạ 1 mạng hồi full Máu+Giáp • Đủ 4 mạng +1đ & cả phòng lên cấp súng • Top 3 điểm cao nhất.',
+    accent: '#f59e0b',
+    themeClass: 'theme-gungame'
   },
   {
     id: 'awp',
     icon: '🎯',
-    name: 'Đấu Súng Nhắm AWP',
-    tag: '5 NGƯỜI (1 VS 4) • 1p30 / 30 MẠNG',
-    desc: '1p30 hoặc chạm mốc 30 mạng trước • Hồi sinh 3s + 3s bất tử • Đạn vô hạn • AWP 180 dmg xuyên giáp.',
-    accent: '#a855f7'
+    name: 'ĐẤU AWP',
+    shortName: 'ĐẤU AWP',
+    playersBadge: '5 (1v4)',
+    shortDesc: '1p30 / 30 mạng • AWP',
+    desc: '1p30 hoặc chạm 30 mạng trước • Hồi sinh 3s + bất tử 3s • Đạn vô hạn • AWP 180 dmg xuyên giáp.',
+    accent: '#a855f7',
+    themeClass: 'theme-awp'
   }
 ];
 
 interface MenuPageProps {
+  appearance: CharacterAppearance;
   controlSettings: ControlSettings;
   onChangeControlSettings: (next: ControlSettings) => void;
 }
 
+const CrosshairLogo: React.FC<{ size?: number }> = ({ size = 28 }) => (
+  <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+    <circle cx="16" cy="16" r="10.5" stroke="#38bdf8" strokeWidth="2.5" />
+    <circle cx="16" cy="16" r="3" fill="#e0f2fe" />
+    <path
+      d="M16 2v6M16 24v6M2 16h6M24 16h6"
+      stroke="#7dd3fc"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+const VoxelAvatar: React.FC<{ appearance: CharacterAppearance; size?: number }> = ({
+  appearance,
+  size = 48
+}) => {
+  const skin = appearance.skinColor || '#f1c27d';
+  const hair = appearance.hairColor || '#1e293b';
+  const shirt = appearance.shirtColor || '#2563eb';
+  return (
+    <div
+      className="lobby-voxel-avatar"
+      style={{ width: size, height: size }}
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 40 40" width="100%" height="100%">
+        <defs>
+          <linearGradient id="avBg" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#1d4ed8" />
+            <stop offset="100%" stopColor="#0f172a" />
+          </linearGradient>
+        </defs>
+        <rect width="40" height="40" rx="8" fill="url(#avBg)" />
+        {/* Vai áo */}
+        <rect x="7" y="29" width="26" height="11" rx="3" fill={shirt} />
+        <rect x="15" y="29" width="10" height="11" fill="rgba(255,255,255,0.12)" />
+        {/* Cổ & đầu */}
+        <rect x="16" y="25" width="8" height="5" fill={skin} />
+        <rect x="11" y="10" width="18" height="17" rx="2" fill={skin} />
+        {/* Tóc */}
+        <rect x="10" y="7" width="20" height="7" rx="2" fill={hair} />
+        <rect x="10" y="10" width="3" height="6" fill={hair} />
+        <rect x="27" y="10" width="3" height="6" fill={hair} />
+        {/* Mắt */}
+        <rect x="15" y="17" width="2.6" height="3.2" rx="0.8" fill="#0f172a" />
+        <rect x="22.4" y="17" width="2.6" height="3.2" rx="0.8" fill="#0f172a" />
+        <rect x="15.5" y="17.5" width="1" height="1" fill="#ffffff" />
+        <rect x="22.9" y="17.5" width="1" height="1" fill="#ffffff" />
+        {/* Miệng */}
+        <rect x="18" y="22.5" width="4" height="1.2" rx="0.6" fill="rgba(15,23,42,0.55)" />
+      </svg>
+    </div>
+  );
+};
+
 export const MenuPage: React.FC<MenuPageProps> = ({
+  appearance,
   controlSettings,
   onChangeControlSettings
 }) => {
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const previewContainerRef = useRef<HTMLDivElement | null>(null);
+  const previewEngineRef = useRef<WardrobePreviewEngine | null>(null);
+  const dragPointerIdRef = useRef<number | null>(null);
+  const lastDragPosRef = useRef({ x: 0, y: 0 });
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+
   const [selectedMode, setSelectedMode] = useState<BattleMode>('match');
+  const [selectedMapId, setSelectedMapId] = useState<string>('de_frozen');
   const [maps, setMaps] = useState<MapManifestEntry[]>([]);
   const [loadingManifest, setLoadingManifest] = useState(true);
   const [manifestError, setManifestError] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
 
   const [playerName, setPlayerName] = useState<string>(() => loadPlayerName());
+  const [isEditingName, setIsEditingName] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
   const [playMode, setPlayMode] = useState<PlayConnectionMode>(() => loadPlayConnectionMode());
   const [serverUrl, setServerUrl] = useState<string>(() => loadServerUrl());
   const [onlineSnap, setOnlineSnap] = useState<OnlineSnapshot>(() => onlineClient.getSnapshot());
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
-  const isTouchMode = controlSettings.controlMode === 'touch_joystick';
   const isHardBot = controlSettings.botDifficulty === 'hard';
   const activeModeMeta =
     BATTLE_MODES.find((item) => item.id === selectedMode) ?? BATTLE_MODES[0];
-
   const battleMaps = maps.filter((m) => m.mode !== 'practice');
+  const selectedMap =
+    battleMaps.find((m) => m.id === selectedMapId) ?? battleMaps[0] ?? null;
+
+  // Khởi tạo sân khấu 3D nhân vật ở giữa sảnh chờ
+  useEffect(() => {
+    const el = previewContainerRef.current;
+    if (!el) return;
+    const engine = new WardrobePreviewEngine(el, appearance, {
+      transparent: true,
+      lobbyStyle: true
+    });
+    previewEngineRef.current = engine;
+    return () => {
+      engine.dispose();
+      previewEngineRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    previewEngineRef.current?.setAppearance(appearance);
+  }, [appearance]);
+
+  // Đóng modal cài đặt bằng phím Escape
+  useEffect(() => {
+    if (!isSettingsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsSettingsOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isSettingsOpen]);
 
   useEffect(() => {
     let active = true;
@@ -99,6 +208,14 @@ export const MenuPage: React.FC<MenuPageProps> = ({
       .then((manifest) => {
         if (!active) return;
         setMaps(manifest.maps);
+        const firstBattle = manifest.maps.find((m) => m.mode !== 'practice');
+        if (firstBattle) {
+          setSelectedMapId((prev) =>
+            manifest.maps.some((m) => m.id === prev && m.mode !== 'practice')
+              ? prev
+              : firstBattle.id
+          );
+        }
         setLoadingManifest(false);
       })
       .catch((err: unknown) => {
@@ -121,7 +238,6 @@ export const MenuPage: React.FC<MenuPageProps> = ({
         navigate(`/play/map/${ev.room.mapId}?mode=${ev.room.mode}&online=1`);
       }
     });
-    // Nếu người chơi quay về Menu chính thì giải phóng slot khỏi server ngay
     onlineClient.leaveRoom();
     return () => {
       unsubState();
@@ -141,9 +257,22 @@ export const MenuPage: React.FC<MenuPageProps> = ({
     if (saved) setNameError(null);
   };
 
+  const startEditName = () => {
+    setIsEditingName(true);
+    setTimeout(() => nameInputRef.current?.focus(), 0);
+  };
+
+  const finishEditName = () => {
+    const clean = savePlayerName(playerName);
+    setPlayerName(clean);
+    if (clean) setNameError(null);
+    setIsEditingName(false);
+  };
+
   const handleSwitchPlayMode = (nextMode: PlayConnectionMode) => {
     setPlayMode(nextMode);
     savePlayConnectionMode(nextMode);
+    setNameError(null);
     if (nextMode === 'offline') {
       onlineClient.disconnect();
     } else {
@@ -151,11 +280,19 @@ export const MenuPage: React.FC<MenuPageProps> = ({
     }
   };
 
+  const handleReconnectServer = () => {
+    const cleanUrl = saveServerUrl(serverUrl);
+    setServerUrl(cleanUrl);
+    onlineClient.disconnect();
+    onlineClient.connect(cleanUrl);
+  };
+
   const requireValidName = (): string | null => {
     const clean = savePlayerName(playerName);
     setPlayerName(clean);
     if (!clean) {
-      setNameError('Vui lòng nhập tên nhân vật trước khi tạo hoặc vào phòng!');
+      setNameError('Vui lòng nhập tên nhân vật trước khi vào phòng Online!');
+      startEditName();
       return null;
     }
     setNameError(null);
@@ -165,7 +302,52 @@ export const MenuPage: React.FC<MenuPageProps> = ({
   const handleJoinOnlineRoom = () => {
     const cleanName = requireValidName();
     if (!cleanName) return;
-    onlineClient.joinRoom(cleanName, loadSavedAppearance());
+    onlineClient.joinRoom(cleanName, appearance);
+  };
+
+  const handleStartMatch = () => {
+    if (isOnline) {
+      if (onlineSnap.status !== 'connected') {
+        handleReconnectServer();
+        return;
+      }
+      if (occupiedCount < room.maxSlots) {
+        handleJoinOnlineRoom();
+      }
+      return;
+    }
+    const targetId = selectedMap?.id ?? 'de_frozen';
+    navigate(`/play/map/${encodeURIComponent(targetId)}?mode=${selectedMode}`);
+  };
+
+  const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    dragPointerIdRef.current = e.pointerId;
+    lastDragPosRef.current = { x: e.clientX, y: e.clientY };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable
+    }
+  };
+
+  const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragPointerIdRef.current !== e.pointerId) return;
+    const dx = e.clientX - lastDragPosRef.current.x;
+    const dy = e.clientY - lastDragPosRef.current.y;
+    lastDragPosRef.current = { x: e.clientX, y: e.clientY };
+    previewEngineRef.current?.rotatePreview(dx, dy);
+  };
+
+  const handleStagePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragPointerIdRef.current !== e.pointerId) return;
+    dragPointerIdRef.current = null;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore
+    }
   };
 
   const isOnline = playMode === 'online';
@@ -174,11 +356,6 @@ export const MenuPage: React.FC<MenuPageProps> = ({
   const onlineMapLabel = (
     maps.find((m) => m.id === room.mapId)?.name ?? room.mapId.replace(/^de_/, '')
   ).toUpperCase();
-
-  const setControlMode = (mode: ControlMode) => {
-    if (mode === controlSettings.controlMode) return;
-    onChangeControlSettings({ ...controlSettings, controlMode: mode });
-  };
 
   const setBotDifficulty = (difficulty: BotDifficulty) => {
     if (difficulty === controlSettings.botDifficulty) return;
@@ -211,464 +388,578 @@ export const MenuPage: React.FC<MenuPageProps> = ({
     }
   };
 
+  const displayName = playerName.trim() || 'PolyPlayer';
+  const startDisabled = isOnline
+    ? onlineSnap.status === 'connecting' ||
+      (onlineSnap.status === 'connected' && occupiedCount >= room.maxSlots)
+    : loadingManifest && !selectedMap;
+
+  const startLabel = isOnline
+    ? onlineSnap.status === 'connecting'
+      ? 'ĐANG KẾT NỐI'
+      : onlineSnap.status !== 'connected'
+      ? 'KẾT NỐI LẠI'
+      : occupiedCount >= room.maxSlots
+      ? 'PHÒNG ĐẦY'
+      : 'VÀO TRẬN'
+    : 'BẮT ĐẦU';
+
   return (
-    <div className="menu-screen">
-      <div className="menu-container">
-        <div className="menu-header">
-          <div className="menu-badge">POLYSTRIKE • VOXEL TACTICAL SHOOTER • 2 MAP × 3 CHẾ ĐỘ</div>
-          <h1 className="menu-title">POLYSTRIKE</h1>
-          <p className="menu-subtitle">
-            {isTouchMode ? (
-              <>
-                <b>Joystick trái</b> di chuyển • <b>Vuốt màn hình / kéo nút Bắn</b> xoay góc nhìn •{' '}
-                <b>Nút bên phải</b> Bắn, Nhắm, Nhảy, Nạp đạn
-              </>
-            ) : (
-              <>
-                Bấm <b>B</b> Shop • <b>1-3</b> Ô vũ khí • <b>Q</b> đổi nhanh • <b>G</b> vứt súng •{' '}
-                <b>E</b> nhặt súng • <b>TAB</b> bảng điểm • <b>C/Ctrl</b> ngồi
-              </>
-            )}
-          </p>
+    <div className="lobby-root">
+      {/* 1. NỀN ĐẤU TRƯỜNG TACTICAL TOÀN MÀN HÌNH */}
+      <div className="lobby-backdrop" aria-hidden="true">
+        <div className="lobby-sky-glow" />
+        <div className="lobby-horizon-glow" />
+        <div className="lobby-wall-left">
+          <div className="lobby-wall-stencil">POLYSTRIKE</div>
+        </div>
+        <div className="lobby-wall-right" />
+        <div className="lobby-floor-grid" />
+        <div className="lobby-vignette" />
+      </div>
+
+      {/* 2. SÂN KHẤU NHÂN VẬT 3D (KÉO ĐỂ XOAY 360°) */}
+      <div
+        ref={previewContainerRef}
+        className="lobby-stage-canvas"
+        onPointerDown={handleStagePointerDown}
+        onPointerMove={handleStagePointerMove}
+        onPointerUp={handleStagePointerUp}
+        onPointerCancel={handleStagePointerUp}
+        title="Kéo chuột để xoay nhân vật"
+      />
+
+      {/* 3. THANH TRÊN CÙNG (gọn gàng, không lặp lại nút chức năng) */}
+      <header className="lobby-topbar">
+        <div className="lobby-brand">
+          <CrosshairLogo size={26} />
+          <span className="lobby-brand-text">POLYSTRIKE</span>
         </div>
 
-        {/* Tên nhân vật & Chế độ Offline / Online */}
-        <div className="control-settings-panel" style={{ marginBottom: 14 }}>
-          <div className="control-settings-header" style={{ gap: 16, flexWrap: 'wrap' }}>
-            <div style={{ flex: '1 1 260px' }}>
-              <div className="control-settings-label">TÊN NHÂN VẬT (LƯU TRONG LOCALSTORAGE)</div>
-              <div style={{ display: 'flex', gap: 8, marginTop: 6, alignItems: 'center' }}>
+        <div className="lobby-top-right">
+          <span className="lobby-top-tagline">VOXEL TACTICAL SHOOTER</span>
+        </div>
+      </header>
+
+      {/* 4. KHÔNG GIAN CHÍNH (TRÁI + PHẢI, Ở GIỮA ĐỂ TRỐNG CHO NHÂN VẬT 3D) */}
+      <main className="lobby-main">
+        {/* CỘT TRÁI */}
+        <aside className="lobby-left">
+          {/* Thẻ hồ sơ người chơi (nơi duy nhất đổi tên) */}
+          <div className="lobby-profile-card">
+            <div className="lobby-profile-avatar-link">
+              <VoxelAvatar appearance={appearance} size={50} />
+            </div>
+            <div className="lobby-profile-info">
+              {isEditingName ? (
                 <input
+                  ref={nameInputRef}
                   type="text"
                   maxLength={20}
                   value={playerName}
                   onChange={(e) => handlePlayerNameChange(e.target.value)}
-                  placeholder="Nhập tên nhân vật của bạn..."
-                  style={{
-                    flex: 1,
-                    padding: '9px 12px',
-                    borderRadius: 10,
-                    border: nameError
-                      ? '1px solid #f43f5e'
-                      : '1px solid rgba(148, 163, 184, 0.35)',
-                    background: 'rgba(15, 23, 42, 0.78)',
-                    color: '#f8fafc',
-                    fontSize: 14,
-                    outline: 'none'
+                  onBlur={finishEditName}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') finishEditName();
+                    if (e.key === 'Escape') setIsEditingName(false);
                   }}
+                  placeholder="Nhập tên..."
+                  className="lobby-name-input"
                 />
-              </div>
-              {nameError && (
-                <div style={{ color: '#fda4af', fontSize: 12, marginTop: 4 }}>{nameError}</div>
+              ) : (
+                <button
+                  type="button"
+                  className="lobby-name-display"
+                  onClick={startEditName}
+                  title="Bấm để đổi tên nhân vật"
+                >
+                  <span className="lobby-name-text">{displayName}</span>
+                  <span className="lobby-name-edit">✎</span>
+                </button>
               )}
-            </div>
-
-            <div>
-              <div className="control-settings-label" style={{ marginBottom: 6 }}>
-                CHẾ ĐỘ KẾT NỐI
-              </div>
-              <div className="control-mode-switch" role="group" aria-label="Offline hoặc Online">
-                <button
-                  type="button"
-                  className={`control-mode-btn ${!isOnline ? 'active' : ''}`}
-                  onClick={() => handleSwitchPlayMode('offline')}
-                >
-                  <span>🖥️</span>
-                  <span>Offline</span>
-                </button>
-                <button
-                  type="button"
-                  className={`control-mode-btn ${isOnline ? 'active' : ''}`}
-                  onClick={() => handleSwitchPlayMode('online')}
-                >
-                  <span>🌐</span>
-                  <span>Online (Socket)</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Cài đặt điều khiển & Độ khó Bot */}
-        <div className="control-settings-panel">
-          <div className="control-settings-header">
-            <div>
-              <div className="control-settings-label">CÀI ĐẶT ĐIỀU KHIỂN (DESKTOP &amp; TABLET)</div>
-              <div className="control-settings-desc">
-                Chuyển đổi linh hoạt giữa bàn phím + chuột và cảm ứng Joystick bất cứ lúc nào.
-              </div>
-            </div>
-            <div className="control-mode-switch" role="group" aria-label="Chế độ điều khiển">
-              <button
-                type="button"
-                className={`control-mode-btn ${!isTouchMode ? 'active' : ''}`}
-                onClick={() => setControlMode('keyboard_mouse')}
-              >
-                <span>⌨️</span>
-                <span>Phím + Chuột</span>
-              </button>
-              <button
-                type="button"
-                className={`control-mode-btn ${isTouchMode ? 'active' : ''}`}
-                onClick={() => setControlMode('touch_joystick')}
-              >
-                <span>🕹️</span>
-                <span>Cảm ứng Joystick</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="control-sensitivity-row">
-            <label htmlFor="menu-sens-slider" className="control-sens-label">
-              Độ nhạy xoay góc nhìn: <b>{controlSettings.cameraSensitivity.toFixed(2)}x</b>
-            </label>
-            <input
-              id="menu-sens-slider"
-              type="range"
-              min={0.4}
-              max={2.2}
-              step={0.05}
-              value={controlSettings.cameraSensitivity}
-              onChange={(e) => setSensitivity(Number(e.target.value))}
-              className="control-sens-slider"
-            />
-          </div>
-
-          <div
-            className="control-settings-header"
-            style={{
-              marginTop: 12,
-              paddingTop: 12,
-              borderTop: '1px solid rgba(148, 163, 184, 0.18)'
-            }}
-          >
-            <div>
-              <div className="control-settings-label">ĐỘ KHÓ BOT (100% SÁT THƯƠNG THẬT)</div>
-              <div className="control-settings-desc">
-                {isHardBot
-                  ? 'Khó: Bot phản xạ rất nhanh, độ chuẩn cao, tỉ lệ Headshot 30%.'
-                  : 'Trung bình: Bot phản xạ cân bằng, độ chuẩn vừa, tỉ lệ Headshot 18%.'}
-              </div>
-            </div>
-            <div className="control-mode-switch" role="group" aria-label="Độ khó Bot">
-              <button
-                type="button"
-                className={`control-mode-btn ${!isHardBot ? 'active' : ''}`}
-                onClick={() => setBotDifficulty('medium')}
-              >
-                <span>⚔️</span>
-                <span>Trung bình</span>
-              </button>
-              <button
-                type="button"
-                className={`control-mode-btn ${isHardBot ? 'active' : ''}`}
-                onClick={() => setBotDifficulty('hard')}
-              >
-                <span>🔥</span>
-                <span>Khó</span>
-              </button>
-            </div>
-          </div>
-
-          <div
-            className="control-settings-header"
-            style={{
-              marginTop: 12,
-              paddingTop: 12,
-              borderTop: '1px solid rgba(148, 163, 184, 0.18)'
-            }}
-          >
-            <div>
-              <div className="control-settings-label">CHẤT LƯỢNG ĐỒ HỌA (TỐI ƯU FPS)</div>
-              <div className="control-settings-desc">
-                {controlSettings.graphicsQuality === 'low'
-                  ? 'Thấp: PixelRatio 1x, tắt khử răng cưa, tầm nhìn 135m, giảm vết đạn & tia lửa để đạt FPS tối đa.'
-                  : controlSettings.graphicsQuality === 'medium'
-                  ? 'Trung bình: Cân bằng (PixelRatio tối đa 1.25x, khử răng cưa MSAA 2x, tầm nhìn 185m).'
-                  : 'Cao: Độ nét tối đa (PixelRatio tối đa 2x, MSAA 4x, tầm nhìn 220m, hiệu ứng đầy đủ).'}
-              </div>
-            </div>
-            <div className="control-mode-switch" role="group" aria-label="Chất lượng đồ họa">
-              <button
-                type="button"
-                className={`control-mode-btn ${controlSettings.graphicsQuality === 'low' ? 'active' : ''}`}
-                onClick={() => setGraphicsQuality('low')}
-              >
-                <span>⚡</span>
-                <span>Thấp</span>
-              </button>
-              <button
-                type="button"
-                className={`control-mode-btn ${controlSettings.graphicsQuality === 'medium' ? 'active' : ''}`}
-                onClick={() => setGraphicsQuality('medium')}
-              >
-                <span>⚖️</span>
-                <span>Vừa</span>
-              </button>
-              <button
-                type="button"
-                className={`control-mode-btn ${controlSettings.graphicsQuality === 'high' ? 'active' : ''}`}
-                onClick={() => setGraphicsQuality('high')}
-              >
-                <span>✨</span>
-                <span>Cao</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {isOnline ? (
-          <div className="control-settings-panel" style={{ marginTop: 14 }}>
-            <div className="control-settings-header" style={{ flexWrap: 'wrap', gap: 12 }}>
-              <div>
-                <div className="control-settings-label">
-                  ONLINE (.IO) • MAP {onlineMapLabel} • CHẾ ĐỘ TĂNG TIẾN (TỐI ĐA 5 NGƯỜI, KHÔNG BOT)
+              <div className="lobby-profile-sub">
+                <span>Người chơi</span>
+                <div className="lobby-profile-bar">
+                  <div className="lobby-profile-bar-fill" />
                 </div>
-                <div className="control-settings-desc">
-                  Trạng thái:{' '}
-                  <b
-                    style={{
-                      color:
-                        onlineSnap.status === 'connected'
-                          ? '#4ade80'
-                          : onlineSnap.status === 'connecting'
-                          ? '#facc15'
-                          : '#f87171'
-                    }}
+              </div>
+            </div>
+          </div>
+
+          {nameError && <div className="lobby-inline-error">{nameError}</div>}
+
+          {/* Danh sách menu dọc (mỗi chức năng chỉ xuất hiện duy nhất tại đây) */}
+          <nav className="lobby-side-menu" aria-label="Menu sảnh chờ">
+            <Link to="/wardrobe" className="lobby-side-btn primary">
+              <span className="lobby-side-icon">👕</span>
+              <span>Tùy Chỉnh Nhân Vật</span>
+            </Link>
+            <Link to="/play/practice" className="lobby-side-btn">
+              <span className="lobby-side-icon">🎯</span>
+              <span>Trường Tập Bắn</span>
+            </Link>
+            <button
+              type="button"
+              className="lobby-side-btn"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <span className="lobby-side-icon">📂</span>
+              <span>Nạp Map (.map.json)</span>
+            </button>
+            <button
+              type="button"
+              className="lobby-side-btn"
+              onClick={() => setIsSettingsOpen(true)}
+            >
+              <span className="lobby-side-icon">⚙️</span>
+              <span>Cài Đặt</span>
+            </button>
+          </nav>
+
+          {importError && <div className="lobby-inline-error">{importError}</div>}
+
+          {/* Thẻ nổi bật góc trái dưới (trạng thái Online hoặc thông tin nhanh) */}
+          <div className="lobby-feature-banner">
+            {isOnline ? (
+              <>
+                <div className="lobby-banner-eyebrow">PHÒNG ONLINE • .IO</div>
+                <div className="lobby-banner-title">
+                  {onlineSnap.status === 'connected'
+                    ? `${onlineMapLabel}`
+                    : 'KẾT NỐI SOCKET'}
+                </div>
+                <div className="lobby-banner-meta">
+                  {onlineSnap.status === 'connected'
+                    ? `${occupiedCount}/${room.maxSlots} người • Cấp ${room.gunGameGlobalLevel}/9`
+                    : onlineSnap.status === 'connecting'
+                    ? 'Đang kết nối máy chủ...'
+                    : 'Chưa kết nối được máy chủ'}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="lobby-banner-eyebrow">PHÍM TẮT CHIẾN ĐẤU</div>
+                <div className="lobby-banner-title">PHÍM + CHUỘT</div>
+                <div className="lobby-banner-meta">
+                  <b>B</b> Shop • <b>1-3</b> Súng • <b>Q</b> Đổi • <b>G</b> Vứt • <b>E</b> Nhặt
+                </div>
+              </>
+            )}
+          </div>
+        </aside>
+
+        {/* CỘT PHẢI: CHỌN CHẾ ĐỘ CHƠI + BẢN ĐỒ + BẮT ĐẦU */}
+        <section className="lobby-right" aria-label="Chọn chế độ và bản đồ">
+          {isOnline ? (
+            <>
+              <div className="lobby-section-title">PHÒNG ONLINE (SOCKET)</div>
+
+              <div className="lobby-featured-card theme-gungame">
+                <div className="lobby-featured-art" aria-hidden="true" />
+                <div className="lobby-featured-badge">
+                  <span>👥</span>
+                  <span>
+                    {onlineSnap.status === 'connected'
+                      ? `${occupiedCount}/${room.maxSlots}`
+                      : '0/5'}
+                  </span>
+                </div>
+                <div className="lobby-featured-content">
+                  <div className="lobby-featured-kicker">
+                    TĂNG TIẾN FFA • KHÔNG BOT • CẤP {room.gunGameGlobalLevel}/9
+                  </div>
+                  <div className="lobby-featured-name">MAP {onlineMapLabel}</div>
+                  <div className="lobby-featured-desc">
+                    Vào trận ngay ở cấp súng hiện tại của phòng. Đạt 10/10 cấp sẽ hiện bảng điểm 20s rồi tự reset ván mới.
+                  </div>
+                </div>
+              </div>
+
+              {/* 5 slot phòng Online */}
+              <div className="lobby-panel-box">
+                <div className="lobby-panel-head">
+                  <span>👥 NGƯỜI CHƠI TRONG PHÒNG</span>
+                  <span
+                    className={`lobby-status-pill ${
+                      onlineSnap.status === 'connected'
+                        ? 'ok'
+                        : onlineSnap.status === 'connecting'
+                        ? 'warn'
+                        : 'err'
+                    }`}
                   >
                     {onlineSnap.status === 'connected'
-                      ? `Đã kết nối${onlineSnap.pingMs !== null ? ` (${onlineSnap.pingMs}ms)` : ''}`
+                      ? `Đã kết nối${onlineSnap.pingMs !== null ? ` • ${onlineSnap.pingMs}ms` : ''}`
                       : onlineSnap.status === 'connecting'
                       ? 'Đang kết nối...'
-                      : 'Chưa kết nối'}
-                  </b>
+                      : 'Mất kết nối'}
+                  </span>
+                </div>
+
+                {onlineSnap.error && (
+                  <div className="lobby-inline-error" style={{ marginBottom: 8 }}>
+                    {onlineSnap.error}
+                  </div>
+                )}
+
+                <div className="lobby-slots-grid">
+                  {room.slots.map((slot, idx) => (
+                    <div key={idx} className={`lobby-slot-item ${slot ? 'filled' : ''}`}>
+                      <span className="lobby-slot-num">#{idx + 1}</span>
+                      <span className="lobby-slot-name">{slot ? slot.name : 'Trống'}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="lobby-server-row">
+                  <input
+                    type="text"
+                    value={serverUrl}
+                    onChange={(e) => setServerUrl(e.target.value)}
+                    placeholder="ws://localhost:3001"
+                    className="lobby-server-input"
+                  />
+                  <button
+                    type="button"
+                    className="lobby-server-btn"
+                    onClick={handleReconnectServer}
+                  >
+                    Kết nối lại
+                  </button>
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            </>
+          ) : (
+            <>
+              <div className="lobby-section-title">CHỌN CHẾ ĐỘ CHƠI</div>
+
+              {/* Thẻ xem trước chế độ đang chọn (chỉ hiển thị thông tin, không lặp nút Bắt đầu) */}
+              <div
+                className={`lobby-featured-card ${activeModeMeta.themeClass}`}
+                style={{ '--mode-accent': activeModeMeta.accent } as React.CSSProperties}
+              >
+                <div className="lobby-featured-art" aria-hidden="true" />
+                <div className="lobby-featured-badge">
+                  <span>👥</span>
+                  <span>{activeModeMeta.playersBadge}</span>
+                </div>
+                <div className="lobby-featured-content">
+                  <div className="lobby-featured-kicker">
+                    {activeModeMeta.icon} {activeModeMeta.shortDesc.toUpperCase()}
+                  </div>
+                  <div className="lobby-featured-name">{activeModeMeta.name}</div>
+                  <div className="lobby-featured-desc">{activeModeMeta.desc}</div>
+                </div>
+              </div>
+
+              {/* 3 thẻ chế độ nhỏ bên dưới */}
+              <div className="lobby-mode-grid" role="radiogroup" aria-label="Chọn chế độ chơi">
+                {BATTLE_MODES.map((m) => {
+                  const active = selectedMode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      className={`lobby-mode-tile ${m.themeClass} ${active ? 'active' : ''}`}
+                      style={{ '--mode-accent': m.accent } as React.CSSProperties}
+                      onClick={() => setSelectedMode(m.id)}
+                    >
+                      <div className="lobby-tile-art" aria-hidden="true" />
+                      <div className="lobby-tile-badge">{m.playersBadge}</div>
+                      <div className="lobby-tile-body">
+                        <div className="lobby-tile-title">
+                          <span>{m.icon}</span>
+                          <span>{m.shortName}</span>
+                        </div>
+                        <div className="lobby-tile-sub">{m.shortDesc}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Khung chọn bản đồ (thay vị trí 'Nhiệm vụ hôm nay' của mockup) */}
+              <div className="lobby-panel-box">
+                <div className="lobby-panel-head">
+                  <span>🗺️ CHỌN BẢN ĐỒ</span>
+                  <span style={{ opacity: 0.65, fontSize: 11 }}>{battleMaps.length} bản đồ</span>
+                </div>
+
+                {loadingManifest && (
+                  <div className="lobby-map-empty">Đang đọc danh mục bản đồ...</div>
+                )}
+
+                {manifestError && (
+                  <div className="lobby-inline-error">{manifestError}</div>
+                )}
+
+                {!loadingManifest && battleMaps.length > 0 && (
+                  <div className="lobby-map-list" role="radiogroup" aria-label="Chọn bản đồ">
+                    {battleMaps.map((m) => {
+                      const active = (selectedMap?.id ?? '') === m.id;
+                      const isFrozen = m.id.includes('frozen');
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          className={`lobby-map-row ${active ? 'active' : ''} ${
+                            isFrozen ? 'map-frozen' : 'map-construction'
+                          }`}
+                          style={{ '--map-accent': m.accentColor } as React.CSSProperties}
+                          onClick={() => setSelectedMapId(m.id)}
+                        >
+                          <div className="lobby-map-thumb" aria-hidden="true">
+                            {isFrozen ? '❄️' : '🏗️'}
+                          </div>
+                          <div className="lobby-map-meta">
+                            <div className="lobby-map-name">
+                              {m.name.replace(/^[^\p{L}\p{N}]+/u, '')}
+                            </div>
+                            <div className="lobby-map-sub">{m.sizeLabel} • 3 chế độ</div>
+                          </div>
+                          <span className="lobby-map-check">{active ? '✓' : ''}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* Thanh BẮT ĐẦU góc phải dưới */}
+          <div className="lobby-start-bar">
+            <button
+              type="button"
+              className="lobby-quick-toggle"
+              onClick={() => handleSwitchPlayMode(isOnline ? 'offline' : 'online')}
+              title="Chuyển đổi giữa chế độ Offline (với Bot) và Online (Socket)"
+            >
+              <span className="lobby-quick-icon">{isOnline ? '🌐' : '⚡'}</span>
+              <span>Chế độ Online</span>
+              <span className={`lobby-switch-track ${isOnline ? 'on' : ''}`}>
+                <span className="lobby-switch-thumb" />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className="lobby-start-btn"
+              onClick={handleStartMatch}
+              disabled={startDisabled}
+            >
+              <span className="lobby-start-inner">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="2.4" />
+                  <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+                  <path
+                    d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span>{startLabel}</span>
+                <span className="lobby-start-chev">»</span>
+              </span>
+            </button>
+          </div>
+        </section>
+      </main>
+
+      {/* 5. THANH TRẠNG THÁI DƯỚI CÙNG */}
+      <footer className="lobby-bottombar">
+        <div className="lobby-bottom-left">
+          <div className="lobby-ping-indicator">
+            <span
+              className={`lobby-ping-dot ${
+                !isOnline
+                  ? 'ok'
+                  : onlineSnap.status === 'connected'
+                  ? 'ok'
+                  : onlineSnap.status === 'connecting'
+                  ? 'warn'
+                  : 'err'
+              }`}
+            />
+            <span>
+              {!isOnline
+                ? 'Offline • Sẵn sàng'
+                : onlineSnap.status === 'connected'
+                ? onlineSnap.pingMs !== null
+                  ? `${onlineSnap.pingMs}ms`
+                  : 'Online'
+                : onlineSnap.status === 'connecting'
+                ? 'Đang kết nối...'
+                : 'Mất kết nối'}
+            </span>
+          </div>
+          <span className="lobby-bottom-sep" />
+          <span className="lobby-bottom-item">⌨️ Phím + Chuột</span>
+        </div>
+        <div className="lobby-bottom-hint">Kéo nhân vật ở giữa để xoay 360°</div>
+      </footer>
+
+      {/* Input ẩn để nạp file .map.json */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,.map.json,application/json"
+        style={{ display: 'none' }}
+        onChange={handleImportMapFile}
+      />
+
+      {/* 6. MODAL CÀI ĐẶT */}
+      {isSettingsOpen && (
+        <div
+          className="lobby-modal-backdrop"
+          onClick={() => setIsSettingsOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cài đặt game"
+        >
+          <div className="lobby-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="lobby-modal-head">
+              <div>
+                <div className="lobby-modal-eyebrow">POLYSTRIKE • HỆ THỐNG</div>
+                <h2 className="lobby-modal-title">Cài Đặt &amp; Đồ Họa</h2>
+              </div>
+              <button
+                type="button"
+                className="lobby-modal-close"
+                onClick={() => setIsSettingsOpen(false)}
+                aria-label="Đóng"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="lobby-setting-group">
+              <div className="lobby-setting-row">
+                <label htmlFor="lobby-sens-slider" className="lobby-setting-label">
+                  Độ nhạy xoay góc nhìn
+                </label>
+                <span className="lobby-setting-val">
+                  {controlSettings.cameraSensitivity.toFixed(2)}x
+                </span>
+              </div>
+              <input
+                id="lobby-sens-slider"
+                type="range"
+                min={0.4}
+                max={2.2}
+                step={0.05}
+                value={controlSettings.cameraSensitivity}
+                onChange={(e) => setSensitivity(Number(e.target.value))}
+                className="control-sens-slider"
+              />
+            </div>
+
+            <div className="lobby-setting-group">
+              <div className="lobby-setting-row">
+                <div>
+                  <div className="lobby-setting-label">Độ khó Bot (100% sát thương thật)</div>
+                  <div className="lobby-setting-desc">
+                    {isHardBot
+                      ? 'Khó: phản xạ nhanh hơn, tỉ lệ Headshot 30%.'
+                      : 'Trung bình: cân bằng, tỉ lệ Headshot 18%.'}
+                  </div>
+                </div>
+                <div className="control-mode-switch" role="group" aria-label="Độ khó Bot">
+                  <button
+                    type="button"
+                    className={`control-mode-btn ${!isHardBot ? 'active' : ''}`}
+                    onClick={() => setBotDifficulty('medium')}
+                  >
+                    ⚔️ Vừa
+                  </button>
+                  <button
+                    type="button"
+                    className={`control-mode-btn ${isHardBot ? 'active' : ''}`}
+                    onClick={() => setBotDifficulty('hard')}
+                  >
+                    🔥 Khó
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="lobby-setting-group">
+              <div className="lobby-setting-row">
+                <div>
+                  <div className="lobby-setting-label">Chất lượng đồ họa (tối ưu FPS)</div>
+                  <div className="lobby-setting-desc">
+                    {controlSettings.graphicsQuality === 'low'
+                      ? 'Thấp: PixelRatio 1x, tắt MSAA, tầm nhìn 135m.'
+                      : controlSettings.graphicsQuality === 'medium'
+                      ? 'Vừa: PixelRatio tối đa 1.25x, MSAA 2x, tầm nhìn 185m.'
+                      : 'Cao: PixelRatio tối đa 1.5x, MSAA 4x, tầm nhìn 220m.'}
+                  </div>
+                </div>
+                <div className="control-mode-switch" role="group" aria-label="Chất lượng đồ họa">
+                  <button
+                    type="button"
+                    className={`control-mode-btn ${controlSettings.graphicsQuality === 'low' ? 'active' : ''}`}
+                    onClick={() => setGraphicsQuality('low')}
+                  >
+                    ⚡ Thấp
+                  </button>
+                  <button
+                    type="button"
+                    className={`control-mode-btn ${controlSettings.graphicsQuality === 'medium' ? 'active' : ''}`}
+                    onClick={() => setGraphicsQuality('medium')}
+                  >
+                    ⚖️ Vừa
+                  </button>
+                  <button
+                    type="button"
+                    className={`control-mode-btn ${controlSettings.graphicsQuality === 'high' ? 'active' : ''}`}
+                    onClick={() => setGraphicsQuality('high')}
+                  >
+                    ✨ Cao
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="lobby-setting-group">
+              <div className="lobby-setting-label" style={{ marginBottom: 6 }}>
+                Máy chủ Online (WebSocket)
+              </div>
+              <div className="lobby-server-row">
                 <input
                   type="text"
                   value={serverUrl}
                   onChange={(e) => setServerUrl(e.target.value)}
-                  style={{
-                    width: 220,
-                    padding: '7px 10px',
-                    borderRadius: 8,
-                    border: '1px solid rgba(148, 163, 184, 0.35)',
-                    background: 'rgba(15, 23, 42, 0.78)',
-                    color: '#e2e8f0',
-                    fontSize: 12
-                  }}
+                  className="lobby-server-input"
+                  placeholder="ws://localhost:3001"
                 />
                 <button
                   type="button"
-                  className="btn-pill btn-secondary"
-                  onClick={() => {
-                    const cleanUrl = saveServerUrl(serverUrl);
-                    setServerUrl(cleanUrl);
-                    onlineClient.disconnect();
-                    onlineClient.connect(cleanUrl);
-                  }}
+                  className="lobby-server-btn"
+                  onClick={handleReconnectServer}
                 >
-                  Kết nối lại
+                  Lưu &amp; Kết nối
                 </button>
               </div>
             </div>
 
-            {onlineSnap.error && (
-              <div className="manifest-error" style={{ marginTop: 10 }}>
-                {onlineSnap.error}
-              </div>
-            )}
-
-            {onlineSnap.status === 'connected' && (
-              <div
-                style={{
-                  marginTop: 14,
-                  padding: 16,
-                  borderRadius: 12,
-                  background: 'rgba(15, 23, 42, 0.55)',
-                  border: '1px solid rgba(56, 189, 248, 0.25)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 12
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: 12
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: 15, color: '#f8fafc' }}>
-                      Phòng {onlineMapLabel} Tăng Tiến ({occupiedCount}/5 người chơi) • Cấp hiện tại:{' '}
-                      <span style={{ color: '#facc15' }}>{room.gunGameGlobalLevel}/9</span>
-                    </div>
-                    <div style={{ fontSize: 13, color: '#94a3b8', marginTop: 3 }}>
-                      Vào trận ngay ở cấp súng hiện tại của phòng. Đạt 10/10 cấp sẽ hiện bảng điểm 20s rồi tự động reset ván mới.
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={occupiedCount >= room.maxSlots}
-                    className="btn-pill btn-primary"
-                    onClick={handleJoinOnlineRoom}
-                  >
-                    {occupiedCount >= room.maxSlots
-                      ? 'Phòng đầy (5/5)'
-                      : '▶ VÀO TRẬN ONLINE NGAY'}
-                  </button>
-                </div>
-
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-                    gap: 8
-                  }}
-                >
-                  {room.slots.map((slot, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        padding: '8px 10px',
-                        borderRadius: 8,
-                        background: 'rgba(15, 23, 42, 0.72)',
-                        border: `1px solid ${
-                          slot ? 'rgba(56, 189, 248, 0.35)' : 'rgba(148, 163, 184, 0.14)'
-                        }`,
-                        fontSize: 12
-                      }}
-                    >
-                      <div style={{ color: '#64748b', fontSize: 11 }}>Slot #{idx + 1}</div>
-                      <div style={{ color: slot ? '#f8fafc' : '#475569', fontWeight: 600 }}>
-                        {slot ? slot.name : 'Trống'}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        ) : (
-          <>
-            {/* BƯỚC 1: CHỌN 1 TRONG 3 CHẾ ĐỘ CHƠI */}
-        <div className="menu-section-heading">1. CHỌN CHẾ ĐỘ CHƠI</div>
-        <div className="mode-selector-grid" role="radiogroup" aria-label="Chọn chế độ chơi">
-          {BATTLE_MODES.map((m) => {
-            const active = selectedMode === m.id;
-            return (
+            <div className="lobby-modal-foot">
               <button
-                key={m.id}
                 type="button"
-                role="radio"
-                aria-checked={active}
-                className={`mode-selector-card ${active ? 'active' : ''}`}
-                style={active ? { borderColor: m.accent } : undefined}
-                onClick={() => setSelectedMode(m.id)}
+                className="btn-pill btn-primary"
+                onClick={() => setIsSettingsOpen(false)}
               >
-                <div className="mode-selector-top">
-                  <span className="mode-selector-tag" style={{ color: m.accent }}>
-                    {m.tag}
-                  </span>
-                  {active && <span className="mode-selected-pill">ĐANG CHỌN</span>}
-                </div>
-                <div className="mode-selector-name">
-                  <span>{m.icon}</span>
-                  <span>{m.name}</span>
-                </div>
-                <div className="mode-selector-desc">{m.desc}</div>
+                Xong
               </button>
-            );
-          })}
-        </div>
-
-        {/* BƯỚC 2: CHỌN 1 TRONG 2 BẢN ĐỒ (FROZEN HOẶC CONSTRUCTION) */}
-        <div className="menu-section-heading" style={{ marginTop: 18 }}>
-          2. CHỌN BẢN ĐỒ ĐỂ BẮT ĐẦU ({activeModeMeta.icon} {activeModeMeta.name.toUpperCase()})
-        </div>
-
-        {loadingManifest && (
-          <div className="map-status-box">Đang đọc danh mục map từ thư mục maps/...</div>
-        )}
-
-        {manifestError && (
-          <div className="map-status-box error">
-            <div>{manifestError}</div>
-            <div style={{ fontSize: 12, opacity: 0.8, marginTop: 4 }}>
-              Hãy chạy game qua web server (ví dụ <code>npm run preview</code>) hoặc dùng nút
-              &ldquo;Nạp File Map (.map.json)&rdquo; bên dưới.
             </div>
           </div>
-        )}
-
-        {!loadingManifest && battleMaps.length > 0 && (
-          <div className="menu-cards two-col">
-            {battleMaps.map((m) => (
-              <Link
-                key={m.id}
-                to={`/play/map/${encodeURIComponent(m.id)}?mode=${selectedMode}`}
-                className={`menu-mode-card ${selectedMode}`}
-              >
-                <div className="menu-mode-top">
-                  <span className="menu-mode-tag" style={{ color: m.accentColor }}>
-                    {m.tag}
-                  </span>
-                  <span className="menu-map-file-pill">
-                    {m.file} • {m.sizeLabel}
-                  </span>
-                </div>
-                <div className="menu-mode-name">{m.name}</div>
-                <p className="menu-mode-desc">{m.description}</p>
-                <div className="menu-mode-meta" style={{ color: activeModeMeta.accent }}>
-                  ▶ Vào chơi {activeModeMeta.icon} {activeModeMeta.name} trên {m.name} →
-                </div>
-              </Link>
-            ))}
-          </div>
-        )}
-
-        {importError && (
-          <div className="map-status-box error" style={{ marginTop: 14 }}>
-            {importError}
-          </div>
-        )}
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".json,.map.json,application/json"
-          style={{ display: 'none' }}
-          onChange={handleImportMapFile}
-        />
-
-          </>
-        )}
-
-        <div className="menu-footer-actions">
-          <Link to="/play/practice" className="btn-pill btn-secondary">
-            <span>🎯</span>
-            <span>Trường Tập Bắn</span>
-          </Link>
-
-          <button
-            type="button"
-            className="btn-pill btn-primary"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <span>📂</span>
-            <span>Nạp File Map Ngoài (.map.json)</span>
-          </button>
-
-          <Link to="/wardrobe" className="btn-pill btn-secondary">
-            <span>👕</span>
-            <span>Tủ Đồ Nhân Vật</span>
-          </Link>
         </div>
-      </div>
+      )}
     </div>
   );
 };

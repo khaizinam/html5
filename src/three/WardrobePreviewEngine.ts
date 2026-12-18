@@ -3,8 +3,15 @@ import { CharacterModel } from './character/CharacterModel';
 import { disposeGroupResources } from './character/materials';
 import type { CharacterAppearance } from './character/types';
 
+export interface WardrobePreviewOptions {
+  /** Nền trong suốt để hiển thị đè lên backdrop của sảnh chờ. */
+  transparent?: boolean;
+  /** Bật bệ đứng phát sáng cyan, trang bị súng và bố cục camera kiểu sảnh chờ. */
+  lobbyStyle?: boolean;
+}
+
 /**
- * Engine xem trước nhân vật 3D cho trang Tủ Đồ (/wardrobe).
+ * Engine xem trước nhân vật 3D cho trang Tủ Đồ (/wardrobe) và Sảnh Chờ (/).
  * Cho phép xoay 360 độ quanh nhân vật để kiểm tra mặt trước, mặt sau, tóc, áo, quần.
  */
 export class WardrobePreviewEngine {
@@ -13,7 +20,10 @@ export class WardrobePreviewEngine {
   private camera: THREE.PerspectiveCamera;
   private renderer: THREE.WebGLRenderer;
   private character: CharacterModel;
-  private pedestal: THREE.Mesh;
+  private pedestalGroup = new THREE.Group();
+  private glowRings: THREE.Mesh[] = [];
+  private lobbyStyle: boolean;
+  private elapsed = 0;
 
   private clock = new THREE.Clock();
   private rafId: number | null = null;
@@ -24,40 +34,122 @@ export class WardrobePreviewEngine {
   private targetOrbitYaw = Math.PI;
   private orbitPitch = 0.16;
 
-  constructor(container: HTMLElement, initialAppearance: CharacterAppearance) {
+  constructor(
+    container: HTMLElement,
+    initialAppearance: CharacterAppearance,
+    options?: WardrobePreviewOptions
+  ) {
     this.container = container;
+    this.lobbyStyle = Boolean(options?.lobbyStyle);
+    const transparent = Boolean(options?.transparent);
     const width = Math.max(container.clientWidth, 1);
     const height = Math.max(container.clientHeight, 1);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0f172a);
+    if (!transparent) {
+      this.scene.background = new THREE.Color(0x0f172a);
+    }
 
-    this.camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 40);
+    this.camera = new THREE.PerspectiveCamera(this.lobbyStyle ? 38 : 42, width / height, 0.1, 40);
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: transparent,
+      powerPreference: 'high-performance'
+    });
+    if (transparent) {
+      this.renderer.setClearColor(0x000000, 0);
+    }
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     container.appendChild(this.renderer.domElement);
 
-    const ambient = new THREE.AmbientLight(0xffffff, 0.75);
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+    const ambient = new THREE.AmbientLight(0xffffff, this.lobbyStyle ? 0.88 : 0.75);
+    const keyLight = new THREE.DirectionalLight(this.lobbyStyle ? 0xf0f9ff : 0xffffff, 1.25);
     keyLight.position.set(4, 7, -6);
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, this.lobbyStyle ? 1.15 : 0.55);
     rimLight.position.set(-4, 4, 5);
     this.scene.add(ambient, keyLight, rimLight);
 
-    this.pedestal = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.15, 1.25, 0.16, 28),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.25 })
-    );
-    this.pedestal.position.y = -0.08;
-    this.scene.add(this.pedestal);
+    if (this.lobbyStyle) {
+      const warmFill = new THREE.DirectionalLight(0xfbbf24, 0.32);
+      warmFill.position.set(6, 3, 4);
+      this.scene.add(warmFill);
 
-    this.character = new CharacterModel(initialAppearance);
+      // Bệ đứng đa tầng phát sáng xanh cyan kiểu sảnh chờ FPS
+      const baseOuter = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.38, 1.56, 0.16, 36),
+        new THREE.MeshLambertMaterial({ color: 0x0f172a })
+      );
+      baseOuter.position.y = -0.1;
+      const baseInner = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.06, 1.16, 0.08, 36),
+        new THREE.MeshLambertMaterial({ color: 0x1e293b })
+      );
+      baseInner.position.y = -0.02;
+
+      const outerRing = new THREE.Mesh(
+        new THREE.TorusGeometry(1.24, 0.028, 10, 48),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      outerRing.rotation.x = Math.PI / 2;
+      outerRing.position.y = -0.01;
+
+      const innerRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.88, 0.022, 10, 42),
+        new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
+      );
+      innerRing.rotation.x = Math.PI / 2;
+      innerRing.position.y = 0.025;
+
+      const coreGlow = new THREE.Mesh(
+        new THREE.CircleGeometry(1.02, 36),
+        new THREE.MeshBasicMaterial({
+          color: 0x0ea5e9,
+          transparent: true,
+          opacity: 0.24,
+          depthWrite: false
+        })
+      );
+      coreGlow.rotation.x = -Math.PI / 2;
+      coreGlow.position.y = 0.022;
+
+      const haloGlow = new THREE.Mesh(
+        new THREE.RingGeometry(1.28, 1.95, 42),
+        new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.16,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        })
+      );
+      haloGlow.rotation.x = -Math.PI / 2;
+      haloGlow.position.y = -0.14;
+
+      this.glowRings.push(coreGlow, haloGlow);
+      this.pedestalGroup.add(baseOuter, baseInner, outerRing, innerRing, coreGlow, haloGlow);
+      this.orbitYaw = Math.PI + 0.18;
+      this.targetOrbitYaw = Math.PI + 0.18;
+      this.orbitPitch = 0.12;
+    } else {
+      const pedestal = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.15, 1.25, 0.16, 28),
+        new THREE.MeshLambertMaterial({ color: 0x1e293b })
+      );
+      pedestal.position.y = -0.08;
+      this.pedestalGroup.add(pedestal);
+    }
+    this.scene.add(this.pedestalGroup);
+
+    this.character = new CharacterModel(initialAppearance, {
+      equipWeapon: this.lobbyStyle,
+      weaponId: 'classic'
+    });
     this.scene.add(this.character.root);
 
     window.addEventListener('resize', this.handleResize);
@@ -97,17 +189,25 @@ export class WardrobePreviewEngine {
       if (this.disposed) return;
       this.rafId = requestAnimationFrame(animate);
       const dt = Math.min(this.clock.getDelta(), 0.05);
+      this.elapsed += dt;
+
+      if (this.lobbyStyle && this.glowRings.length === 2) {
+        const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 2.4);
+        (this.glowRings[0].material as THREE.MeshBasicMaterial).opacity = 0.18 + pulse * 0.12;
+        (this.glowRings[1].material as THREE.MeshBasicMaterial).opacity = 0.11 + pulse * 0.09;
+      }
 
       this.orbitYaw += (this.targetOrbitYaw - this.orbitYaw) * Math.min(12 * dt, 1);
-      const dist = 4.3;
-      const targetY = 1.40;
+      const dist = this.lobbyStyle ? 4.85 : 4.3;
+      const targetY = this.lobbyStyle ? 1.32 : 1.4;
+      const targetX = this.lobbyStyle ? -0.32 : 0;
 
       this.camera.position.set(
-        Math.sin(this.orbitYaw) * Math.cos(this.orbitPitch) * dist,
+        targetX + Math.sin(this.orbitYaw) * Math.cos(this.orbitPitch) * dist,
         targetY + Math.sin(this.orbitPitch) * dist,
         Math.cos(this.orbitYaw) * Math.cos(this.orbitPitch) * dist
       );
-      this.camera.lookAt(0, targetY, 0);
+      this.camera.lookAt(targetX, targetY, 0);
 
       this.character.updateAnimation({
         dt,
@@ -129,7 +229,8 @@ export class WardrobePreviewEngine {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
     this.character.dispose();
-    disposeGroupResources(this.pedestal);
+    disposeGroupResources(this.pedestalGroup);
+    this.glowRings = [];
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);

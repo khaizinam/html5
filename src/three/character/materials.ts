@@ -5,7 +5,7 @@ export function makeBoxMesh(
   h: number,
   d: number,
   material: THREE.Material,
-  castShadow = true,
+  castShadow = false,
   receiveShadow = false
 ): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
@@ -17,9 +17,9 @@ export function makeBoxMesh(
 export function makeSphereMesh(
   radius: number,
   material: THREE.Material,
-  widthSegments = 16,
-  heightSegments = 12,
-  castShadow = true,
+  widthSegments = 14,
+  heightSegments = 10,
+  castShadow = false,
   receiveShadow = false
 ): THREE.Mesh {
   const mesh = new THREE.Mesh(
@@ -36,8 +36,8 @@ export function makeCylinderMesh(
   radiusBottom: number,
   height: number,
   material: THREE.Material,
-  radialSegments = 14,
-  castShadow = true,
+  radialSegments = 12,
+  castShadow = false,
   receiveShadow = false
 ): THREE.Mesh {
   const mesh = new THREE.Mesh(
@@ -49,14 +49,16 @@ export function makeCylinderMesh(
   return mesh;
 }
 
+/**
+ * Dùng MeshLambertMaterial (shader nhẹ hơn nhiều so với PBR MeshStandardMaterial)
+ * để giữ FPS ổn định khi render 10v10 + nhiều chi tiết súng/nhân vật.
+ */
 export function createClothMaterial(
   color: string,
-  options?: { roughness?: number; metalness?: number }
-): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
-    color: new THREE.Color(color),
-    roughness: options?.roughness ?? 0.65,
-    metalness: options?.metalness ?? 0.08
+  _options?: { roughness?: number; metalness?: number }
+): THREE.MeshLambertMaterial {
+  return new THREE.MeshLambertMaterial({
+    color: new THREE.Color(color)
   });
 }
 
@@ -68,8 +70,10 @@ export function disposeGroupResources(root: THREE.Object3D): void {
     if (obj instanceof THREE.Mesh) {
       if (obj.geometry && !obj.geometry.userData?.shared) geometries.add(obj.geometry);
       if (Array.isArray(obj.material)) {
-        obj.material.forEach((m) => materials.add(m));
-      } else if (obj.material) {
+        obj.material.forEach((m) => {
+          if (!m.userData?.shared) materials.add(m);
+        });
+      } else if (obj.material && !obj.material.userData?.shared) {
         materials.add(obj.material);
       }
     }

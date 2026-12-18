@@ -22,10 +22,8 @@ export function buildHairPart(style: HairStyleId, hairColor: string): HairBuild 
 
   const baseMat = createClothMaterial(hairColor, { roughness: 0.78, metalness: 0.04 });
   const shadeColor = new THREE.Color(hairColor).multiplyScalar(0.8);
-  const shadeMat = new THREE.MeshStandardMaterial({
-    color: shadeColor,
-    roughness: 0.82,
-    metalness: 0.03
+  const shadeMat = new THREE.MeshLambertMaterial({
+    color: shadeColor
   });
 
   if (style === 'spiky') {

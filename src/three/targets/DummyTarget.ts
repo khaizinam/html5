@@ -50,7 +50,7 @@ export class DummyTarget {
   public armor = 50;
   public state: 'ALIVE' | 'DOWN' = 'ALIVE';
 
-  private zoneMaterials: Record<HitboxZone, THREE.MeshStandardMaterial>;
+  private zoneMaterials: Record<HitboxZone, THREE.MeshLambertMaterial>;
   private weaponBuild: WeaponBuild;
   private leftLegPivot = new THREE.Group();
   private rightLegPivot = new THREE.Group();
