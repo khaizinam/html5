@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { onlineClient, type OnlineSnapshot } from '../network/onlineClient';
+import { loadSavedSoldierVariant } from '../state/appearanceStore';
 import {
   clampSensitivity,
   type BotDifficulty,
@@ -20,7 +21,10 @@ import {
 import type { CharacterAppearance } from '../three/character/types';
 import { fetchMapManifest, loadMapFromLocalFile } from '../three/maps/MapLoader';
 import type { MapManifestEntry } from '../three/maps/MapSchema';
-import { WardrobePreviewEngine } from '../three/WardrobePreviewEngine';
+import {
+  WardrobePreviewEngine,
+  type LobbyPreviewMotion
+} from '../three/WardrobePreviewEngine';
 
 type BattleMode = 'match' | 'gungame' | 'awp';
 
@@ -96,8 +100,6 @@ const VoxelAvatar: React.FC<{ appearance: CharacterAppearance; size?: number }> 
   size = 48
 }) => {
   const skin = appearance.skinColor || '#f1c27d';
-  const hair = appearance.hairColor || '#1e293b';
-  const shirt = appearance.shirtColor || '#2563eb';
   return (
     <div
       className="lobby-voxel-avatar"
@@ -112,23 +114,31 @@ const VoxelAvatar: React.FC<{ appearance: CharacterAppearance; size?: number }> 
           </linearGradient>
         </defs>
         <rect width="40" height="40" rx="8" fill="url(#avBg)" />
-        {/* Vai áo */}
-        <rect x="7" y="29" width="26" height="11" rx="3" fill={shirt} />
-        <rect x="15" y="29" width="10" height="11" fill="rgba(255,255,255,0.12)" />
-        {/* Cổ & đầu */}
-        <rect x="16" y="25" width="8" height="5" fill={skin} />
-        <rect x="11" y="10" width="18" height="17" rx="2" fill={skin} />
-        {/* Tóc */}
-        <rect x="10" y="7" width="20" height="7" rx="2" fill={hair} />
-        <rect x="10" y="10" width="3" height="6" fill={hair} />
-        <rect x="27" y="10" width="3" height="6" fill={hair} />
-        {/* Mắt */}
-        <rect x="15" y="17" width="2.6" height="3.2" rx="0.8" fill="#0f172a" />
-        <rect x="22.4" y="17" width="2.6" height="3.2" rx="0.8" fill="#0f172a" />
-        <rect x="15.5" y="17.5" width="1" height="1" fill="#ffffff" />
-        <rect x="22.9" y="17.5" width="1" height="1" fill="#ffffff" />
-        {/* Miệng */}
-        <rect x="18" y="22.5" width="4" height="1.2" rx="0.6" fill="rgba(15,23,42,0.55)" />
+        {/* Vai giáp & áo rằn ri */}
+        <rect x="6" y="29" width="28" height="11" rx="3" fill="#334155" />
+        <rect x="11" y="29" width="18" height="11" fill="#0f172a" />
+        <rect x="15" y="33" width="10" height="4" rx="1" fill="#1e293b" stroke="#38bdf8" strokeWidth="0.7" />
+        {/* Tai nghe chiến thuật */}
+        <rect x="7" y="16" width="4" height="9" rx="1" fill="#1e293b" />
+        <rect x="29" y="16" width="4" height="9" rx="1" fill="#1e293b" />
+        {/* Đầu & mặt */}
+        <rect x="11" y="13" width="18" height="15" rx="2" fill={skin} />
+        {/* Mũ bảo hộ + kính tác chiến */}
+        <rect x="9" y="6" width="22" height="10" rx="2.5" fill="#0f172a" />
+        <rect x="9" y="13" width="22" height="2" fill="#38bdf8" />
+        <rect x="17" y="4.5" width="6" height="4.5" rx="1" fill="#1e293b" />
+        <rect x="11.5" y="9" width="17" height="5" rx="1.2" fill="#1e293b" />
+        <rect x="13" y="10.2" width="6" height="2.6" rx="0.6" fill="#38bdf8" opacity="0.75" />
+        <rect x="21" y="10.2" width="6" height="2.6" rx="0.6" fill="#38bdf8" opacity="0.75" />
+        {/* Lông mày & mắt */}
+        <path d="M13 17.5 L18 18.8" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M27 17.5 L22 18.8" stroke="#0f172a" strokeWidth="1.6" strokeLinecap="round" />
+        <rect x="14" y="19.2" width="3.8" height="3.2" rx="0.5" fill="#ffffff" />
+        <rect x="22.2" y="19.2" width="3.8" height="3.2" rx="0.5" fill="#ffffff" />
+        <rect x="15" y="19.6" width="2.2" height="2.5" rx="0.4" fill="#0f172a" />
+        <rect x="23" y="19.6" width="2.2" height="2.5" rx="0.4" fill="#0f172a" />
+        {/* Khẩu trang balaclava đen */}
+        <rect x="10.5" y="22.5" width="19" height="6" rx="1.2" fill="#0f172a" />
       </svg>
     </div>
   );
@@ -161,6 +171,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
   const [serverUrl, setServerUrl] = useState<string>(() => loadServerUrl());
   const [onlineSnap, setOnlineSnap] = useState<OnlineSnapshot>(() => onlineClient.getSnapshot());
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [previewMotion, setPreviewMotion] = useState<LobbyPreviewMotion>('idle');
 
   const isHardBot = controlSettings.botDifficulty === 'hard';
   const activeModeMeta =
@@ -175,7 +186,8 @@ export const MenuPage: React.FC<MenuPageProps> = ({
     if (!el) return;
     const engine = new WardrobePreviewEngine(el, appearance, {
       transparent: true,
-      lobbyStyle: true
+      lobbyStyle: true,
+      variant: loadSavedSoldierVariant()
     });
     previewEngineRef.current = engine;
     return () => {
@@ -188,6 +200,10 @@ export const MenuPage: React.FC<MenuPageProps> = ({
   useEffect(() => {
     previewEngineRef.current?.setAppearance(appearance);
   }, [appearance]);
+
+  useEffect(() => {
+    previewEngineRef.current?.setMotion(previewMotion);
+  }, [previewMotion]);
 
   // Đóng modal cài đặt bằng phím Escape
   useEffect(() => {
@@ -428,6 +444,27 @@ export const MenuPage: React.FC<MenuPageProps> = ({
         onPointerCancel={handleStagePointerUp}
         title="Kéo chuột để xoay nhân vật"
       />
+
+      {/* Bộ chọn 3 dáng chuyển động xem trước: Đứng / Đi / Chạy */}
+      <div className="lobby-motion-bar" role="group" aria-label="Chuyển động mô hình">
+        {(
+          [
+            { id: 'idle', label: 'Đứng', icon: '🧍' },
+            { id: 'walk', label: 'Đi', icon: '🚶' },
+            { id: 'run', label: 'Chạy', icon: '🏃' }
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`lobby-motion-btn ${previewMotion === item.id ? 'active' : ''}`}
+            onClick={() => setPreviewMotion(item.id)}
+          >
+            <span>{item.icon}</span>
+            <span>{item.label}</span>
+          </button>
+        ))}
+      </div>
 
       {/* 3. THANH TRÊN CÙNG (gọn gàng, không lặp lại nút chức năng) */}
       <header className="lobby-topbar">

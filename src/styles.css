@@ -3165,3 +3165,56 @@ body,
     display: none;
   }
 }
+
+/* Lobby 3-mode motion switcher (Đứng / Đi / Chạy) */
+.lobby-motion-bar {
+  position: absolute;
+  left: 44%;
+  bottom: 52px;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(8, 18, 38, 0.78);
+  border: 1px solid rgba(125, 211, 252, 0.28);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 10px 26px rgba(2, 6, 23, 0.55);
+}
+
+.lobby-motion-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.lobby-motion-btn:hover {
+  color: #ffffff;
+  background: rgba(56, 189, 248, 0.14);
+}
+
+.lobby-motion-btn.active {
+  color: #ffffff;
+  background: linear-gradient(180deg, #0284c7 0%, #2563eb 100%);
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.5);
+}
+
+@media (max-width: 860px) {
+  .lobby-motion-bar {
+    position: fixed;
+    left: 50%;
+    bottom: 44px;
+  }
+}

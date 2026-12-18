@@ -1,13 +1,25 @@
 import * as THREE from 'three';
 import { CharacterModel } from './character/CharacterModel';
 import { disposeGroupResources } from './character/materials';
+import type { SoldierPaletteId, SoldierVariantId } from './character/TacticalSoldier';
 import type { CharacterAppearance } from './character/types';
+import type { WeaponId } from './weapons/weaponConfigs';
+
+export type LobbyPreviewMotion = 'idle' | 'walk' | 'run';
 
 export interface WardrobePreviewOptions {
   /** Nền trong suốt để hiển thị đè lên backdrop của sảnh chờ. */
   transparent?: boolean;
   /** Bật bệ đứng phát sáng cyan, trang bị súng và bố cục camera kiểu sảnh chờ. */
   lobbyStyle?: boolean;
+  /** Mẫu nhân vật ban đầu (seal / swat / nomad / shadow). */
+  variant?: SoldierVariantId;
+  /** Bảng màu ban đầu (neutral / ally / enemy). */
+  palette?: SoldierPaletteId;
+  /** Có trang bị vũ khí khi xem trước không. */
+  equipWeapon?: boolean;
+  /** Vũ khí cầm mặc định. */
+  weaponId?: WeaponId;
 }
 
 /**
@@ -23,6 +35,13 @@ export class WardrobePreviewEngine {
   private pedestalGroup = new THREE.Group();
   private glowRings: THREE.Mesh[] = [];
   private lobbyStyle: boolean;
+  private previewMotion: LobbyPreviewMotion = 'idle';
+  private previewAiming = false;
+  private currentAppearance: CharacterAppearance;
+  private currentVariant: SoldierVariantId;
+  private currentPalette: SoldierPaletteId;
+  private currentEquipWeapon: boolean;
+  private currentWeaponId: WeaponId;
   private elapsed = 0;
 
   private clock = new THREE.Clock();
@@ -146,9 +165,17 @@ export class WardrobePreviewEngine {
     }
     this.scene.add(this.pedestalGroup);
 
-    this.character = new CharacterModel(initialAppearance, {
-      equipWeapon: this.lobbyStyle,
-      weaponId: 'classic'
+    this.currentAppearance = { ...initialAppearance };
+    this.currentVariant = options?.variant ?? 'seal';
+    this.currentPalette = options?.palette ?? 'neutral';
+    this.currentEquipWeapon = options?.equipWeapon ?? this.lobbyStyle;
+    this.currentWeaponId = options?.weaponId ?? 'phantom';
+
+    this.character = new CharacterModel(this.currentAppearance, {
+      equipWeapon: this.currentEquipWeapon,
+      weaponId: this.currentWeaponId,
+      palette: this.currentPalette,
+      variant: this.currentVariant
     });
     this.scene.add(this.character.root);
 
@@ -166,7 +193,39 @@ export class WardrobePreviewEngine {
   };
 
   public setAppearance(appearance: CharacterAppearance): void {
+    this.currentAppearance = { ...appearance };
     this.character.applyAppearance(appearance);
+  }
+
+  public setOperator(variant: SoldierVariantId, palette?: SoldierPaletteId): void {
+    const nextPalette = palette ?? this.currentPalette;
+    if (variant === this.currentVariant && nextPalette === this.currentPalette) return;
+    this.currentVariant = variant;
+    this.currentPalette = nextPalette;
+    this.scene.remove(this.character.root);
+    this.character.dispose();
+    this.character = new CharacterModel(this.currentAppearance, {
+      equipWeapon: this.currentEquipWeapon,
+      weaponId: this.currentWeaponId,
+      palette: this.currentPalette,
+      variant: this.currentVariant
+    });
+    this.scene.add(this.character.root);
+  }
+
+  public setWeapon(weaponId: WeaponId): void {
+    this.currentWeaponId = weaponId;
+    if (this.currentEquipWeapon) {
+      this.character.setWeapon(weaponId);
+    }
+  }
+
+  public setAiming(aiming: boolean): void {
+    this.previewAiming = aiming;
+  }
+
+  public setMotion(motion: LobbyPreviewMotion): void {
+    this.previewMotion = motion;
   }
 
   public rotatePreview(deltaX: number, deltaY: number): void {
@@ -209,11 +268,15 @@ export class WardrobePreviewEngine {
       );
       this.camera.lookAt(targetX, targetY, 0);
 
+      const isWalk = this.previewMotion === 'walk';
+      const isRun = this.previewMotion === 'run';
       this.character.updateAnimation({
         dt,
         strafeInput: 0,
-        forwardInput: 0,
-        moveSpeedFactor: 0,
+        forwardInput: isWalk || isRun ? 1 : 0,
+        moveSpeedFactor: isRun ? 1.0 : isWalk ? 0.5 : 0,
+        isWalking: isWalk,
+        isAiming: this.previewAiming,
         aimPitch: 0,
         headYawOffset: 0
       });

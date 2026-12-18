@@ -1,43 +1,69 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { loadSavedSoldierVariant, saveSoldierVariant } from '../state/appearanceStore';
+import type { SoldierPaletteId, SoldierVariantId } from '../three/character/TacticalSoldier';
+import type { CharacterAppearance } from '../three/character/types';
 import {
-  COLOR_PRESETS,
-  DEFAULT_APPEARANCE,
-  HAIR_OPTIONS,
-  PANTS_OPTIONS,
-  SHIRT_OPTIONS,
-  type CharacterAppearance
-} from '../three/character/types';
-import { WardrobePreviewEngine } from '../three/WardrobePreviewEngine';
+  WardrobePreviewEngine,
+  type LobbyPreviewMotion
+} from '../three/WardrobePreviewEngine';
+import type { WeaponId } from '../three/weapons/weaponConfigs';
 
 interface WardrobePageProps {
   appearance: CharacterAppearance;
   onChangeAppearance: (next: CharacterAppearance) => void;
 }
 
-type TabKey = 'hair' | 'shirt' | 'pants' | 'skin';
+const OPERATOR_CARDS: Array<{
+  id: SoldierVariantId;
+  name: string;
+  icon: string;
+  accent: string;
+}> = [
+  { id: 'seal', name: 'SEAL', icon: '🛡️', accent: '#38bdf8' },
+  { id: 'swat', name: 'SWAT', icon: '⚡', accent: '#60a5fa' },
+  { id: 'nomad', name: 'NOMAD', icon: '🏜️', accent: '#f59e0b' },
+  { id: 'shadow', name: 'SHADOW', icon: '🌙', accent: '#a855f7' }
+];
 
-export const WardrobePage: React.FC<WardrobePageProps> = ({
-  appearance,
-  onChangeAppearance
-}) => {
+const PREVIEW_WEAPONS: Array<{ id: WeaponId; label: string }> = [
+  { id: 'phantom', label: 'Phantom' },
+  { id: 'vandal', label: 'Vandal' },
+  { id: 'classic', label: 'Classic' },
+  { id: 'eagle', label: 'R8' },
+  { id: 'spectre', label: 'Spectre' },
+  { id: 'odin', label: 'Odin' },
+  { id: 'operator', label: 'AWP' },
+  { id: 'knife', label: 'Dao' }
+];
+
+export const WardrobePage: React.FC<WardrobePageProps> = ({ appearance }) => {
   const previewRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<WardrobePreviewEngine | null>(null);
   const draggingPointer = useRef<number | null>(null);
   const prevPos = useRef({ x: 0, y: 0 });
-  const [activeTab, setActiveTab] = useState<TabKey>('hair');
+
+  const [variant, setVariant] = useState<SoldierVariantId>(() => loadSavedSoldierVariant());
+  const [palette, setPalette] = useState<SoldierPaletteId>('neutral');
+  const [motion, setMotion] = useState<LobbyPreviewMotion>('idle');
+  const [weaponId, setWeaponId] = useState<WeaponId>('phantom');
+  const [isAiming, setIsAiming] = useState(false);
 
   useEffect(() => {
     const el = previewRef.current;
     if (!el) return;
-    const engine = new WardrobePreviewEngine(el, appearance);
+    const engine = new WardrobePreviewEngine(el, appearance, {
+      variant,
+      palette,
+      equipWeapon: true,
+      weaponId
+    });
     engineRef.current = engine;
 
     return () => {
       engine.dispose();
       engineRef.current = null;
     };
-    // Khởi tạo preview một lần khi mở tủ đồ
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -45,16 +71,30 @@ export const WardrobePage: React.FC<WardrobePageProps> = ({
     engineRef.current?.setAppearance(appearance);
   }, [appearance]);
 
-  const updateField = <K extends keyof CharacterAppearance>(
-    key: K,
-    value: CharacterAppearance[K]
-  ) => {
-    onChangeAppearance({ ...appearance, [key]: value });
+  useEffect(() => {
+    engineRef.current?.setOperator(variant, palette);
+  }, [variant, palette]);
+
+  useEffect(() => {
+    engineRef.current?.setMotion(motion);
+  }, [motion]);
+
+  useEffect(() => {
+    engineRef.current?.setWeapon(weaponId);
+  }, [weaponId]);
+
+  useEffect(() => {
+    engineRef.current?.setAiming(isAiming);
+  }, [isAiming]);
+
+  const handleSelectVariant = (next: SoldierVariantId) => {
+    setVariant(next);
+    saveSoldierVariant(next);
   };
 
   return (
     <div className="wardrobe-layout">
-      {/* Khung xem trước 3D */}
+      {/* Khung xem trước nhân vật 3D */}
       <div
         style={{ position: 'relative', width: '100%', height: '100%', touchAction: 'none' }}
         onPointerDown={(e) => {
@@ -99,7 +139,7 @@ export const WardrobePage: React.FC<WardrobePageProps> = ({
             onPointerDown={(e) => e.stopPropagation()}
           >
             <span>←</span>
-            <span>Về Menu Chính</span>
+            <span>Về Sảnh Chờ</span>
           </Link>
 
           <div
@@ -135,217 +175,107 @@ export const WardrobePage: React.FC<WardrobePageProps> = ({
             pointerEvents: 'none'
           }}
         >
-          Kéo ngang/dọc để xoay 360° kiểm tra trang phục &amp; tóc
+          Kéo ngang/dọc để xoay 360° xem mô hình &amp; tư thế cầm súng
         </div>
       </div>
 
-      {/* Bảng chọn Tóc / Áo / Quần */}
+      {/* Bảng chọn 4 mẫu nhân vật đặc nhiệm & thử tư thế */}
       <div className="wardrobe-panel">
-        <div
-          style={{
-            padding: '16px 18px 8px',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center'
-          }}
-        >
-          <div>
-            <div style={{ fontSize: 18, fontWeight: 800 }}>Tủ Đồ Nhân Vật 3D</div>
-            <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>
-              Mỗi bộ phận tách file riêng (head / hair / shirt / pants)
-            </div>
-          </div>
-          <button
-            type="button"
-            className="tab-btn"
-            onClick={() => onChangeAppearance({ ...DEFAULT_APPEARANCE })}
-          >
-            Mặc định
-          </button>
-        </div>
-
-        <div className="tab-row">
-          <button
-            type="button"
-            className={`tab-btn ${activeTab === 'hair' ? 'active' : ''}`}
-            onClick={() => setActiveTab('hair')}
-          >
-            Tóc / Mũ
-          </button>
-          <button
-            type="button"
-            className={`tab-btn ${activeTab === 'shirt' ? 'active' : ''}`}
-            onClick={() => setActiveTab('shirt')}
-          >
-            Áo
-          </button>
-          <button
-            type="button"
-            className={`tab-btn ${activeTab === 'pants' ? 'active' : ''}`}
-            onClick={() => setActiveTab('pants')}
-          >
-            Quần &amp; Giày
-          </button>
-          <button
-            type="button"
-            className={`tab-btn ${activeTab === 'skin' ? 'active' : ''}`}
-            onClick={() => setActiveTab('skin')}
-          >
-            Màu Da
-          </button>
+        <div style={{ padding: '16px 18px 8px' }}>
+          <div style={{ fontSize: 18, fontWeight: 800 }}>Chọn Nhân Vật 3D</div>
         </div>
 
         <div className="wardrobe-scroll">
-          {activeTab === 'hair' && (
-            <>
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Kiểu tóc</div>
-              <div className="style-grid">
-                {HAIR_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    className={`style-card ${appearance.hairStyle === opt.id ? 'selected' : ''}`}
-                    onClick={() => updateField('hairStyle', opt.id)}
-                  >
-                    <div style={{ fontSize: 13, fontWeight: 800 }}>{opt.label}</div>
-                    <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 4 }}>
-                      {opt.description}
-                    </div>
-                  </button>
-                ))}
-              </div>
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Mẫu đặc nhiệm</div>
+          <div className="style-grid">
+            {OPERATOR_CARDS.map((op) => {
+              const active = variant === op.id;
+              return (
+                <button
+                  key={op.id}
+                  type="button"
+                  className={`style-card ${active ? 'selected' : ''}`}
+                  style={{
+                    ...(active ? { borderColor: op.accent } : undefined),
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    padding: '14px 12px',
+                    textAlign: 'center'
+                  }}
+                  onClick={() => handleSelectVariant(op.id)}
+                >
+                  <span style={{ fontSize: 16 }}>{op.icon}</span>
+                  <span style={{ fontSize: 14, fontWeight: 900, color: active ? op.accent : '#f8fafc' }}>
+                    {op.name}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Màu tóc</div>
-              <div className="swatch-row">
-                {COLOR_PRESETS.hair.map((col) => (
-                  <button
-                    key={col}
-                    type="button"
-                    className={`swatch-btn ${appearance.hairColor === col ? 'selected' : ''}`}
-                    style={{ background: col }}
-                    onClick={() => updateField('hairColor', col)}
-                    aria-label={`Màu tóc ${col}`}
-                  />
-                ))}
-              </div>
-            </>
-          )}
+          <div style={{ fontSize: 13, fontWeight: 700, margin: '14px 0 8px' }}>Màu phe xem trước</div>
+          <div className="tab-row" style={{ padding: 0, border: 'none', gap: 6 }}>
+            {(
+              [
+                { id: 'neutral', label: 'Mặc định' },
+                { id: 'ally', label: '🔵 Phe ta' },
+                { id: 'enemy', label: '🔴 Phe địch' }
+              ] as const
+            ).map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                className={`tab-btn ${palette === p.id ? 'active' : ''}`}
+                onClick={() => setPalette(p.id)}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
 
-          {activeTab === 'shirt' && (
-            <>
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Kiểu áo</div>
-              <div className="style-grid">
-                {SHIRT_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    className={`style-card ${appearance.shirtStyle === opt.id ? 'selected' : ''}`}
-                    onClick={() => updateField('shirtStyle', opt.id)}
-                  >
-                    <div style={{ fontSize: 13, fontWeight: 800 }}>{opt.label}</div>
-                    <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 4 }}>
-                      {opt.description}
-                    </div>
-                  </button>
-                ))}
-              </div>
+          <div style={{ fontSize: 13, fontWeight: 700, margin: '14px 0 8px' }}>Chuyển động</div>
+          <div className="tab-row" style={{ padding: 0, border: 'none', gap: 6, flexWrap: 'wrap' }}>
+            {(
+              [
+                { id: 'idle', label: '🧍 Đứng' },
+                { id: 'walk', label: '🚶 Đi' },
+                { id: 'run', label: '🏃 Chạy' }
+              ] as const
+            ).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                className={`tab-btn ${motion === m.id ? 'active' : ''}`}
+                onClick={() => setMotion(m.id)}
+              >
+                {m.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              className={`tab-btn ${isAiming ? 'active' : ''}`}
+              onClick={() => setIsAiming((v) => !v)}
+            >
+              🎯 Nhắm
+            </button>
+          </div>
 
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Màu áo chính</div>
-              <div className="swatch-row">
-                {COLOR_PRESETS.shirt.map((col) => (
-                  <button
-                    key={col}
-                    type="button"
-                    className={`swatch-btn ${appearance.shirtColor === col ? 'selected' : ''}`}
-                    style={{ background: col }}
-                    onClick={() => updateField('shirtColor', col)}
-                    aria-label={`Màu áo ${col}`}
-                  />
-                ))}
-              </div>
+          <div style={{ fontSize: 13, fontWeight: 700, margin: '14px 0 8px' }}>Cầm thử vũ khí</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {PREVIEW_WEAPONS.map((w) => (
+              <button
+                key={w.id}
+                type="button"
+                className={`tab-btn ${weaponId === w.id ? 'active' : ''}`}
+                onClick={() => setWeaponId(w.id)}
+              >
+                {w.label}
+              </button>
+            ))}
+          </div>
 
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Màu viền / điểm nhấn</div>
-              <div className="swatch-row">
-                {COLOR_PRESETS.accent.map((col) => (
-                  <button
-                    key={col}
-                    type="button"
-                    className={`swatch-btn ${appearance.shirtAccentColor === col ? 'selected' : ''}`}
-                    style={{ background: col }}
-                    onClick={() => updateField('shirtAccentColor', col)}
-                    aria-label={`Màu điểm nhấn ${col}`}
-                  />
-                ))}
-              </div>
-            </>
-          )}
-
-          {activeTab === 'pants' && (
-            <>
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Kiểu quần</div>
-              <div className="style-grid">
-                {PANTS_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    className={`style-card ${appearance.pantsStyle === opt.id ? 'selected' : ''}`}
-                    onClick={() => updateField('pantsStyle', opt.id)}
-                  >
-                    <div style={{ fontSize: 13, fontWeight: 800 }}>{opt.label}</div>
-                    <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 4 }}>
-                      {opt.description}
-                    </div>
-                  </button>
-                ))}
-              </div>
-
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Màu quần</div>
-              <div className="swatch-row">
-                {COLOR_PRESETS.pants.map((col) => (
-                  <button
-                    key={col}
-                    type="button"
-                    className={`swatch-btn ${appearance.pantsColor === col ? 'selected' : ''}`}
-                    style={{ background: col }}
-                    onClick={() => updateField('pantsColor', col)}
-                    aria-label={`Màu quần ${col}`}
-                  />
-                ))}
-              </div>
-
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Màu giày</div>
-              <div className="swatch-row">
-                {COLOR_PRESETS.shoes.map((col) => (
-                  <button
-                    key={col}
-                    type="button"
-                    className={`swatch-btn ${appearance.shoeColor === col ? 'selected' : ''}`}
-                    style={{ background: col }}
-                    onClick={() => updateField('shoeColor', col)}
-                    aria-label={`Màu giày ${col}`}
-                  />
-                ))}
-              </div>
-            </>
-          )}
-
-          {activeTab === 'skin' && (
-            <>
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Tông màu da</div>
-              <div className="swatch-row">
-                {COLOR_PRESETS.skin.map((col) => (
-                  <button
-                    key={col}
-                    type="button"
-                    className={`swatch-btn ${appearance.skinColor === col ? 'selected' : ''}`}
-                    style={{ background: col }}
-                    onClick={() => updateField('skinColor', col)}
-                    aria-label={`Màu da ${col}`}
-                  />
-                ))}
-              </div>
-            </>
-          )}
         </div>
       </div>
     </div>

@@ -1,7 +1,77 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { WeaponId } from '../../weapons/weaponConfigs';
 import { createClothMaterial, disposeGroupResources, makeBoxMesh } from '../materials';
 import type { ModularPartBuild } from '../types';
+
+/** Cache BufferGeometry đã gộp theo (weaponId:slot) để dùng chung VRAM cho cả 19 bot. */
+const weaponMergedGeoCache = new Map<string, THREE.BufferGeometry>();
+
+/**
+ * Gộp toàn bộ THREE.Mesh con trực tiếp (không đụng tới các Group con dùng cho animation nạp đạn)
+ * thành duy nhất 1 Mesh dùng vertexColors (giảm ~20-25 draw calls/súng -> còn ~3-4 draw calls).
+ */
+function mergeDirectMeshes(
+  container: THREE.Group,
+  cacheKey: string,
+  solidMat: THREE.MeshLambertMaterial,
+  tempMaterials: Set<THREE.Material>
+): void {
+  const directMeshes: THREE.Mesh[] = [];
+  for (let i = 0; i < container.children.length; i++) {
+    const ch = container.children[i];
+    if (ch instanceof THREE.Mesh && !Array.isArray(ch.material)) {
+      directMeshes.push(ch);
+    }
+  }
+  if (directMeshes.length === 0) return;
+
+  let merged = weaponMergedGeoCache.get(cacheKey);
+  if (!merged) {
+    const parts: THREE.BufferGeometry[] = [];
+    for (const m of directMeshes) {
+      m.updateMatrix();
+      const raw = m.geometry;
+      const geo = raw.index ? raw.toNonIndexed() : raw.clone();
+      geo.applyMatrix4(m.matrix);
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      geo.deleteAttribute('uv');
+
+      const mat = m.material as THREE.MeshLambertMaterial | THREE.MeshBasicMaterial;
+      const col = mat.color ? mat.color : new THREE.Color(0xffffff);
+      const count = geo.attributes.position.count;
+      const colors = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        colors[i * 3] = col.r;
+        colors[i * 3 + 1] = col.g;
+        colors[i * 3 + 2] = col.b;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      parts.push(geo);
+    }
+    const built = parts.length === 1 ? parts[0] : mergeGeometries(parts, false);
+    if (parts.length > 1) {
+      for (const p of parts) p.dispose();
+    }
+    if (!built) return;
+    built.computeBoundingSphere();
+    built.computeBoundingBox();
+    built.userData.shared = true;
+    weaponMergedGeoCache.set(cacheKey, built);
+    merged = built;
+  }
+
+  for (const m of directMeshes) {
+    container.remove(m);
+    if (!m.geometry.userData?.shared) m.geometry.dispose();
+    if (!Array.isArray(m.material)) tempMaterials.add(m.material);
+  }
+
+  const combined = new THREE.Mesh(merged, solidMat);
+  combined.castShadow = false;
+  combined.receiveShadow = false;
+  container.add(combined);
+}
 
 export interface WeaponBuild extends ModularPartBuild {
   group: THREE.Group;
@@ -366,7 +436,7 @@ export function buildWeaponPart(weaponId: WeaponId): WeaponBuild {
     const silencer = makeBoxMesh(0.074, 0.074, 0.38, darkMetal);
     silencer.position.set(0, 0.055, -0.82);
     const silencerTip = makeBoxMesh(0.078, 0.078, 0.04, midMetal);
-    silencerTip.position.set(0, 0.055, -0.99);
+    silencerTip.position.set(0, 0.055, -1.005);
 
     // Khe tiếp đạn (magwell) & cửa thoát vỏ đạn bên phải thân súng M4A1
     const magwell = makeBoxMesh(0.088, 0.056, 0.132, darkMetal);
@@ -698,6 +768,35 @@ export function buildWeaponPart(weaponId: WeaponId): WeaponBuild {
       muzzlePoint
     );
   }
+
+  // Gộp mesh tĩnh trong từng cụm (giữ nguyên toàn bộ Group con phục vụ animation nạp đạn & kéo khóa nòng)
+  const solidMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+  const tempMaterials = new Set<THREE.Material>([
+    jetBlack,
+    darkMetal,
+    midMetal,
+    greyMat,
+    gripGrey,
+    chromeMetal,
+    darkPolymer,
+    woodMat,
+    gripWoodMat,
+    brassMat,
+    lensMat,
+    sightGreen,
+    sightRed
+  ]);
+  mergeDirectMeshes(group, `${weaponId}:body`, solidMat, tempMaterials);
+  mergeDirectMeshes(magGroup, `${weaponId}:mag`, solidMat, tempMaterials);
+  mergeDirectMeshes(spareMagGroup, `${weaponId}:spareMag`, solidMat, tempMaterials);
+  mergeDirectMeshes(actionGroup, `${weaponId}:action`, solidMat, tempMaterials);
+  if (cylinderPivot) mergeDirectMeshes(cylinderPivot, `${weaponId}:cyl`, solidMat, tempMaterials);
+  if (latchGroup) mergeDirectMeshes(latchGroup, `${weaponId}:latch`, solidMat, tempMaterials);
+  if (hammerGroup) mergeDirectMeshes(hammerGroup, `${weaponId}:hammer`, solidMat, tempMaterials);
+  if (spentShellsGroup) {
+    mergeDirectMeshes(spentShellsGroup, `${weaponId}:shells`, solidMat, tempMaterials);
+  }
+  tempMaterials.forEach((m) => m.dispose());
 
   return {
     group,

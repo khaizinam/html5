@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import type { RemotePlayerSyncState } from '../../network/onlineClient';
 import { loadSavedAppearance } from '../../state/appearanceStore';
 import { CharacterModel } from '../character/CharacterModel';
+import {
+  pickRandomSoldierVariant,
+  type SoldierPaletteId,
+  type SoldierVariantId
+} from '../character/TacticalSoldier';
 import type { CharacterAppearance } from '../character/types';
 import type { HitboxZone, WeaponId } from '../weapons/weaponConfigs';
 
@@ -34,13 +39,20 @@ export class RemotePlayer {
     id: string,
     name: string,
     team: 'ally' | 'enemy',
-    appearance?: CharacterAppearance | null
+    appearance?: CharacterAppearance | null,
+    paletteOverride?: SoldierPaletteId,
+    variant?: SoldierVariantId
   ) {
     this.id = id;
     this.name = name;
     this.team = team;
     this.appearance = appearance ? { ...appearance } : loadSavedAppearance();
-    this.model = new CharacterModel(this.appearance);
+    let idHash = 0;
+    for (let i = 0; i < id.length; i++) idHash = (idHash * 31 + id.charCodeAt(i)) | 0;
+    this.model = new CharacterModel(this.appearance, {
+      palette: paletteOverride ?? (team === 'ally' ? 'ally' : 'enemy'),
+      variant: variant ?? pickRandomSoldierVariant(idHash)
+    });
     this.group = this.model.root;
     this.tagHitboxes();
   }
@@ -151,10 +163,14 @@ export class RemotePlayer {
    * vẫn giữ nguyên toàn bộ hitbox thân/đầu để bắn chính xác.
    */
   public updateLod(distSq: number): void {
-    const nextLod = distSq > 1600 ? 1 : 0; // 40m^2
+    const nextLod = distSq > 1600 ? 2 : distSq > 1024 ? 1 : 0; // 32m / 40m
     if (nextLod === this.currentLod) return;
     this.currentLod = nextLod;
-    this.model.weaponMount.visible = nextLod === 0;
+    const showDetails = nextLod === 0;
+    for (let i = 0; i < this.model.detailMeshes.length; i++) {
+      this.model.detailMeshes[i].visible = showDetails;
+    }
+    this.model.weaponMount.visible = nextLod < 2;
   }
 
   public dispose(): void {

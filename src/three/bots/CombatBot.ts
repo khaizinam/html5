@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import type { BotDifficulty } from '../../state/controlSettingsStore';
-import { createClothMaterial, disposeGroupResources } from '../character/materials';
+import { disposeGroupResources } from '../character/materials';
+import {
+  buildTacticalSoldierParts,
+  createSoldierMaterials,
+  getWeaponGripPoints,
+  pickRandomSoldierVariant,
+  solveTwoBoneArmIK,
+  type SoldierVariantId
+} from '../character/TacticalSoldier';
 import {
   computeBackwardFallQuaternion,
   CORPSE_LIFETIME_SEC,
@@ -27,25 +35,6 @@ import {
 
 export type BotTeam = 'ally' | 'enemy';
 export type BotTacticalRole = 'mid_duelist' | 'ambush' | 'lurker' | 'patrol';
-
-function markShared<T extends THREE.BufferGeometry>(geo: T): T {
-  geo.userData.shared = true;
-  return geo;
-}
-
-// Dùng chung 1 bộ BufferGeometry tĩnh cho cả 19 bot (giảm 19x VRAM & tăng tốc raycast, không ảnh hưởng AI riêng từng bot)
-const SHARED_BOT_GEOS = {
-  leg: markShared(new THREE.CylinderGeometry(0.165, 0.145, 1.12, 10)),
-  stomach: markShared(new THREE.CylinderGeometry(0.34, 0.31, 0.46, 12)),
-  chest: markShared(new THREE.CylinderGeometry(0.36, 0.34, 0.64, 12)),
-  armR: markShared(new THREE.CylinderGeometry(0.125, 0.115, 0.72, 10).rotateX(Math.PI / 2)),
-  armL: markShared(new THREE.CylinderGeometry(0.125, 0.115, 0.74, 10).rotateX(Math.PI / 2)),
-  head: markShared(new THREE.SphereGeometry(0.24, 12, 10)),
-  eye: markShared(new THREE.SphereGeometry(0.036, 6, 5))
-};
-
-const SHARED_BOT_EYE_MAT = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-SHARED_BOT_EYE_MAT.userData.shared = true;
 
 /** Chiều cao bậc tối đa bot có thể tự bước lên/xuống mượt mà (map bậc chuẩn ~0.4m). */
 const BOT_STEP_HEIGHT = 0.48;
@@ -123,8 +112,13 @@ export class CombatBot {
   private upperBodyGroup = new THREE.Group();
   private leftLegPivot = new THREE.Group();
   private rightLegPivot = new THREE.Group();
-  private eyeL!: THREE.Mesh;
-  private eyeR!: THREE.Mesh;
+  private leftKneePivot!: THREE.Group;
+  private rightKneePivot!: THREE.Group;
+  private leftArmPivot!: THREE.Group;
+  private rightArmPivot!: THREE.Group;
+  private leftElbowPivot!: THREE.Group;
+  private rightElbowPivot!: THREE.Group;
+  private detailMeshes: THREE.Object3D[] = [];
   private currentLod = 0;
 
   private flashTimers: Record<HitboxZone, number> = {
@@ -228,7 +222,8 @@ export class CombatBot {
     assignedLane: LaneId,
     laneWaypoints: Record<LaneId, { ally: THREE.Vector3[]; enemy: THREE.Vector3[] }>,
     staggerIndex: number,
-    difficulty: BotDifficulty = 'medium'
+    difficulty: BotDifficulty = 'medium',
+    variant?: SoldierVariantId
   ) {
     this.id = id;
     this.name = name;
@@ -247,69 +242,46 @@ export class CombatBot {
     this.lastProgressPos.set(x, 0, z);
 
     const isAlly = team === 'ally';
-    this.zoneMaterials = {
-      head: createClothMaterial(isAlly ? '#38bdf8' : '#fde047', { roughness: 0.45 }),
-      chest: createClothMaterial(isAlly ? '#1d4ed8' : '#dc2626', { roughness: 0.45, metalness: 0.2 }),
-      stomach: createClothMaterial(isAlly ? '#0284c7' : '#ea580c', { roughness: 0.55 }),
-      arm: createClothMaterial(isAlly ? '#3b82f6' : '#ef4444', { roughness: 0.6 }),
-      leg: createClothMaterial(isAlly ? '#1e293b' : '#334155', { roughness: 0.65 })
-    };
+    const chosenVariant = variant ?? pickRandomSoldierVariant();
+    const soldierMats = createSoldierMaterials(isAlly ? 'ally' : 'enemy', '#f1c27d', chosenVariant);
+    this.zoneMaterials = soldierMats.zones;
 
-    const eyeMat = SHARED_BOT_EYE_MAT;
+    const parts = buildTacticalSoldierParts(soldierMats, (mesh, zone) => {
+      mesh.userData.hitboxZone = zone;
+      mesh.userData.combatBot = this;
+    });
+    this.detailMeshes = parts.detailMeshes;
+    this.leftKneePivot = parts.leftKneePivot;
+    this.rightKneePivot = parts.rightKneePivot;
+    this.leftArmPivot = parts.leftArmGroup;
+    this.rightArmPivot = parts.rightArmGroup;
+    this.leftElbowPivot = parts.leftElbowPivot;
+    this.rightElbowPivot = parts.rightElbowPivot;
 
-    this.leftLegPivot.position.set(-0.21, 1.12, 0);
-    const legL = this.createSharedZoneMesh(SHARED_BOT_GEOS.leg, 'leg');
-    legL.position.set(0, -0.56, 0);
-    this.leftLegPivot.add(legL);
+    this.leftLegPivot.position.set(-0.12, 1.06, 0);
+    this.leftLegPivot.add(parts.leftLegGroup);
 
-    this.rightLegPivot.position.set(0.21, 1.12, 0);
-    const legR = this.createSharedZoneMesh(SHARED_BOT_GEOS.leg, 'leg');
-    legR.position.set(0, -0.56, 0);
-    this.rightLegPivot.add(legR);
+    this.rightLegPivot.position.set(0.12, 1.06, 0);
+    this.rightLegPivot.add(parts.rightLegGroup);
 
-    const stomach = this.createSharedZoneMesh(SHARED_BOT_GEOS.stomach, 'stomach');
-    stomach.scale.set(1.15, 1, 0.8);
-    stomach.position.set(0, 1.35, 0);
+    parts.torsoGroup.position.set(0, 1.06, 0);
+    parts.headGroup.position.set(0, 2.14, 0);
+    parts.headGroup.scale.setScalar(0.5);
 
-    const chest = this.createSharedZoneMesh(SHARED_BOT_GEOS.chest, 'chest');
-    chest.scale.set(1.18, 1, 0.8);
-    chest.position.set(0, 1.90, 0);
-
-    const armR = this.createSharedZoneMesh(SHARED_BOT_GEOS.armR, 'arm');
-    armR.position.set(-0.46, 1.84, 0.30);
-
-    const armL = this.createSharedZoneMesh(SHARED_BOT_GEOS.armL, 'arm');
-    armL.position.set(0.30, 1.82, 0.36);
-    armL.rotation.y = -0.52;
+    // Hai tay giữ súng hướng về phía trước (+Z) bằng IK 2 xương khóa chặt vào báng & băng đạn/ốp lót
+    parts.rightArmGroup.position.set(-0.28, 1.90, 0);
+    parts.leftArmGroup.position.set(0.28, 1.90, 0);
 
     this.weaponBuild = buildWeaponPart(this.weaponId);
     this.attachWeaponMesh(this.weaponBuild);
-
-    // Đầu hình cầu (bán kính 0.24 -> hitbox tròn đều từ mọi góc bắn)
-    const head = this.createSharedZoneMesh(SHARED_BOT_GEOS.head, 'head');
-    head.position.set(0, 2.45, 0);
-
-    const eyeL = new THREE.Mesh(SHARED_BOT_GEOS.eye, eyeMat);
-    eyeL.position.set(-0.085, 2.47, 0.22);
-    eyeL.userData.hitboxZone = 'head';
-    eyeL.userData.combatBot = this;
-    this.eyeL = eyeL;
-
-    const eyeR = new THREE.Mesh(SHARED_BOT_GEOS.eye, eyeMat);
-    eyeR.position.set(0.085, 2.47, 0.22);
-    eyeR.userData.hitboxZone = 'head';
-    eyeR.userData.combatBot = this;
-    this.eyeR = eyeR;
+    this.applyBotWeaponArmPose();
 
     this.upperBodyGroup.add(
-      stomach,
-      chest,
-      armR,
-      armL,
+      parts.torsoGroup,
+      parts.rightArmGroup,
+      parts.leftArmGroup,
       this.weaponBuild.group,
-      head,
-      eyeL,
-      eyeR
+      parts.headGroup
     );
 
     this.group.add(this.leftLegPivot, this.rightLegPivot, this.upperBodyGroup);
@@ -322,12 +294,61 @@ export class CombatBot {
   }
 
   private attachWeaponMesh(build: WeaponBuild): void {
-    build.group.scale.setScalar(0.88);
-    build.group.rotation.y = Math.PI;
-    build.group.position.set(-0.24, 1.84, 0.44);
+    const isPistol =
+      this.weaponId === 'classic' || this.weaponId === 'glock' || this.weaponId === 'eagle';
+    const isHeavy = this.weaponId === 'odin';
+    const isKnife = this.weaponId === 'knife';
+    build.group.scale.setScalar(0.92);
+    build.group.rotation.order = 'YXZ';
+    if (isKnife) {
+      build.group.position.set(-0.24, 1.62, 0.37);
+      build.group.rotation.set(0.16, Math.PI + 0.18, -0.3);
+    } else if (isPistol) {
+      // Kê súng ngắn chếch sang vai phải & đẩy ra trước giáp, nghiêng nhẹ (tay phải nắm báng, tay trái bợ dưới băng đạn)
+      build.group.position.set(-0.12, 1.72, 0.43);
+      build.group.rotation.set(-0.02, Math.PI - 0.12, -0.14);
+    } else if (isHeavy) {
+      build.group.position.set(-0.19, 1.54, 0.39);
+      build.group.rotation.set(-0.04, Math.PI - 0.22, -0.14);
+    } else {
+      // SMG / Rifle / Sniper: kê nghiêng về hõm vai phải, tránh xuyên thân
+      build.group.position.set(-0.17, 1.68, 0.39);
+      build.group.rotation.set(-0.06, Math.PI - 0.26, -0.22);
+    }
+    build.group.updateMatrix();
     build.group.traverse((obj) => {
       if (obj instanceof THREE.Mesh) obj.castShadow = false;
     });
+  }
+
+  private applyBotWeaponArmPose(): void {
+    const grips = getWeaponGripPoints(this.weaponId);
+    const rTarget = grips.right.clone().applyMatrix4(this.weaponBuild.group.matrix);
+    // Bot hướng +Z -> -X là bên phải, +X là bên trái
+    solveTwoBoneArmIK(
+      this.rightArmPivot,
+      this.rightElbowPivot,
+      this.rightArmPivot.position,
+      rTarget,
+      new THREE.Vector3(-1.0, -0.45, 0.05),
+      false
+    );
+    if (grips.left) {
+      const lTarget = grips.left.clone().applyMatrix4(this.weaponBuild.group.matrix);
+      const isPistol =
+        this.weaponId === 'classic' || this.weaponId === 'glock' || this.weaponId === 'eagle';
+      solveTwoBoneArmIK(
+        this.leftArmPivot,
+        this.leftElbowPivot,
+        this.leftArmPivot.position,
+        lTarget,
+        isPistol ? new THREE.Vector3(0.68, -0.82, 0.25) : new THREE.Vector3(1.0, -0.55, 0.28),
+        false
+      );
+    } else {
+      this.leftArmPivot.rotation.set(-0.38, -0.12, 0.18);
+      this.leftElbowPivot.rotation.x = -0.72;
+    }
   }
 
   public setWeapon(id: WeaponId): void {
@@ -339,6 +360,7 @@ export class CombatBot {
     this.attachWeaponMesh(this.weaponBuild);
     this.weaponBuild.group.visible = this.currentLod < 2;
     this.upperBodyGroup.add(this.weaponBuild.group);
+    this.applyBotWeaponArmPose();
     this.ammoInMag = WEAPON_CONFIGS[id].magazineSize;
     this.isReloading = false;
     this.reloadTimer = 0;
@@ -521,15 +543,6 @@ export class CombatBot {
     }
 
     this.setWeapon(this.primaryWeapon ?? this.sidearmWeapon);
-  }
-
-  private createSharedZoneMesh(geo: THREE.BufferGeometry, zone: HitboxZone): THREE.Mesh {
-    const mesh = new THREE.Mesh(geo, this.zoneMaterials[zone]);
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
-    mesh.userData.hitboxZone = zone;
-    mesh.userData.combatBot = this;
-    return mesh;
   }
 
   private getLanePath(lane: LaneId): THREE.Vector3[] {
@@ -1179,7 +1192,7 @@ export class CombatBot {
   }
 
   public getEyeHeight(): number {
-    return this.group.position.y + (2.45 - 0.78 * this.crouchAmount);
+    return this.group.position.y + (2.16 - 0.44 * this.crouchAmount);
   }
 
   public getEyePosition(): THREE.Vector3 {
@@ -2099,14 +2112,55 @@ export class CombatBot {
       this.group.position.z = resolved.z;
       hitWallThisTick = resolved.hitWall;
 
-      this.walkCycle += dt * (this.isSlowWalking ? 7.0 : 13.0);
-      const swing = Math.sin(this.walkCycle) * (this.isSlowWalking ? 0.34 : 0.58);
-      this.leftLegPivot.rotation.x = swing;
-      this.rightLegPivot.rotation.x = -swing;
+      this.walkCycle += dt * (this.isSlowWalking ? 7.2 : this.wantsCrouch ? 6.4 : 12.6);
+      const sinC = Math.sin(this.walkCycle);
+      const cosC = Math.cos(this.walkCycle);
+      const swingAmp = this.wantsCrouch ? 0.34 : this.isSlowWalking ? 0.42 : 0.78;
+      // Hướng mặt bot là +Z -> rotation.x < 0 đưa đùi về trước, kneePivot.rotation.x > 0 gập gối về sau
+      const crouchHipBias = this.crouchAmount * -0.88;
+      this.leftLegPivot.rotation.x = crouchHipBias - sinC * swingAmp;
+      this.rightLegPivot.rotation.x = crouchHipBias + sinC * swingAmp;
+
+      if (this.currentLod === 0) {
+        const kneeAmp = this.isSlowWalking ? 0.65 : 1.08;
+        const crouchKneeBias = this.crouchAmount * 1.25;
+        this.leftKneePivot.rotation.x = THREE.MathUtils.clamp(
+          0.1 + crouchKneeBias + Math.max(0, Math.sin(this.walkCycle - 0.85)) * kneeAmp,
+          0.04,
+          1.75
+        );
+        this.rightKneePivot.rotation.x = THREE.MathUtils.clamp(
+          0.1 + crouchKneeBias + Math.max(0, Math.sin(this.walkCycle + Math.PI - 0.85)) * kneeAmp,
+          0.04,
+          1.75
+        );
+        const bob = Math.abs(cosC) * (this.isSlowWalking ? 0.025 : 0.06);
+        this.upperBodyGroup.position.y = -0.44 * this.crouchAmount + bob;
+        this.upperBodyGroup.rotation.x = (this.isSlowWalking ? 0.05 : 0.14) + this.crouchAmount * 0.14;
+      }
     } else {
-      this.leftLegPivot.rotation.x *= 0.85;
-      this.rightLegPivot.rotation.x *= 0.85;
+      const crouchHipBias = this.crouchAmount * -0.92;
+      this.leftLegPivot.rotation.x += (crouchHipBias - this.leftLegPivot.rotation.x) * 0.2;
+      this.rightLegPivot.rotation.x += (crouchHipBias - this.rightLegPivot.rotation.x) * 0.2;
+      if (this.currentLod === 0) {
+        const idleKnee = 0.08 + this.crouchAmount * 1.45;
+        this.leftKneePivot.rotation.x += (idleKnee - this.leftKneePivot.rotation.x) * 0.2;
+        this.rightKneePivot.rotation.x += (idleKnee - this.rightKneePivot.rotation.x) * 0.2;
+        this.upperBodyGroup.position.y = -0.44 * this.crouchAmount;
+        this.upperBodyGroup.rotation.x = this.crouchAmount * 0.2;
+      }
     }
+
+    if (!this.isGrounded && this.currentLod === 0) {
+      // Dáng co gối khi bot nhảy
+      this.leftLegPivot.rotation.x = -0.52;
+      this.rightLegPivot.rotation.x = 0.28;
+      this.leftKneePivot.rotation.x = 0.88;
+      this.rightKneePivot.rotation.x = 0.96;
+    }
+    const crouchHipY = 1.06 - 0.44 * this.crouchAmount;
+    this.leftLegPivot.position.y = crouchHipY;
+    this.rightLegPivot.position.y = crouchHipY;
 
     const prevBotY = this.botY;
     const supportY = computeSupportY(
@@ -2348,11 +2402,13 @@ export class CombatBot {
    * - LOD 2 (> 60m): ẩn cả súng nhiều chi tiết, vẫn giữ nguyên hitbox thân/đầu để bắn chuẩn.
    */
   public updateLod(distSq: number): void {
-    const nextLod = distSq > 3600 ? 2 : distSq > 900 ? 1 : 0;
+    const nextLod = distSq > 1444 ? 2 : distSq > 1024 ? 1 : 0; // 32m / 38m
     if (nextLod === this.currentLod) return;
     this.currentLod = nextLod;
-    this.eyeL.visible = nextLod === 0;
-    this.eyeR.visible = nextLod === 0;
+    const showDetails = nextLod === 0;
+    for (let i = 0; i < this.detailMeshes.length; i++) {
+      this.detailMeshes[i].visible = showDetails;
+    }
     this.weaponBuild.group.visible = nextLod < 2;
   }
 

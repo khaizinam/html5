@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { resolveCircleColliders, type MapBounds } from '../maps/NavGrid';
 import type { BoxCollider } from '../maps/MapSchema';
 import { CharacterModel } from './CharacterModel';
+import type { SoldierPaletteId } from './TacticalSoldier';
 import type { CharacterAppearance } from './types';
 
 export const CORPSE_LIFETIME_SEC = 2.0;
@@ -138,9 +139,10 @@ export class DetachedCorpse {
     z: number,
     yaw: number,
     hitDir?: { x: number; z: number },
-    isHeadshot = false
+    isHeadshot = false,
+    palette: SoldierPaletteId = 'ally'
   ) {
-    this.model = new CharacterModel(appearance, { equipWeapon: false });
+    this.model = new CharacterModel(appearance, { equipWeapon: false, palette });
     this.model.root.position.set(x, Math.max(0.05, y), z);
     this.yaw = yaw;
     this.baseFloorY = CORPSE_FLOOR_Y;

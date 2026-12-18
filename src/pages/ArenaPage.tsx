@@ -58,6 +58,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<ArenaEngine | null>(null);
+  const fpsBadgeRef = useRef<HTMLSpanElement | null>(null);
 
   const [loadedMap, setLoadedMap] = useState<MapDefinition | null>(null);
   const [mapLoadError, setMapLoadError] = useState<string | null>(null);
@@ -273,7 +274,17 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
     engine.setCameraSensitivity(controlSettings.cameraSensitivity);
     engineRef.current = engine;
 
+    const fpsTimer = window.setInterval(() => {
+      const elBadge = fpsBadgeRef.current;
+      const eng = engineRef.current;
+      if (!elBadge || !eng) return;
+      const fps = eng.getFps();
+      elBadge.textContent = `${fps} FPS`;
+      elBadge.style.color = fps >= 50 ? '#4ade80' : fps >= 30 ? '#facc15' : '#f87171';
+    }, 1000);
+
     return () => {
+      window.clearInterval(fpsTimer);
       intentionalUnlockRef.current = true;
       if (document.pointerLockElement === viewportRef.current) {
         document.exitPointerLock?.();
@@ -1037,7 +1048,7 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
         )}
       </div>
 
-      {/* TRÊN PHẢI: Toàn màn hình & Mở Cài đặt */}
+      {/* TRÊN PHẢI: FPS (quét 1s/lần), Toàn màn hình & Mở Cài đặt */}
       {!isShopOpen && telemetry.matchPhase !== 'MATCH_END' && (
         <div
           className="hud-soft-text"
@@ -1052,6 +1063,24 @@ export const ArenaPage: React.FC<ArenaPageProps> = ({
           }}
           onPointerDown={(e) => e.stopPropagation()}
         >
+          <span
+            ref={fpsBadgeRef}
+            style={{
+              padding: '4px 8px',
+              borderRadius: 6,
+              background: 'rgba(15, 23, 42, 0.58)',
+              border: '1px solid rgba(148, 163, 184, 0.25)',
+              fontSize: 12,
+              fontWeight: 800,
+              fontVariantNumeric: 'tabular-nums',
+              color: '#4ade80',
+              minWidth: 58,
+              textAlign: 'center',
+              pointerEvents: 'none'
+            }}
+          >
+            -- FPS
+          </span>
           <button
             type="button"
             className={`hud-link-btn ${isFullscreen ? 'hud-mode-pill touch-active' : ''}`}

@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { onlineClient, type OnlineGameEvent, type PublicRoomState } from '../network/onlineClient';
+import { loadSavedSoldierVariant } from '../state/appearanceStore';
 import type { BotDifficulty, GraphicsQuality } from '../state/controlSettingsStore';
 import { RemotePlayer } from './network/RemotePlayer';
 import { SoundFX } from './audio/SoundFX';
@@ -359,6 +360,9 @@ export class ArenaEngine {
   private clock = new THREE.Clock();
   private rafId: number | null = null;
   private disposed = false;
+  private fpsFrameCount = 0;
+  private fpsLastSampleMs = performance.now();
+  private currentFps = 0;
 
   // Trang bị 6 ô theo chuẩn: 1=Dao, 2=Súng ngắn, 3=Súng dài, 4=Bom, 5=Flash, 6=Bom C4
   private meleeWeapon: WeaponId = 'knife';
@@ -637,14 +641,14 @@ export class ArenaEngine {
     this.hoverOutlineMaterial = new THREE.ShaderMaterial({
       uniforms: {
         uColor: { value: new THREE.Color(0xff2b2b) },
-        uThickness: { value: 0.032 }
+        uThickness: { value: 0.038 }
       },
       vertexShader: /* glsl */ `
         uniform float uThickness;
         void main() {
           vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
           float dist = length(mvPos.xyz);
-          float thickness = clamp(dist * 0.0028, uThickness * 0.75, uThickness * 2.5);
+          float thickness = clamp(dist * 0.0036, uThickness * 0.85, uThickness * 2.8);
           vec3 viewNormal = normalize(normalMatrix * normal);
           mvPos.xyz += viewNormal * thickness;
           gl_Position = projectionMatrix * mvPos;
@@ -676,7 +680,9 @@ export class ArenaEngine {
     this.playerAppearance = { ...initialAppearance };
     this.character = new CharacterModel(this.playerAppearance, {
       equipWeapon: true,
-      weaponId: this.weapon.id
+      weaponId: this.weapon.id,
+      palette: 'ally',
+      variant: loadSavedSoldierVariant()
     });
     this.scene.add(this.character.root);
 
@@ -990,7 +996,8 @@ export class ArenaEngine {
               initialPlayerSpawn = sp;
               this.myOnlineTeam = slot.team;
             } else {
-              const rp = new RemotePlayer(slot.clientId, slot.name, slot.team, slot.appearance);
+              const rpPalette = slot.team === this.myOnlineTeam ? 'ally' : 'enemy';
+              const rp = new RemotePlayer(slot.clientId, slot.name, slot.team, slot.appearance, rpPalette);
               rp.group.position.set(sp.x, 0, sp.z);
               this.remotePlayers.set(slot.clientId, rp);
               this.targetsGroup.add(rp.group);
@@ -1164,6 +1171,8 @@ export class ArenaEngine {
     this.targetPitch = 0;
     this.cameraPitch = 0;
 
+    this.targetsGroup.updateMatrixWorld(true);
+    this.allyScanCooldown = 0;
     this.resetAllActorStats();
     this.applyViewModeVisibility();
     this.emitTelemetryNow();
@@ -1474,7 +1483,9 @@ export class ArenaEngine {
     this.character.dispose();
     this.character = new CharacterModel(this.playerAppearance, {
       equipWeapon: true,
-      weaponId: this.weapon.id
+      weaponId: this.weapon.id,
+      palette: 'ally',
+      variant: loadSavedSoldierVariant()
     });
     this.character.root.position.copy(prevPos);
     this.character.root.rotation.y = prevRotY;
@@ -1787,6 +1798,7 @@ export class ArenaEngine {
       outline.userData.isDecorativeTrim = true;
       outline.castShadow = false;
       outline.receiveShadow = false;
+      outline.frustumCulled = false;
       outline.raycast = noopRaycast;
       outline.visible = false;
       src.add(outline);
@@ -1833,21 +1845,34 @@ export class ArenaEngine {
     }
     this.allyScanCooldown -= dt;
     if (this.allyScanCooldown > 0) return;
-    this.allyScanCooldown = 0.14;
+    this.allyScanCooldown = 0.04;
 
+    // Đồng bộ ma trận camera & targetsGroup (giống khi bắn) để raycast hover chính xác ngay từ frame đầu và không bị trễ 1 frame
+    this.syncFpsCameraOrientation();
+    this.camera.updateMatrixWorld(true);
+    this.targetsGroup.updateMatrixWorld(true);
     this.camera.getWorldDirection(this.hoverCamFwd);
+
+    let scanNear = 0.2;
+    if (this.viewMode === 'tps') {
+      const dx = this.character.root.position.x - this.camera.position.x;
+      const dy = this.character.root.position.y + this.currentEyeHeight - this.camera.position.y;
+      const dz = this.character.root.position.z - this.camera.position.z;
+      scanNear = Math.max(0.5, Math.hypot(dx, dy, dz) - 0.35);
+    }
+    const scanFar = 140;
 
     // Kiểm tra tường AABB gần nhất trước để cắt bớt tầm raycast, không cần duyệt mesh của worldGroup
     const closestWall = raycastClosestWorldBox(
       this.camera.position,
       this.hoverCamFwd,
-      0.2,
-      95,
+      scanNear,
+      scanFar,
       this.worldRaycastWalls,
       true
     );
-    this.raycaster.near = 0.2;
-    this.raycaster.far = closestWall ? closestWall.distance : 95;
+    this.raycaster.near = scanNear;
+    this.raycaster.far = closestWall ? closestWall.distance : scanFar;
     this.raycaster.set(this.camera.position, this.hoverCamFwd);
     const hits = this.raycaster.intersectObjects([this.targetsGroup], true);
     const first = this.pickFirstValidBulletHit(hits);
@@ -2920,6 +2945,8 @@ export class ArenaEngine {
     this.killsCount = 0;
     this.hitsCount = 0;
     this.shotsFired = 0;
+    this.targetsGroup.updateMatrixWorld(true);
+    this.allyScanCooldown = 0;
     this.resetAllActorStats();
     this.playerAlive = false; // Ép reset về Classic + 0 Giáp
     for (const bot of this.combatBots) {
@@ -5445,10 +5472,9 @@ export class ArenaEngine {
       }
     }
 
-    // Cập nhật vũ khí rơi dưới đất, xác chết, quét thông tin đồng đội dưới tâm ngắm & dọn dòng kill feed cũ
+    // Cập nhật vũ khí rơi dưới đất, xác chết & dọn dòng kill feed cũ
     this.updateDroppedWeapons(dt);
     this.updateCorpses(dt);
-    this.updateHoveredAlly(dt);
     this.pruneKillFeed();
 
     // Cấp ngân sách A* pathfinding mỗi frame (tối đa 2 bot tính lại đường/frame) để tránh khựng hình
@@ -5464,6 +5490,9 @@ export class ArenaEngine {
     } else {
       this.stepMatchSimulation(dt);
     }
+
+    // Quét hover viền sáng & thông tin đồng đội SAU khi bot/dummy đã cập nhật vị trí của frame hiện tại
+    this.updateHoveredAlly(dt);
 
     // Cập nhật LOD cho bot & người chơi online mỗi 0.2s (ẩn mắt/súng khi ở xa camera)
     this.lodUpdateCooldown -= dt;
@@ -5528,6 +5557,8 @@ export class ArenaEngine {
           headYawOffset: this.cameraYaw - this.bodyYaw,
           isCrouching: this.isCrouchingActive,
           isAirborne: !this.isGrounded,
+          isWalking: this.isWalkingActive,
+          isAiming: this.isAiming,
           reloadProgress
         });
       }
@@ -5986,7 +6017,13 @@ export class ArenaEngine {
     }
   }
 
+  public getFps(): number {
+    return this.currentFps;
+  }
+
   private startLoop(): void {
+    this.fpsFrameCount = 0;
+    this.fpsLastSampleMs = performance.now();
     const animate = () => {
       if (this.disposed) return;
       this.rafId = requestAnimationFrame(animate);
@@ -5997,6 +6034,14 @@ export class ArenaEngine {
           this.stepSimulation(dt);
         }
         return;
+      }
+      this.fpsFrameCount += 1;
+      const nowMs = performance.now();
+      const elapsedMs = nowMs - this.fpsLastSampleMs;
+      if (elapsedMs >= 1000) {
+        this.currentFps = Math.round((this.fpsFrameCount * 1000) / elapsedMs);
+        this.fpsFrameCount = 0;
+        this.fpsLastSampleMs = nowMs;
       }
       this.stepSimulation(dt);
       if (this.hoveredOutlineGroup && this.hoveredOutlineChecker && !this.hoveredOutlineChecker()) {
@@ -6055,7 +6100,8 @@ export class ArenaEngine {
         );
         const name = slot?.type === 'human' ? slot.name : `Player-${ev.clientId.slice(0, 4)}`;
         const app = slot?.type === 'human' ? slot.appearance : null;
-        rp = new RemotePlayer(ev.clientId, name, ev.state.team, app);
+        const rpPalette = !this.isFfaMode() && ev.state.team === this.myOnlineTeam ? 'ally' : 'enemy';
+        rp = new RemotePlayer(ev.clientId, name, ev.state.team, app, rpPalette);
         this.remotePlayers.set(ev.clientId, rp);
         this.targetsGroup.add(rp.group);
       }
@@ -6259,6 +6305,8 @@ export class ArenaEngine {
       this.onlineConfig.room = ev.room;
       this.gunGameGlobalLevel = 1;
       this.gunGameProgress.clear();
+      this.targetsGroup.updateMatrixWorld(true);
+      this.allyScanCooldown = 0;
       this.resetAllActorStats();
       this.matchPhase = 'PLAYING';
       this.gunGameWinnerName = '';

@@ -1,10 +1,12 @@
 import * as THREE from 'three';
+import { disposeGroupResources } from '../character/materials';
 import {
-  createClothMaterial,
-  disposeGroupResources,
-  makeCylinderMesh,
-  makeSphereMesh
-} from '../character/materials';
+  buildTacticalSoldierParts,
+  createSoldierMaterials,
+  getWeaponGripPoints,
+  pickRandomSoldierVariant,
+  solveTwoBoneArmIK
+} from '../character/TacticalSoldier';
 import {
   computeBackwardFallQuaternion,
   CORPSE_LIFETIME_SEC,
@@ -54,6 +56,8 @@ export class DummyTarget {
   private weaponBuild: WeaponBuild;
   private leftLegPivot = new THREE.Group();
   private rightLegPivot = new THREE.Group();
+  private leftKneePivot!: THREE.Group;
+  private rightKneePivot!: THREE.Group;
 
   private flashTimers: Record<HitboxZone, number> = {
     head: 0,
@@ -93,114 +97,68 @@ export class DummyTarget {
     this.baseRotY = config.rotY ?? 0;
     this.group.rotation.y = this.baseRotY;
 
-    this.zoneMaterials = {
-      head: createClothMaterial('#fde047', { roughness: 0.45 }),
-      chest: createClothMaterial('#1d4ed8', { roughness: 0.42, metalness: 0.25 }),
-      stomach: createClothMaterial('#ea580c', { roughness: 0.55 }),
-      arm: createClothMaterial('#3b82f6', { roughness: 0.6 }),
-      leg: createClothMaterial('#475569', { roughness: 0.65 })
-    };
+    const soldierMats = createSoldierMaterials('enemy', '#f1c27d', pickRandomSoldierVariant());
+    this.zoneMaterials = soldierMats.zones;
 
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+    const parts = buildTacticalSoldierParts(soldierMats, (mesh, zone) => {
+      mesh.userData.hitboxZone = zone;
+      mesh.userData.dummyTarget = this;
+    });
 
-    this.leftLegPivot.position.set(-0.21, 1.12, 0);
-    const legL = this.createZoneCylinder(0.165, 0.145, 1.12, 'leg', 12);
-    legL.position.set(0, -0.56, 0);
-    this.leftLegPivot.add(legL);
+    this.leftKneePivot = parts.leftKneePivot;
+    this.rightKneePivot = parts.rightKneePivot;
 
-    this.rightLegPivot.position.set(0.21, 1.12, 0);
-    const legR = this.createZoneCylinder(0.165, 0.145, 1.12, 'leg', 12);
-    legR.position.set(0, -0.56, 0);
-    this.rightLegPivot.add(legR);
+    this.leftLegPivot.position.set(-0.12, 1.06, 0);
+    this.leftLegPivot.add(parts.leftLegGroup);
 
-    const stomach = this.createZoneCylinder(0.34, 0.31, 0.46, 'stomach', 16);
-    stomach.scale.set(1.15, 1, 0.8);
-    stomach.position.set(0, 1.35, 0);
+    this.rightLegPivot.position.set(0.12, 1.06, 0);
+    this.rightLegPivot.add(parts.rightLegGroup);
 
-    // Áo giáp nặng bọc ngực dạng khối trụ
-    const chest = this.createZoneCylinder(0.36, 0.34, 0.64, 'chest', 16);
-    chest.scale.set(1.18, 1, 0.8);
-    chest.position.set(0, 1.90, 0);
+    parts.torsoGroup.position.set(0, 1.06, 0);
+    parts.headGroup.position.set(0, 2.14, 0);
+    parts.headGroup.scale.setScalar(0.5);
 
-    const armorPlate = this.createZoneCylinder(0.38, 0.36, 0.44, 'chest', 16);
-    armorPlate.scale.set(1.16, 1, 0.84);
-    armorPlate.position.set(0, 1.92, 0);
+    parts.rightArmGroup.position.set(-0.28, 1.90, 0);
+    parts.leftArmGroup.position.set(0.28, 1.90, 0);
 
-    const armR = this.createZoneCylinder(0.125, 0.115, 0.72, 'arm', 12);
-    armR.geometry.rotateX(Math.PI / 2);
-    armR.position.set(-0.46, 1.84, 0.30);
+    // Bot cầm Phantom hoặc Vandal (AK) hướng về phía người chơi (+Z), 2 tay khóa IK vào báng & ốp lót
+    const wpnId = config.weaponId ?? 'phantom';
+    this.weaponBuild = buildWeaponPart(wpnId);
+    this.weaponBuild.group.scale.setScalar(0.92);
+    this.weaponBuild.group.rotation.order = 'YXZ';
+    this.weaponBuild.group.position.set(-0.17, 1.68, 0.39);
+    this.weaponBuild.group.rotation.set(-0.06, Math.PI - 0.26, -0.22);
+    this.weaponBuild.group.updateMatrix();
 
-    const armL = this.createZoneCylinder(0.125, 0.115, 0.74, 'arm', 12);
-    armL.geometry.rotateX(Math.PI / 2);
-    armL.position.set(0.30, 1.82, 0.36);
-    armL.rotation.y = -0.52;
-
-    // Bot cầm Phantom hoặc Vandal (AK) hướng về phía người chơi (+Z)
-    this.weaponBuild = buildWeaponPart(config.weaponId ?? 'phantom');
-    this.weaponBuild.group.scale.setScalar(0.88);
-    this.weaponBuild.group.rotation.y = Math.PI;
-    this.weaponBuild.group.position.set(-0.24, 1.84, 0.44);
-
-    // Đầu hình cầu (bán kính 0.24 -> hitbox tròn đều từ mọi góc bắn)
-    const head = this.createZoneSphere(0.24, 'head', 16, 12);
-    head.position.set(0, 2.45, 0);
-
-    const eyeL = makeSphereMesh(0.036, eyeMat, 8, 6, false, false);
-    eyeL.position.set(-0.085, 2.47, 0.22);
-    eyeL.userData.hitboxZone = 'head';
-    eyeL.userData.dummyTarget = this;
-
-    const eyeR = makeSphereMesh(0.036, eyeMat, 8, 6, false, false);
-    eyeR.position.set(0.085, 2.47, 0.22);
-    eyeR.userData.hitboxZone = 'head';
-    eyeR.userData.dummyTarget = this;
+    const grips = getWeaponGripPoints(wpnId);
+    solveTwoBoneArmIK(
+      parts.rightArmGroup,
+      parts.rightElbowPivot,
+      parts.rightArmGroup.position,
+      grips.right.clone().applyMatrix4(this.weaponBuild.group.matrix),
+      new THREE.Vector3(-1.0, -0.45, 0.05),
+      false
+    );
+    if (grips.left) {
+      solveTwoBoneArmIK(
+        parts.leftArmGroup,
+        parts.leftElbowPivot,
+        parts.leftArmGroup.position,
+        grips.left.clone().applyMatrix4(this.weaponBuild.group.matrix),
+        new THREE.Vector3(1.0, -0.55, 0.28),
+        false
+      );
+    }
 
     this.group.add(
       this.leftLegPivot,
       this.rightLegPivot,
-      stomach,
-      chest,
-      armorPlate,
-      armR,
-      armL,
+      parts.torsoGroup,
+      parts.rightArmGroup,
+      parts.leftArmGroup,
       this.weaponBuild.group,
-      head,
-      eyeL,
-      eyeR
+      parts.headGroup
     );
-  }
-
-  private createZoneSphere(
-    radius: number,
-    zone: HitboxZone,
-    widthSegments = 16,
-    heightSegments = 12
-  ): THREE.Mesh {
-    const mesh = makeSphereMesh(radius, this.zoneMaterials[zone], widthSegments, heightSegments, true, false);
-    mesh.userData.hitboxZone = zone;
-    mesh.userData.dummyTarget = this;
-    return mesh;
-  }
-
-  private createZoneCylinder(
-    radiusTop: number,
-    radiusBottom: number,
-    height: number,
-    zone: HitboxZone,
-    radialSegments = 14
-  ): THREE.Mesh {
-    const mesh = makeCylinderMesh(
-      radiusTop,
-      radiusBottom,
-      height,
-      this.zoneMaterials[zone],
-      radialSegments,
-      true,
-      false
-    );
-    mesh.userData.hitboxZone = zone;
-    mesh.userData.dummyTarget = this;
-    return mesh;
   }
 
   /**
@@ -289,6 +247,8 @@ export class DummyTarget {
           this.patrolPauseTimer = Math.max(0, this.patrolPauseTimer - dt);
           this.leftLegPivot.rotation.z *= 0.8;
           this.rightLegPivot.rotation.z *= 0.8;
+          this.leftKneePivot.rotation.x += (0.08 - this.leftKneePivot.rotation.x) * 0.2;
+          this.rightKneePivot.rotation.x += (0.08 - this.rightKneePivot.rotation.x) * 0.2;
           this.group.position.y = this.baseY;
         } else {
           const tagSpeedFactor = this.hitTagTimer > 0 ? 0.35 : 1.0;
@@ -310,6 +270,8 @@ export class DummyTarget {
           const legSwing = Math.sin(this.walkCycle) * 0.26;
           this.leftLegPivot.rotation.z = legSwing;
           this.rightLegPivot.rotation.z = -legSwing;
+          this.leftKneePivot.rotation.x = 0.1 + Math.max(0, Math.sin(this.walkCycle)) * 0.45;
+          this.rightKneePivot.rotation.x = 0.1 + Math.max(0, -Math.sin(this.walkCycle)) * 0.45;
           this.group.position.y = this.baseY + Math.abs(Math.cos(this.walkCycle)) * 0.025;
         }
       }
